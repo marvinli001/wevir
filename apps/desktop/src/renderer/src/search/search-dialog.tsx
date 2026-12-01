@@ -71,7 +71,7 @@ export function SearchDialog() {
     <Dialog open={open} onOpenChange={(next) => searchOpen.set(next)}>
       <DialogContent
         showCloseButton={false}
-        className="top-[12vh] -translate-x-1/2 translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[640px]"
+        className="top-[12vh] max-w-[640px] -translate-x-1/2 translate-y-0 grid-cols-1 gap-0 overflow-hidden p-0"
         data-search-dialog
       >
         <DialogTitle className="sr-only">{t('search.title')}</DialogTitle>
@@ -320,23 +320,29 @@ function SearchPanel() {
           data-search-input
         />
       </div>
-      <div className="flex shrink-0 items-center gap-1 px-3 pt-2.5 pb-1">
-        <SegmentGroup value={kind} onChange={setKind} aria-label={t('search.title')}>
+      <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-2.5 pb-1">
+        <SegmentGroup
+          value={kind}
+          onChange={setKind}
+          aria-label={t('search.title')}
+          className="max-sm:flex max-sm:flex-wrap"
+        >
           {KIND_FILTERS.map((value) => (
             <Segment key={value} value={value} data-search-kind={value} className="px-2">
               {t(KIND_LABELS[value])}
             </Segment>
           ))}
         </SegmentGroup>
-        <span className="flex-1" />
-        {workspaceId !== undefined && (
-          <Toggle pressed={projectOnly} onChange={setProjectOnly} name="project">
-            {t('search.scope.project')}
+        <div className="ml-auto flex items-center gap-1">
+          {workspaceId !== undefined && (
+            <Toggle pressed={projectOnly} onChange={setProjectOnly} name="project">
+              {t('search.scope.project')}
+            </Toggle>
+          )}
+          <Toggle pressed={archived} onChange={setArchived} name="archived">
+            {t('search.archived')}
           </Toggle>
-        )}
-        <Toggle pressed={archived} onChange={setArchived} name="archived">
-          {t('search.archived')}
-        </Toggle>
+        </div>
       </div>
       <div
         ref={listRef}
@@ -403,10 +409,12 @@ function SearchPanel() {
         ))}
         {status}
       </div>
-      <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate" data-search-notice>
-          {notices.map(noticeText).join(' · ')}
-        </span>
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+        {notices.length > 0 && (
+          <span className="mr-auto max-w-full truncate" data-search-notice>
+            {notices.map(noticeText).join(' · ')}
+          </span>
+        )}
         <KeyHint keys="↑↓">{t('search.key.select')}</KeyHint>
         <KeyHint keys={IS_MAC ? '↵' : 'Enter'}>{t('search.key.open')}</KeyHint>
         <KeyHint keys={IS_MAC ? '⇥' : 'Tab'}>{t('search.key.kind')}</KeyHint>
@@ -516,7 +524,9 @@ function ResultRow({
         <span className="flex min-w-0 items-baseline gap-2 text-sm">
           <span className="truncate text-foreground">{title}</span>
           {place !== undefined && (
-            <span className="shrink-0 truncate text-xs text-muted-foreground">{place}</span>
+            <span className="max-w-1/3 shrink-0 truncate text-xs text-muted-foreground">
+              {place}
+            </span>
           )}
           {archived && (
             <span className="shrink-0 text-xs text-muted-foreground">
