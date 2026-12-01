@@ -1,0 +1,12 @@
+{
+  "title": "Wevir 用户手册",
+  "pages": [
+    "index",
+    "getting-started",
+    "workspace",
+    "configuration",
+    "advanced",
+    "clients",
+    "troubleshooting"
+  ]
+}

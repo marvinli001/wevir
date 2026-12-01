@@ -1,0 +1,50 @@
+---
+title: 用命令行同步、导出与恢复资料
+description: 查看资料库状态，批准同步设备，导出明文资料包，检查导入范围并读取只读镜像。
+---
+
+资料同步与远程配对分别管理。访问正在运行的同一台电脑，使用[远程访问](/docs/clients/remote)。需要在多个 Host 之间同步已选资料或迁移本机历史时，在对应电脑的本地终端运行 `wevir sync` 命令。
+
+## 检查资料库状态
+
+执行 `wevir sync status`，读取 `state`、`pending`、`quarantined` 和 `conflicts`。已绑定资料库时，`binding` 中包含资料库 ID 和已启用的分类。
+
+| 状态或现象 | 操作 |
+| --- | --- |
+| `disabled` | 尚未启用同步。在本机用 `wevir account login zuv` 登录具备同步权益的 ZUV 账号，运行 `wevir account status zuv --refresh` 核对状态，再配置资料范围。 |
+| `approval_required` | 在已授权的电脑运行 `wevir sync devices`，核对待批准的设备 ID 后执行 `wevir sync approve <设备ID>`。 |
+| `pending`、`syncing` | 仍有资料在等待传输或正在同步。再次读取状态，查看待处理数量和最近同步时间。 |
+| `attention` 或隔离、冲突计数大于零 | 读取返回的错误和文件信息，按资料类别用 `wevir sync call settingsConflicts`、`wevir sync call memoryConflicts` 或 `wevir sync call sessionConflicts` 查看冲突版本。连通性恢复后可用 `wevir sync retry` 重试。 |
+
+`wevir sync configure --stdin` 接受一个 JSON 对象。`enabled` 控制是否启用，`categories` 为资料分类列表，`projects` 为要同步的项目登记列表。初次配置时，下例只选择设置和记忆。修改已有配置前，应先查看当前选择并保留仍需同步的分类与项目。
+
+```sh
+printf '%s\n' '{"enabled":true,"categories":["settings","memory"],"projects":[]}' | wevir sync configure --stdin
+```
+
+## 在两台电脑间转移本机资料
+
+1. 在来源电脑运行 `wevir sync export`。可附加目标目录，例如 `wevir sync export ./backup`。命令会在目标目录下创建独立资料包，返回 `path`、类别计数和省略项。
+2. 查看省略清单。资料包可包含历史记录、笔记、设置和选入的文件，内容为可直接读取的明文。保存在受控目录，传输时使用受保护的介质或通道。引擎原生状态、运行进程、账号凭据及资料库密钥不在包中，未纳入快照的项目文件应单独备份。
+3. 将整个资料包目录复制到目标电脑，执行 `wevir sync import <资料包路径>`。这一步验证并暂存包，返回 `importId`、内容数量与容量。核对这些信息后执行 `wevir sync import-apply <importId>`。
+4. 执行 `wevir sync imports` 查找已导入镜像，用 `wevir sync entries <importId>` 列出条目，`wevir sync entry <importId> <entryId>` 读取指定条目，或 `wevir sync conversation <importId> <sessionId>` 阅读会话历史。导入历史以只读镜像保存。
+
+## 恢复云端快照
+
+具备恢复资格时，在本机运行 `wevir sync call recoveryInfo`，取得资料库 ID 与账号管理地址。需要托管恢复时，按以下步骤申请并下载快照。
+
+1. 执行 `wevir sync recovery-request <vaultId>` 申请恢复。按账号服务要求完成核验，用 `wevir sync recovery-status <vaultId> --refresh` 查询请求 ID、状态和生效时间。
+2. 完成恢复将轮换密钥并撤销其他设备。确认需要这一操作后，等待请求获准并到达生效时间，再执行 `wevir sync recovery-complete <vaultId> <requestId>`。再用 `wevir sync unlock <vaultId>` 在当前设备解锁资料库密钥。
+3. 执行 `wevir sync snapshot <vaultId>` 打开固定快照，记录 `jobId`、可选的 `projectIds` 与过期时间。在有效期内可用 `wevir sync snapshot <vaultId> <jobId>` 读取同一快照。
+4. 准备下载范围 JSON，将 `vaultId` 和 `jobId` 填为上一步的值，`categories` 填入所需类别，`projectIds` 填入选定项目。只恢复记忆时可采用下列结构。将文件命名为 `restore.json` 后执行 `wevir sync download --stdin < restore.json`。
+
+```json
+{
+  "vaultId": "替换为资料库ID",
+  "jobId": "替换为快照任务ID",
+  "categories": ["memory"],
+  "projectIds": []
+}
+```
+
+下载结果与本机资料包一样提供预览和 `importId`。核对内容后再用 `sync import-apply` 导入。`wevir sync detach <vaultId>` 解绑本机同步。`wevir sync delete-cloud <vaultId> <stepUpId>` 使用重新核验后获得的授权申请删除云端资料，与本机解绑的影响范围不同。以返回的保留期限和状态为准。

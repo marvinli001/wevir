@@ -1,0 +1,13 @@
+{
+  "title": "命令行与远程客户端",
+  "pages": [
+    "cli",
+    "cli-sessions",
+    "cli-settings",
+    "cli-automation",
+    "cli-sync",
+    "remote",
+    "mobile",
+    "web"
+  ]
+}

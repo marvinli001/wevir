@@ -1,0 +1,85 @@
+---
+title: 在终端管理会话与执行脚本
+description: 在交互终端处理审批和提问，管理会话历史，并使用 wevir exec 取得可检查的脚本结果。
+---
+
+## 创建与接续会话
+
+| 操作 | 命令 |
+| --- | --- |
+| 在当前项目启动交互会话 | `wevir session new -w . "整理项目的测试入口"` |
+| 在项目之外开始对话 | `wevir session new "整理一份会议议程"` |
+| 先讨论计划 | `wevir session new -w . --plan "提出迁移计划"` |
+| 在单独的 Git 工作树中工作 | `wevir session new -w . --worktree "运行测试并分析失败原因"` |
+| 发起任务后立即返回终端 | `wevir session new -w . --detach "说明项目结构"` |
+| 查找会话 | `wevir session list -w .`，附加 `--archived` 查看归档会话 |
+| 查看状态、设置、目标与待处理项 | `wevir session show <会话ID>` |
+| 实时进入会话 | `wevir session attach <会话ID>` |
+| 发送一条消息并返回 | `wevir session send <会话ID> "列出修改的文件"` |
+
+会话命令接受能够唯一定位会话的 ID 前缀。创建时可以加 `--provider`、`--model`、`--effort` 或 `--permission`。有效的推理档位、计划模式和权限模式随引擎而异。
+
+## 在交互终端中工作
+
+- 按 `Enter` 发送。回合进行中，`Enter` 遵循当前的插话或排队设置，`Tab` 使用另一种方式发送。`/resume` 继续发送已暂停的待发消息。
+- 审批出现时先核对命令、文件或网络目标，再按显示的序号作答。`y` 选择第一个允许选项，`n` 选择第一个拒绝选项。存在可保存的规则时，`a` 记入当前项目，`g` 记入所有项目。
+- 对提问输入选项序号或文字，多选使用逗号分隔。直接按回车可跳过。`Ctrl-C` 取消当前运行，再按一次退出连接。`Ctrl-D` 或 `/exit` 退出交互，正在进行的工作可继续运行。
+
+在输入区键入 `/help` 可列出可用命令。`/plan <消息>` 发送计划请求，`/goal <目标>` 设置持续目标，`/goal pause`、`/goal resume` 和 `/goal clear` 分别暂停、恢复和清除目标。`/model`、`/effort`、`/permission` 查看或调整设置。以 `//` 开头可按原文发送以斜线开头的消息。
+
+## 处理多个会话的待办事项
+
+1. 执行 `wevir inbox` 查看所有会话当前的审批、提问、失败回合与自动化事项。复制要处理的事项 ID。
+2. 对审批执行 `wevir inbox respond <ID> <选项序号>`。若命令审批提供可保存的规则，可附加 `--remember project` 或 `--remember global`。提问需进入对应会话作答。
+3. 用 `wevir inbox` 查看剩余事项。失败回合或自动化通知可用 `wevir inbox dismiss <ID>` 收起，审批与提问在处理后自动离开列表。在其他设备上已处理的事项以 Host 的结果为准。
+
+## 变更模型、回退和归档
+
+下表中的子命令均位于 `wevir session` 下。例如，`wevir session rename <会话ID> "升级记录"` 可以更改标题。
+
+| 子命令 | 效果 |
+| --- | --- |
+| `config <ID>` | 查看当前配置。用 `--model`、`--effort`、`--default-effort` 或 `--permission` 更改下一回合设置。`--provider` 可接力至另一来源。 |
+| `rename <ID> <标题>`、`compact <ID>` | 修改标题，或请求引擎压缩上下文。 |
+| `fork <ID> [--turn <回合ID>]` | 从指定回合分出新会话。默认从最近一个完成的回合分支。 |
+| `undo <ID>`、`redo <ID>` | 撤销最后一个回合并还原文件，或重做刚撤销的回合。检查其他工作的未保存改动后执行。 |
+| `cancel <ID>`、`close <ID>` | 取消当前运行，或关闭会话引擎。已关闭会话可在下次发送时恢复。 |
+| `archive <ID>`、`unarchive <ID>` | 将会话移入归档或恢复到日常列表。 |
+| `delete <ID>` | 永久删除已归档会话及相关子会话、支线、会话文件和由 Host 创建的工作树。`--force` 会连同工作树中未提交的改动一起删除。 |
+
+## 在脚本中执行一次任务
+
+`wevir exec` 会等待回合结束，默认把最后一条回答写入标准输出，诊断写入标准错误。Host 未运行时会自动启动。`--cwd` 指定工作目录，默认取当前目录。提示既可作为参数，也可用 `-` 从标准输入读取。
+
+用 `--provider <ID>`、`--model <ID>` 指定执行来源与模型。单次执行使用 `--permission-mode` 选择权限模式，可选 `on_request`（默认）、`auto_review` 或 `full_access`，是否可用取决于所选引擎。
+
+```sh
+wevir exec --cwd . "根据 README 列出本项目的构建命令"
+wevir exec --cwd . --json - < prompt.txt > events.jsonl
+```
+
+需要结构化回答时，提供本地 JSON Schema 文件，例如要求模型输出含 `summary` 字符串字段的对象，将下列内容保存为 `summary.schema.json`。
+
+```json
+{
+  "type": "object",
+  "properties": { "summary": { "type": "string" } },
+  "required": ["summary"],
+  "additionalProperties": false
+}
+```
+
+```sh
+wevir exec --cwd . --output-schema summary.schema.json "阅读 README。用 JSON 对象的 summary 字段概括项目用途。"
+```
+
+对设有项目检查的工作树，可以运行 `wevir exec --cwd . --require-checks "修复失败的测试"`。只要求特定检查时，使用 `--require-checks Lint,Tests` 并将名称替换成项目中的实际检查名。CLI 等待或执行检查，读取最终工作树的验证结果。加上 `--json` 时，每行是一个 JSON 对象，末行 `exec.checks` 包含要求的检查结果。
+
+| 退出码 | 结果及处理 |
+| --- | --- |
+| `0` | 回合完成且满足所要求的输出与检查条件。 |
+| `1` | 执行失败或连接中断。断线时先用 `session show` 核对会话状态，再决定是否重试。 |
+| `2` | 参数无效，或遇到人工审批、阻塞提问。需要人工参与时，CLI 会取消本回合并保留会话，可用 `session attach` 接续。 |
+| `3` | 最终回答不是有效 JSON 或未通过 Schema 校验。 |
+| `4` | 检查条件未满足，包括缺少指定检查或缺少最终工作树的通过记录。 |
+| `130` | 用户中断了运行或检查。 |

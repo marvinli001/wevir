@@ -1,0 +1,67 @@
+---
+title: 命令行配置与扩展
+description: 设置模型服务和订阅账号，管理项目、记忆、审批规则、插件、连接器、联网搜索和主题。
+---
+
+## 连接模型服务
+
+运行 `wevir provider list` 查看来源 ID、默认模型和凭据状态。订阅账号和 API 服务均可作为会话来源，配置入口如下。
+
+| 场景 | 操作 |
+| --- | --- |
+| DeepSeek 官方 API | `wevir provider add --kind deepseek-official`，按提示填写信息。 |
+| OpenAI 兼容服务 | `wevir provider add --kind openai-compatible`，依次指定 ID、名称、协议、基础地址、默认模型和凭据。ID 在创建后固定。 |
+| ChatGPT 账号 | `wevir provider login chatgpt` 按提示完成登录，`wevir provider status chatgpt` 检查状态。 |
+| ZUV API | 运行 `wevir provider login zuv`，在浏览器中打开终端打印的链接完成授权，`wevir provider status zuv` 检查连接。模型调用使用 API 余额。 |
+
+兼容服务支持 `openai-completions` 与 `openai-responses`。下例中的地址和模型名需替换为服务商提供的实际值。API Key 单独在终端隐藏输入，自动化环境也可经标准输入传入一行。
+
+```sh
+wevir provider add --kind openai-compatible --id team-api \
+  --name "团队 API" --api openai-completions \
+  --base-url https://models.example.com/v1 --model team-model
+wevir provider models team-api
+wevir provider test team-api
+```
+
+以已有 ID 再次运行 `provider add` 可更新配置。`--no-key` 保留已有密钥。`provider enable <ID>`、`provider disable <ID>` 控制启用状态，`provider remove <ID>` 删除服务。ChatGPT 与 ZUV 的授权可分别使用 `provider logout chatgpt` 和 `provider logout zuv` 断开。断开 ZUV 只清除当前 Host 中的凭据。
+
+## 订阅引擎与多个账号
+
+1. 运行 `wevir account list`，从列表中选择账号 ID。按来源配置时，支持 `chatgpt`、`claude`、`cursor`、`opencode`、`grok`、`antigravity`、`workbuddy`、`devin`、`copilot`、`kiro`。
+2. 运行 `wevir account status <来源或ID>` 查看登录方式、引擎状态及可用的用量信息。如果提示缺少引擎，支持应用内下载的来源可运行 `wevir account install <来源>`。自行安装的程序可以用 `wevir account path <来源> <可执行文件路径>` 指定，`--clear` 恢复自动查找。
+3. 执行 `wevir account login <来源或ID>`。根据输出使用设备码、浏览器或厂商终端完成登录，再用 `wevir account status <来源或ID> --refresh` 重新检测。需要在另一设备授权时可选择支持设备码的来源并加 `--device-code`。`--browser` 使用 Host 所在电脑的回调地址。
+4. 同一来源需要多个账号时，使用 `wevir account add <来源> --label <标签>`，记下新 ID，按 ID 单独登录。`wevir account label <ID> <标签>` 可修改名称，`account label <ID> --clear` 清除标签。
+
+OpenCode 可用 `wevir account upstreams <ID>` 列出上游，再用 `account login <ID> --upstream <上游ID>` 选择要连接的服务。WorkBuddy 等具有多种登录入口的来源可用 `--option <ID>` 选择提示中列出的方式。
+
+`wevir account logout <ID>` 登出账号。首个 Claude 或 Grok 账号共用本机终端登录状态，登出会影响该终端。`wevir account remove <ID>` 仅用于后来添加的账号，会登出、关闭使用它的会话，并删除对应来源、用量记录与账号数据目录。
+
+## 管理项目与个人设置
+
+| 目标 | 命令 |
+| --- | --- |
+| 登记、查看项目 | `wevir workspace add . --name "文档"`、`wevir workspace list` |
+| 修改项目的显示名称 | `wevir workspace rename . "产品文档"` |
+| 从项目列表移除 | `wevir workspace remove .`，其会话不再列出，磁盘上的项目目录与文件保留。 |
+| 查看、修改后台服务设置 | `wevir settings` 列出键和值。例如 `wevir settings set sendWhileBusy queue` 将忙碌时的消息设为排队。布尔值可用 `on`、`off`，对象使用 JSON。 |
+| 管理全局用户说明 | `wevir instructions` 查看正文。`wevir instructions set - < instructions.txt` 从文件读取，`wevir instructions clear` 清除。新建、恢复或接力会话时生效。 |
+| 使用主题 | `wevir theme list` 查看 ID，`wevir theme set <ID>` 应用，`wevir theme clear` 恢复默认主题。 |
+
+## 记忆与审批规则
+
+会话中的智能体可以创建记忆笔记。`wevir memory list` 查看全局笔记，`wevir memory list -w .` 还会列出当前项目的笔记。读取项目笔记时使用 `wevir memory show <名称> -w .`，更改正文可执行 `wevir memory edit <名称> -w . --stdin < note.txt`。`edit` 也支持 `--description`、`--type` 和 `--content`。
+
+`wevir memory disable <名称>` 停止向智能体提供该笔记，`enable` 重新启用，`delete` 删除。操作项目笔记时在命令中保留 `-w <项目路径>`。
+
+运行 `wevir rule list -w .` 查看对此项目有效的审批规则。`wevir rule suggest -w .` 按历史允许次数列出命令前缀。确认需要自动允许某个命令后，可执行 `wevir rule add git status -w .`，也可用 `wevir rule delete <规则ID>` 撤销。省略 `-w` 会将新增规则用于所有项目。命令前缀规则仅在引擎发起相应审批时生效。
+
+## 插件、技能和 MCP 连接器
+
+`wevir plugin install <本地目录>` 读取插件清单。目录仅包含技能定义 `SKILL.md` 时，可作为技能安装。安装后用 `wevir plugin list` 查找 ID，使用 `plugin enable <ID>`、`plugin disable <ID>` 或 `plugin remove <ID>` 管理。移除整个插件会连同其中的技能与连接器一并移除。
+
+添加 HTTP 连接器时运行 `wevir mcp add <名称> --url <服务地址>`。启动本地程序的连接器则使用 `wevir mcp add <名称> -- <程序> [参数…]`。在 `--` 之前加 `-w <项目路径>` 可限制到一个项目，加 `--disabled` 可先登记并保持停用。注册后的连接器也通过 `wevir plugin list` 管理。
+
+## 配置联网搜索
+
+`wevir web` 管理智能体的联网搜索。依次运行 `wevir web use bocha` 或 `wevir web use tavily` 选择服务，`wevir web key` 输入密钥，`wevir web test` 测试连接，`wevir web on` 启用。`wevir web status` 显示当前配置。`web off` 关闭工具，`web key <服务> --remove` 清除该服务的密钥。通过浏览器访问工作台的步骤见[网页客户端](/docs/clients/web)。

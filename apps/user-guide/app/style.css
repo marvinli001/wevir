@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --font-sans: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+:root {
+  --color-fd-primary: #805e32;
+}
+
+.dark {
+  --color-fd-primary: #ddc49b;
+}
+
+html {
+  text-autospace: normal;
+}

@@ -1,0 +1,15 @@
+{
+  "title": "模型、扩展与设置",
+  "pages": [
+    "providers",
+    "accounts",
+    "usage",
+    "extensions",
+    "automations",
+    "tools",
+    "memory",
+    "preferences",
+    "data",
+    "sync"
+  ]
+}

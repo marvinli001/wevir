@@ -14,7 +14,7 @@
   <a href="https://t.me/darkfiber_labs"><img alt="Telegram 交流群" src="https://img.shields.io/badge/Telegram-%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=flat-square&logo=telegram&logoColor=white" /></a>
 </p>
 
-<p align="center"><a href="./README.md">English</a> · 简体中文 · <a href="#downloads">下载</a> · <a href="https://github.com/marvinli001/wevir/discussions">讨论区</a></p>
+<p align="center"><a href="./README.md">English</a> · 简体中文 · <a href="#downloads">下载</a> · <a href="./apps/user-guide/README.md">用户手册</a> · <a href="https://github.com/marvinli001/wevir/discussions">讨论区</a></p>
 
 <p align="center">
   <picture>
@@ -41,7 +41,7 @@
 - **跨引擎的项目记忆。** Agent 维护的项目与全局记忆对所有引擎可见，每条记录来源与修订历史；用户编辑过的记忆不会被 Agent 覆盖。
 - **独立复核。** 第二意见由其他服务商在会话快照上只读审阅；每个回合后运行项目检查，可选有限次自动修复；任务回顾中每一行均可追溯至来源。
 - **基于真实会话的调优。** Wevir 每次试用一项针对项目说明、Skills 或记忆的改动，满五个会话后依据检查通过率与失败回合决定保留或回退。
-- **委托与远程。** 项目频道的协调者将每项请求分派至线程并回报结果；助理按用户设定的规则处理事务，可在手机端使用。
+- **委托与远程。** 助理可在指定项目中开启线程，并把结果发回对话。在手机上也可查看进度和处理审批。
 - **按任务选模型。** 开源 Codex Agent 运行时在本机运行，Wevir 网关将其请求转换至 OpenAI、Anthropic、Google、DeepSeek 等十余家服务商、本机 Ollama 与任意 OpenAI 兼容接口。回合之间切换模型或服务商，会话不中断。
 - **多订阅、多账号。** Codex（ChatGPT）、Claude Code、Grok、OpenCode、Antigravity、Cursor 订阅可同时使用，均支持多账号并分别统计用量。
 - **先审阅，后落地。** 沙箱外命令需经批准；每个回合自动建立检查点；变更窗格按回合、分支或未提交查看差异，支持批注、暂存与提交。
@@ -85,11 +85,11 @@
 - **任务回顾**：由事件记录生成、无需调用模型的会话回顾，涵盖目标、进度、改动、检查、关键决定与下一步，每一行均可追溯至来源。
 - **调优**：需手动启用。每次试用对规则、Skills、记忆或护栏做一项改动，以随后五个会话与基线对比，决定保留或回退。仅有开关、月度 token 上限与逐项撤销。
 
-### 频道与助理
+### 助理与项目线程
 
-- **项目频道**：项目时间线与常驻协调者。新请求开启线程，后续消息转入对应线程，已完成的线程折叠为一行。
+- **项目线程**。向助理指定项目并委托工作。对应线程显示在项目的会话列表中，执行结果会回到助理对话。
 - **助理**：长期存在的 Agent，拥有独立工作区、日程与按动作分级的规则（直接执行、执行后告知、先询问、仅准备）；支持多位助理的群聊。
-- **手机端**：在 iOS 与 Android 上查看会话、审批、频道与助理，经端到端加密连接至电脑。
+- **手机端**：在 iOS 与 Android 上查看会话、处理审批和使用助理，经端到端加密连接至电脑。
 
 ### 会话
 
@@ -145,7 +145,7 @@
 | | Kiro | 测试版 |
 | 其他 | `wevir` 命令行 | 测试版 |
 | | 网页客户端 | 测试版 |
-| | 项目频道与助理 | 测试版 |
+| | 助理与项目线程 | 测试版 |
 | | 调优 | 测试版 |
 | | 电脑操作 | 测试版 |
 

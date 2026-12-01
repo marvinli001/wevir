@@ -1,0 +1,52 @@
+---
+title: 在终端安排自动化与查看运行结果
+description: 为项目设置定时任务、运行前检查与通知，并查看会话进程、命令输出和模型用量。
+---
+
+## 建立一项定时任务
+
+例如，需要在每个工作日上午生成项目提交摘要时，在项目目录中运行以下命令。已有多个来源时，用 `--provider <ID>` 选择来源。
+
+```sh
+wevir automation create --title "工作日提交摘要" \
+  --daily 09:00 --days weekdays --timezone Asia/Shanghai \
+  --project . "按主题汇总最近一个工作日的提交，列出提交 ID。"
+wevir automation list
+```
+
+列表会给出自动化 ID。运行 `wevir automation show <ID>` 查看计划、配置与最近运行。用 `wevir automation run <ID>` 立即执行一次，不会改变原有计划。计划由 Host 执行，运行计划的电脑需要保持开机且后台服务可用。
+
+| 执行周期 | 参数 |
+| --- | --- |
+| 手动或单次 | `--manual` 为默认值。`--once 2027-01-05T09:00` 指定单次时间，无偏移量时使用本机时间。 |
+| 固定间隔 | `--every 30` 每 30 分钟运行，最短间隔为 5 分钟。 |
+| 每日或每周 | `--daily 09:00` 可搭配 `--days mon,wed`、`weekdays`、`weekends` 等。 |
+| 每月 | `--monthly 31 09:00` 在每月 31 日运行，月份无对应日期时使用当月最后一天。 |
+
+一次只能选择一种计划。`--timezone` 为按日历执行的计划指定 IANA 时区。默认每次运行创建新会话。`--same-session` 复用同一个会话，`--session <会话ID>` 将任务交给已有会话并沿用其项目和模型。`--notify` 可设为 `important`（默认）、`always`、`changes`、`failures` 或 `never`。用 `--disabled` 可先保存而暂不调度。
+
+## 仅在条件满足时调用模型
+
+检查脚本先于模型运行，可用于只在文件状态变化时发起分析。下面的例子在已经登记的 Git 项目中比较工作树状态。
+
+```sh
+wevir automation create --title "检查工作树变化" --project . --every 30 \
+  --check "git status --short" --wake output-changed \
+  "说明工作树中的变更，并列出需要人工检查的文件。"
+```
+
+`--wake output-changed` 比较本次与上次检查输出。`--wake exit-code` 则根据脚本退出码决定是否唤醒智能体，`0` 表示唤醒，`1` 表示无需唤醒，其他值记为检查失败。脚本在项目目录中运行，无项目时在用户主目录中运行。`--check-timeout` 单位为秒，默认 60，最大 600。
+
+执行 `wevir automation test-check <ID>` 可以单独试跑检查。该命令显示检查结果，不唤醒智能体，也不更新用于下次比较的基准。正式运行后以 `automation show` 中的执行记录为准。
+
+## 调整和停用计划
+
+- `wevir automation update <ID> --daily 10:00 --days weekdays` 修改时间。提交新的计划选项时，新计划会替换原计划。`--prompt` 更改指令，`--no-check` 移除检查脚本。
+- `wevir automation disable <ID>` 暂停调度，`enable` 恢复。停用期间仍可用 `run` 手动执行。
+- `wevir automation delete <ID>` 删除自动化及其运行记录。已创建的会话会保留，进行中的运行会继续。需要停止当前回合时，用 `wevir session cancel <会话ID>`。
+
+## 查看后台进程和用量
+
+`wevir process list -w .` 列出此项目中的后台命令、检查与开发服务。也可加 `--session <会话ID>` 按会话筛选。用 `wevir process output <进程ID>` 读取最近一页输出，附加 `--all` 可读取仍保留的全部输出。需要停止进程时执行 `wevir process stop <进程ID>`，必要时用 `--signal SIGINT` 或 `--signal SIGTERM` 指定信号。
+
+`wevir usage` 按模型服务与模型显示最近 7 天的请求、token 和估算费用。`wevir usage --days 30 --json` 输出最近 30 天的机器可读汇总。统计天数的有效范围为 1 至 366，结算金额以服务商账单为准。

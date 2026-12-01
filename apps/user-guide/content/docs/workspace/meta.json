@@ -1,0 +1,16 @@
+{
+  "title": "桌面工作区",
+  "pages": [
+    "index",
+    "projects",
+    "sessions",
+    "composer",
+    "permissions",
+    "continuity",
+    "files",
+    "changes",
+    "runtime",
+    "verification",
+    "retrospective"
+  ]
+}

@@ -14,7 +14,7 @@
   <a href="https://t.me/darkfiber_labs"><img alt="Telegram group" src="https://img.shields.io/badge/Telegram-group-26A5E4?style=flat-square&logo=telegram&logoColor=white" /></a>
 </p>
 
-<p align="center">English · <a href="./README.zh-CN.md">简体中文</a> · <a href="#downloads">Downloads</a> · <a href="https://github.com/marvinli001/wevir/discussions">Discussions</a></p>
+<p align="center">English · <a href="./README.zh-CN.md">简体中文</a> · <a href="#downloads">Downloads</a> · <a href="./apps/user-guide/README.md">User guide (中文)</a> · <a href="https://github.com/marvinli001/wevir/discussions">Discussions</a></p>
 
 <p align="center">
   <picture>
@@ -41,7 +41,7 @@ A local Host owns the session timeline, the model gateway, every engine, and the
 - **Project memory for every engine.** Agents keep project and global notes that every engine reads, each with its source and revision history; notes the user has edited are protected from agent overwrites.
 - **Independent review.** A second opinion from another provider runs read-only on a snapshot of the session. Project checks run after each turn, with optional bounded repair, and a task retro links every line to its source.
 - **Tuning from real sessions.** Wevir trials one change to a project's instructions, skills, or memory at a time and keeps or reverts it after five sessions, based on check pass rate and failed turns.
-- **Delegation.** A project channel's coordinator routes each request to a thread and reports back; assistants run errands under rules you set, reachable from the phone app.
+- **Delegation.** Assistants can open a thread in a project and report the result in chat. You can follow their progress and handle approvals from your phone.
 - **Model per task, not per app.** The open-source Codex agent runtime runs locally; Wevir's gateway translates its requests for OpenAI, Anthropic, Google, DeepSeek, a dozen other providers, local Ollama, and any OpenAI-compatible endpoint. Switch model or provider between turns within the same session.
 - **Multiple subscriptions, multiple accounts.** Codex (ChatGPT), Claude Code, Grok, OpenCode, Antigravity, and Cursor subscriptions work side by side, each with multi-account support and per-account usage.
 - **Review before anything lands.** Commands outside the sandbox require approval, every turn is checkpointed, and the changes pane shows per-turn, branch, or uncommitted diffs with comments, staging, and commits.
@@ -85,11 +85,11 @@ A local Host owns the session timeline, the model gateway, every engine, and the
 - **Task retro**: A per-session account of the goal, progress, changes, checks, decisions, and next steps, built from the event log without a model call; each line links to its source.
 - **Tuning**: Opt-in. Each trial applies one change to rules, skills, memory, or guardrails, measures the next five sessions against the baseline, and keeps or reverts it. One switch, a monthly token cap, and undo on every change.
 
-### Channels and assistants
+### Assistants and project threads
 
-- **Project channels**: A project timeline with a resident coordinator. Requests open threads, follow-ups go to the matching thread, and finished threads collapse to a line.
+- **Project threads**: Ask an assistant to work in a project. Its thread appears in the project’s session list and reports back to the assistant conversation.
 - **Assistants**: Long-lived agents with their own workspace, schedule, and per-action rules (do, do and report, ask first, prepare only); group chats with several assistants.
-- **Phone**: Sessions, approvals, channels, and assistants on iOS and Android, over an end-to-end encrypted connection to your computer.
+- **Phone**: Sessions, approvals, and assistant chats on iOS and Android, over an end-to-end encrypted connection to your computer.
 
 ### Sessions
 
@@ -145,7 +145,7 @@ A local Host owns the session timeline, the model gateway, every engine, and the
 | | Kiro | Beta |
 | Other | `wevir` CLI | Beta |
 | | Web client | Beta |
-| | Project channels and assistants | Beta |
+| | Assistants and project threads | Beta |
 | | Tuning | Beta |
 | | Computer use | Beta |
 

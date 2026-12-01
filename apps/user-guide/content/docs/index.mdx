@@ -1,0 +1,27 @@
+---
+title: Wevir 使用指南
+description: 从第一次运行 Agent，到审阅改动、交接任务和远程工作。
+---
+
+import { Card, Cards } from 'fumadocs-ui/components/card';
+
+Wevir 在电脑上运行 Agent。选定一个项目目录和模型后，可以在同一个会话中提出任务、查看 Agent 读写的文件、处理审批并核对结果。命令行、手机和网页客户端可以接入这台电脑上的后台服务（Host），继续处理已有会话。
+
+<Cards>
+  <Card title="完成第一个任务" href="/docs/getting-started/first-task">连接模型，选择项目，发送请求并查看结果。</Card>
+  <Card title="配置模型来源" href="/docs/configuration/providers">选择 API、兼容接口或本机模型。已有订阅可用账号登录。</Card>
+  <Card title="审阅代码变更" href="/docs/workspace/changes">查看单个回合的差异，留下批注，确认后提交。</Card>
+  <Card title="连接另一台设备" href="/docs/clients/remote">在电脑上授权，再从手机、浏览器或命令行接入。</Card>
+</Cards>
+
+## 按工作场景查阅
+
+| 需要完成的操作 | 对应章节 |
+| --- | --- |
+| 下载桌面端，辨认项目和会话的位置 | [安装 Wevir](/docs/getting-started/install) · [认识工作台](/docs/getting-started/navigation) |
+| 在不同目录或独立分支上并行工作 | [项目与工作环境](/docs/workspace/projects) · [会话与接力](/docs/workspace/continuity) |
+| 指定上下文，控制 Agent 可执行的操作 | [会话输入](/docs/workspace/composer) · [审批与权限](/docs/workspace/permissions) |
+| 核对测试结果，了解上一位 Agent 的工作 | [检查与复核](/docs/workspace/verification) · [任务回顾](/docs/workspace/retrospective) |
+| 为重复工作配置工具、执行时间与负责人 | [插件与连接器](/docs/configuration/extensions) · [自动化](/docs/configuration/automations) · [助理](/docs/advanced/assistants) |
+| 在终端运行一次任务或从手机处理审批 | [命令行](/docs/clients/cli) · [移动端](/docs/clients/mobile) · [网页客户端](/docs/clients/web) |
+| 定位模型错误、只读会话或设备连接问题 | [故障排查](/docs/troubleshooting) |

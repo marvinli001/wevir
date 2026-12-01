@@ -1,0 +1,61 @@
+---
+title: 安装命令行并开始工作
+description: 在本机或无桌面的服务器上安装 wevir，连接模型服务并创建第一个项目会话。
+---
+
+`wevir` 可以独立运行，也可以连接桌面端正在使用的本地后台服务（Host）。使用同一数据目录时，两端可以打开同一个项目、接续同一个会话，审批结果也会同步显示。
+
+## 安装与更新
+
+独立安装包自带 Node.js。支持 macOS 的 Apple 芯片与 Intel、Windows x64、Linux x64 与 arm64。Linux 需要 glibc 2.28 或更新版本，可在无桌面环境使用。
+
+在 **macOS 或 Linux** 终端中运行安装脚本。
+
+```sh
+curl -fsSL https://dl.edgeweir.com/cli/install.sh | sh
+```
+
+脚本校验下载文件的 SHA-256，默认将程序装入 `~/.local/share/wevir-cli`，命令位于 `~/.local/bin/wevir`。若终端提示找不到命令，将 `~/.local/bin` 加入 `PATH`。
+
+在 **Windows** 上，使用 PowerShell 运行安装脚本。
+
+```powershell
+irm https://dl.edgeweir.com/cli/install.ps1 | iex
+```
+
+程序默认装入 `%LOCALAPPDATA%\Programs\wevir-cli`。脚本会更新用户 `PATH`，打开新的终端即可使用。再次运行相同脚本可更新程序。已由旧版 CLI 启动的 Host 会继续使用旧版本，待活动回合结束后依次执行 `wevir host stop` 和 `wevir host start` 切换版本。
+
+## 从安装到第一次回答
+
+以下示例在已存在的项目目录中执行。
+
+1. 运行 `wevir --version` 检查安装。运行 `wevir host status` 查看 Host 状态。若未运行，执行 `wevir host start`。
+2. 运行 `wevir provider list`。已有来源时记录其 ID。初次使用可执行 `wevir provider add --kind deepseek-official` 按提示填写模型与 API Key，或执行 `wevir account login chatgpt` 完成账号授权。API Key 在交互输入时隐藏。
+3. 使用 API 服务时，可运行 `wevir provider test` 验证凭据和模型。已有多个来源时，在命令末尾附上要验证的来源 ID。测试会发送一次真实的模型请求。
+4. 在项目目录中运行以下命令。Wevir 会将目录登记为项目，打印会话 ID，并在终端中持续显示进度与回复。
+
+```sh
+wevir session new -w . "阅读这个项目的 README，列出本地运行步骤。"
+```
+
+配置了多个来源时，加上 `--provider` 和从 `wevir provider list` 得到的 ID。按 `Ctrl-D` 离开终端会话，之后可用 `wevir session list` 找回会话，再用 `wevir session attach` 加上会话 ID 继续。
+
+## 选择数据目录和语言
+
+| 平台 | 默认数据目录 |
+| --- | --- |
+| macOS | `~/Library/Application Support/Wevir` |
+| Windows | `%APPDATA%\Wevir` |
+| Linux | `$XDG_DATA_HOME/wevir`，未设置时为 `~/.local/share/wevir` |
+
+可用 `wevir --home <目录> host status` 指定数据目录。环境变量 `WEVIR_HOME` 优先于 `--home`。如果在 CLI 中看不到桌面端会话，先检查两者使用的数据目录。Host 日志保存在该目录下的 `logs/host.log`。
+
+CLI 支持简体中文和英文。例如，在 macOS 或 Linux 上运行 `WEVIR_LANG=zh wevir --help` 可查看中文帮助。未指定时按终端区域设置选择语言。命令可以逐级查询，例如 `wevir session --help`、`wevir session new --help`。
+
+## 按任务查阅
+
+- [交互会话、审批与脚本执行](/docs/clients/cli-sessions)
+- [模型账号、项目和命令行设置](/docs/clients/cli-settings)
+- [计划任务、检查脚本与后台进程](/docs/clients/cli-automation)
+- [资料同步、导出与恢复](/docs/clients/cli-sync)
+- [从另一台设备连接 Host](/docs/clients/remote)
