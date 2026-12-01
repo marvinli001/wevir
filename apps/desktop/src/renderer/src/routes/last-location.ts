@@ -1,24 +1,23 @@
-// 上次所在的工作区（T5.5 起记在本机的 localStorage，只有 ID，不放会话内容）。U4 起新开窗口停在首页（维护者 2026-10-14
-// 定），不再自动跳回上次的会话或草稿；记下的工作区只给首页标题里的工作区下拉当默认值。进某个工作区的会话或草稿、在首页
-// 下拉里换工作区时更新。T5.5 存的 {workspaceId, sessionId} 照样能读，sessionId 不再用。0.39.0 起 `workspaceId` 可以是 null：
-// 选了“不在目录中工作”。
+// 本机记下最近所在的工作区，以及新建会话时选择的目录。null 对应“不在目录中工作”。
 
 import { useEffect } from 'react';
 import { projectsOf, type WorkbenchData, type WorkspaceEntry } from '@/data/workbench-model';
+import type { LayoutPrefs } from '@/layout/layout-state';
 import { createPersistedStore } from '@/lib/store';
 
 export interface LastLocation {
-  /** null：不在项目里（0.39.0）。 */
   workspaceId: string | null;
+  newSessionWorkspaceId: string | null;
 }
 
 export function parseLastLocation(raw: unknown): LastLocation | null | undefined {
   if (raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const { workspaceId } = raw as Record<string, unknown>;
-  if (workspaceId === null) return { workspaceId: null };
-  if (typeof workspaceId !== 'string' || workspaceId === '') return undefined;
-  return { workspaceId };
+  const { workspaceId, newSessionWorkspaceId = workspaceId } = raw as Record<string, unknown>;
+  const valid = (id: unknown): id is string | null =>
+    id === null || (typeof id === 'string' && id !== '');
+  if (!valid(workspaceId) || !valid(newSessionWorkspaceId)) return undefined;
+  return { workspaceId, newSessionWorkspaceId };
 }
 
 const lastLocation = createPersistedStore<LastLocation | null>(
@@ -29,32 +28,38 @@ const lastLocation = createPersistedStore<LastLocation | null>(
 
 export const useLastLocation = lastLocation.use;
 
-/** 记下所在的工作区（首页的下拉换工作区时也调）；null 是“不在目录中工作”。 */
-export function rememberWorkspace(workspaceId: string | null): void {
+export function rememberWorkspace(
+  workspaceId: string | null,
+  reason: 'select' | 'visit' = 'select',
+) {
   const last = lastLocation.get();
-  if (last !== null && last.workspaceId === workspaceId) return;
-  lastLocation.set({ workspaceId });
+  const newSessionWorkspaceId =
+    reason === 'select' ? workspaceId : (last?.newSessionWorkspaceId ?? null);
+  if (last?.workspaceId === workspaceId && last.newSessionWorkspaceId === newSessionWorkspaceId)
+    return;
+  lastLocation.set({ workspaceId, newSessionWorkspaceId });
 }
 
 /** 在工作台布局里调用：进了某个工作区的会话或草稿就记下它。 */
 export function useRememberLocation(workspaceId: string | undefined) {
   useEffect(() => {
-    if (workspaceId !== undefined) rememberWorkspace(workspaceId);
+    if (workspaceId !== undefined) rememberWorkspace(workspaceId, 'visit');
   }, [workspaceId]);
 }
 
 /**
- * 首页默认的项目：上次所在的那个还在就用它。Host 能建对话时（`chats`，0.39.0）其余情况都是不在项目里（undefined）：上次选了
- * “不在目录中工作”、在对话里、项目已移除或从没选过。Host 不能建对话时退回最近有活动的会话所在的项目，再没有就用第一个；
- * 没有项目时是 undefined。
+ * 按状态分组时沿用新建会话选择的目录，按项目分组时沿用最近所在的工作区。
+ * 目录不可用时，支持对话的 Host 显示无目录，旧 Host 退回最近有活动的项目或第一个项目。
  */
 export function homeWorkspace(
   data: Extract<WorkbenchData, { status: 'ready' }>,
   last: LastLocation | null,
   chats = false,
+  sidebarView: LayoutPrefs['sidebarView'] = 'status',
 ): WorkspaceEntry | undefined {
   const projects = projectsOf(data.workspaces);
-  const remembered = last && projects.find((entry) => entry.workspace.id === last.workspaceId);
+  const id = sidebarView === 'status' ? last?.newSessionWorkspaceId : last?.workspaceId;
+  const remembered = projects.find((entry) => entry.workspace.id === id);
   if (remembered) return remembered;
   if (chats) return undefined;
   let latest: { entry: WorkspaceEntry; updatedAt: string } | undefined;

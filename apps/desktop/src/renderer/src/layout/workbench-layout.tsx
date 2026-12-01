@@ -2,7 +2,14 @@ import type { Session } from '@wevir/protocol';
 import { cn } from 'cn';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { type CSSProperties, useEffect, useReducer, useRef, useState } from 'react';
-import { Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
+import {
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useParams,
+  useRouteLoaderData,
+} from 'react-router';
 import { IconButton } from '@/components/icon-button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useRouteTarget, useWorkbenchSelector, useWorkbenchStore } from '@/data/workbench-data';
@@ -25,7 +32,13 @@ import {
   PANE_LAYOUT,
 } from './arrange';
 import { clampSidebarWidth, LAYOUT, planSidebar, type SidebarPlan } from './layout-rules';
-import { layoutPrefs, transientLayout, useViewportHeight, useViewportWidth } from './layout-state';
+import {
+  type LayoutPrefs,
+  layoutPrefs,
+  transientLayout,
+  useViewportHeight,
+  useViewportWidth,
+} from './layout-state';
 import { OpenTabsMenu } from './open-tabs-menu';
 import { PaneTree, type SplitResizeHandlers } from './pane-area';
 import { type PaneController, PaneControllerProvider, usePaneController } from './pane-controller';
@@ -118,7 +131,8 @@ export function WorkbenchLayout() {
 
   // 当前会话的窗格：拖动分隔条时尺寸先用草稿，松开再写回本机。首页、插件这类页面用首页所选项目的草稿窗格集，顶栏的终端、
   // 浏览器、文件按钮一直在。
-  const home = useHomePaneOwner(header.homePanes);
+  const homeView = useRouteLoaderData<LayoutPrefs['sidebarView']>('home');
+  const home = useHomePaneOwner(header.homePanes, homeView ?? prefs.sidebarView);
   const paneWorkspaceId = header.panes ? workspaceId : home?.workspace.id;
   const paneEntry = header.panes ? header.entry : home;
   const scopeKey =
@@ -470,7 +484,7 @@ export function WorkbenchLayout() {
                 onPointerDownCapture={() => panes?.focus(PRIMARY)}
                 className="relative min-h-0 min-w-0 flex-1 outline-none"
               >
-                <Outlet />
+                <Outlet context={home} />
               </main>
               <ThemeBackdropLayer
                 scope="conversation"
@@ -888,11 +902,16 @@ interface Header {
 }
 
 /** 首页所选的项目（last-location.ts 的 homeWorkspace），不在项目里或没有项目时是 undefined。 */
-function useHomePaneOwner(enabled: boolean | undefined): WorkspaceEntry | undefined {
+function useHomePaneOwner(
+  enabled: boolean | undefined,
+  sidebarView: LayoutPrefs['sidebarView'],
+): WorkspaceEntry | undefined {
   const last = useLastLocation();
   const chats = useChatsSupported();
   const id = useWorkbenchSelector((data) =>
-    enabled && data.status === 'ready' ? homeWorkspace(data, last, chats)?.workspace.id : undefined,
+    enabled && data.status === 'ready'
+      ? homeWorkspace(data, last, chats, sidebarView)?.workspace.id
+      : undefined,
   );
   const target = useRouteTarget(id, undefined);
   return target?.kind === 'draft' ? target.entry : undefined;

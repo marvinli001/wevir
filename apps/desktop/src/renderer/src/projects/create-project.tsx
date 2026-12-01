@@ -173,7 +173,7 @@ function CreateProjectForm({
       }
       await store?.refresh();
       expandWorkspace(workspace.id);
-      rememberWorkspace(workspace.id);
+      rememberWorkspace(workspace.id, onCreated ? 'visit' : 'select');
       onDone();
       if (onCreated) onCreated(workspace);
       else navigate(paths.home());

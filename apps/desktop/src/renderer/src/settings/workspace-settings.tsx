@@ -12,6 +12,7 @@ import {
 import { useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { openCreateProject } from '@/projects/create-project';
+import { rememberWorkspace } from '@/routes/last-location';
 import { paths } from '@/routes/paths';
 import { ChecksSettings } from './checks-settings';
 import {
@@ -121,6 +122,7 @@ function WorkspaceRow({
           label={t('workspace.newSession')}
           nativeButton={false}
           render={<Link to={paths.draft(workspace.id)} />}
+          onClick={() => rememberWorkspace(workspace.id)}
         >
           <SquarePen />
         </IconButton>

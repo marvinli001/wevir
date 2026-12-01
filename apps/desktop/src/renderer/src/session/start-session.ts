@@ -18,6 +18,7 @@ import { useAccounts, useWorkbenchData, useWorkbenchStore } from '@/data/workben
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { createPersistedStore } from '@/lib/store';
+import { rememberWorkspace } from '@/routes/last-location';
 import { paths } from '@/routes/paths';
 import { type ComposerAttachmentPart, messageContent } from './composer-images';
 import { expandPastes } from './composer-pastes';
@@ -238,6 +239,7 @@ export function useStartSession(
       }
       // 会话页的开关接着草稿的（它最近一条消息就是这个模式，这里只是不等事件到）。
       if (collaborationMode !== undefined) setPlanMode(session.id, collaborationMode === 'plan');
+      rememberWorkspace(workspaceId ?? null);
       onCreated?.(session);
       navigate(paths.session(session.workspaceId, session.id));
       return session.id;

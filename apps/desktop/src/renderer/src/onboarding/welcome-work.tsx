@@ -171,7 +171,7 @@ export function WelcomeWork({
         session = result.session;
         store?.upsertSession(session);
       }
-      rememberWorkspace(session.workspaceId);
+      rememberWorkspace(session.workspaceId, 'visit');
       onFinish(paths.session(session.workspaceId, session.id));
     } catch (reason) {
       const key = reason instanceof Error ? reasonLabel(reason.message) : undefined;

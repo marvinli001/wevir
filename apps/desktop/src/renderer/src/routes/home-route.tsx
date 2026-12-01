@@ -2,7 +2,7 @@ import { hostSupports } from '@wevir/client-sdk';
 import type { PendingDelivery, Session, SessionId } from '@wevir/protocol';
 import { Plus } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
-import { Link, Navigate, useLocation } from 'react-router';
+import { Link, Navigate, useLocation, useOutletContext } from 'react-router';
 import { ErrorNote } from '@/components/error-note';
 import { useWorkbenchData } from '@/data/workbench-data';
 import type { WorkspaceEntry } from '@/data/workbench-model';
@@ -34,7 +34,7 @@ import {
 import { usePlanControl } from '@/session/plan-mode';
 import { useModelChoice, usePermissionModes, useStartSession } from '@/session/start-session';
 import { useDraftCommands } from '@/session/use-composer-commands';
-import { homeWorkspace, rememberWorkspace, useLastLocation } from './last-location';
+import { rememberWorkspace } from './last-location';
 import { paths } from './paths';
 import { PendingPage } from './route-states';
 
@@ -44,13 +44,13 @@ const HOME_DRAFT = 'home';
 /**
  * `/`：首页（U4，方向稿 A 静器的 HomeA；U14 起照 Codex 桌面端排：品牌与随机句式的标题（如“今天在 [项目 ▾] 里做什么？”）、最近会话在内容区
  * 正中，输入框贴底，session/new-session.tsx）。发送后在所选项目新建会话并跳过去，和新会话草稿页是同一套流程
- * （session/start-session.ts）。新开窗口停在这里，不跳回上次的会话（维护者 2026-10-14 定）；默认的项目是上次所在的那个
- * （last-location.ts）。没有项目和会话且没走过引导时转到整窗的分步引导（onboarding/welcome-route.tsx）；跳过引导
+ * （session/start-session.ts）。新开窗口停在这里，默认项目由 homeWorkspace 按侧栏分组选择。
+ * 没有项目和会话且没走过引导时转到整窗的分步引导（onboarding/welcome-route.tsx）；跳过引导
  * 后没有 Provider 时输入框不能发、左下角是“添加模型服务”；没有项目时照常能输入，发送时先打开“创建项目”，建好后接着发。
  */
 export function HomeRoute() {
   const data = useWorkbenchData();
-  const last = useLastLocation();
+  const entry = useOutletContext<WorkspaceEntry | undefined>();
   const welcomed = onboardingDone.use();
   const chats = useChatsSupported();
   // 引导是配置模型服务：远程设备没有 `provider.write` 时不去。
@@ -59,9 +59,7 @@ export function HomeRoute() {
   if (data.status === 'error') return <PendingPage error={data.error} />;
   if (canSetUp && needsWelcome(welcomed, data.workspaces))
     return <Navigate to={paths.welcome()} replace />;
-  return (
-    <Home entry={homeWorkspace(data, last, chats)} workspaces={data.workspaces} chats={chats} />
-  );
+  return <Home entry={entry} workspaces={data.workspaces} chats={chats} />;
 }
 
 function Home({

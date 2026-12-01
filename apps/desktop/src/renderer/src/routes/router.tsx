@@ -19,6 +19,7 @@ import { adjacentSession } from '@/data/workbench-model';
 import { EnvironmentDialog } from '@/environments/environment-dialog';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
+import { layoutPrefs } from '@/layout/layout-state';
 import { WorkbenchLayout } from '@/layout/workbench-layout';
 import { useHistoryNav, useTrackHistory } from '@/lib/history-nav';
 import { getShortcut, matchesShortcut } from '@/lib/shortcuts';
@@ -69,7 +70,13 @@ export const router = createHashRouter([
       {
         Component: WorkbenchLayout,
         children: [
-          { path: ROUTE_PATTERNS.home, Component: HomeRoute },
+          {
+            id: 'home',
+            path: ROUTE_PATTERNS.home,
+            // 只在进入新建页时取分组，编辑草稿时切换侧栏分组不会换掉工作目录。
+            loader: () => layoutPrefs.get().sidebarView,
+            Component: HomeRoute,
+          },
           { path: ROUTE_PATTERNS.draft, Component: SessionRoute },
           // 插件页（0.42.0）：在工作台里，左栏照常。
           { path: ROUTE_PATTERNS.plugins, lazy: pluginsPage },
@@ -147,9 +154,12 @@ function AppRoot() {
         event.preventDefault();
         history.forward();
       } else if (matchesShortcut(event, getShortcut('newSession'))) {
-        // U35：在项目里时开这个项目的草稿页，否则回首页。
         event.preventDefault();
-        navigate(workspaceId ? paths.draft(workspaceId) : paths.home());
+        navigate(
+          layoutPrefs.get().sidebarView === 'project' && workspaceId
+            ? paths.draft(workspaceId)
+            : paths.home(),
+        );
       } else if (matchesShortcut(event, getShortcut('search'))) {
         // 0.77.0：会话全文搜索；再按一次关上。
         event.preventDefault();

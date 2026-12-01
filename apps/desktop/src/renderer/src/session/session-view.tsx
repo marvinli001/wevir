@@ -1573,8 +1573,8 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
   const workspaces = data.status === 'ready' ? data.workspaces : [entry];
   // “不在目录中工作”（0.39.0）回到首页去建对话。
   const selectProject = (id: string | null) => {
+    rememberWorkspace(id);
     if (id !== null) return navigate(paths.draft(id));
-    rememberWorkspace(null);
     return navigate(paths.home());
   };
   // 斜杠命令与 @ 提及（U33）：草稿页的目录是工作区的根目录。
