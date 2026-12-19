@@ -3,6 +3,7 @@ import type { SharedFile } from '@wevir/protocol';
 import { cn } from 'cn';
 import { Check, CircleAlert, Download, ExternalLink, FolderOpen } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
+import { ErrorNote } from '@/components/error-note';
 import { Hint } from '@/components/hint';
 import { IconButton } from '@/components/icon-button';
 import { useFileContextMenu } from '@/files/file-link-menu';
@@ -31,7 +32,7 @@ export function SharedFilesCard({ part }: { part: ChatPartOf<'files'> }) {
   return (
     <ul
       data-shared-files=""
-      className="my-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-background"
+      className="my-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
     >
       {part.files.map((file) => (
         <SharedFileRow
@@ -108,32 +109,34 @@ function SharedFileRow({
 
   return (
     <li
-      className="group/file flex min-h-12 items-center gap-1 pr-2"
+      className="group/file flex min-h-12 items-center gap-0.5 px-1.5 transition-colors duration-150 hover:bg-muted/60"
       data-shared-file={file.path}
       onContextMenu={onContextMenu}
     >
-      <Hint label={file.path}>
-        <button
-          type="button"
-          onClick={open}
-          className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 pl-3 text-left outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:bg-muted"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <Icon
-              aria-hidden
-              className={cn('size-4', state?.kind === 'error' && 'text-icon-danger')}
-            />
-          </span>
-          <span className="min-w-0 flex-1">
+      <button
+        type="button"
+        onClick={open}
+        className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg py-2 pl-1.5 text-left outline-none focus-visible:focus-ring"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <Icon
+            aria-hidden
+            className={cn('size-4', state?.kind === 'error' && 'text-icon-danger')}
+          />
+        </span>
+        <span className="min-w-0 flex-1">
+          <Hint label={file.path}>
             <span className="block truncate text-sm text-foreground">{file.name}</span>
+          </Hint>
+          {state?.kind === 'error' ? (
+            <ErrorNote className="text-xs">{state.message}</ErrorNote>
+          ) : (
             <span className="block truncate text-xs text-muted-foreground tabular-nums">
-              {state?.kind === 'error'
-                ? state.message
-                : [formatFileSize(file.size, currentLocale()), type].filter(Boolean).join(' · ')}
+              {[formatFileSize(file.size, currentLocale()), type].filter(Boolean).join(' · ')}
             </span>
-          </span>
-        </button>
-      </Hint>
+          )}
+        </span>
+      </button>
       {external && (
         <IconButton
           label={t('files.openDefault')}

@@ -94,9 +94,14 @@ const ICON_TONES: Partial<Record<WorkLineView['tone'], string>> = {
 export const WorkspaceRoot = createContext<string | undefined>(undefined);
 
 /** 增删行数的小标签：“+12 −3”。 */
-export function DiffStat({ stats }: { stats: LineStats }) {
+export function DiffStat({ stats, className }: { stats: LineStats; className?: string }) {
   return (
-    <span className="inline-flex shrink-0 overflow-hidden rounded-sm font-mono text-xs leading-[18px] tabular-nums">
+    <span
+      className={cn(
+        'inline-flex shrink-0 overflow-hidden rounded-sm font-mono text-xs leading-[18px] tabular-nums',
+        className,
+      )}
+    >
       <span className="bg-diff-added px-1.5 text-diff-plus">+{stats.added}</span>
       <span className="bg-diff-removed px-1.5 text-diff-minus">−{stats.removed}</span>
     </span>

@@ -7,6 +7,7 @@
     height: auto;
     min-height: 4rem;
     padding: var(--arc-space-2) var(--arc-space-3);
+    border-radius: var(--arc-radius-control);
     line-height: 1.5;
     resize: vertical;
   }

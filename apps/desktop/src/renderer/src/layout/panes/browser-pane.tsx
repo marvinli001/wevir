@@ -53,7 +53,7 @@ function SessionBrowser({ sessionId }: { sessionId: string }) {
         <TabList
           value={active?.id ?? null}
           onValueChange={(id) => run(browser.select(id))}
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          className="flex h-8 min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
           {tabs.map((tab) => (
             <TabButton
@@ -91,8 +91,9 @@ function TabButton({
   const label = tabLabel(tab, t('browser.untitled'));
   return (
     <div
+      data-indicator-target
       className={cn(
-        'group flex h-7 max-w-44 min-w-24 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-2 text-xs',
+        'group flex h-7 max-w-44 min-w-24 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs',
         selected ? 'text-foreground' : 'text-muted-foreground hover:bg-muted/60',
       )}
     >
@@ -119,7 +120,7 @@ function TabButton({
         type="button"
         aria-label={t('browser.closeTab')}
         onClick={onClose}
-        className="flex size-4 shrink-0 items-center justify-center rounded opacity-0 outline-none group-hover:opacity-100 hover:bg-background focus-visible:opacity-100"
+        className="relative flex size-6 shrink-0 items-center justify-center rounded-md opacity-0 outline-none after:absolute after:-inset-1 group-hover:opacity-100 hover:bg-background focus-visible:opacity-100 focus-visible:focus-ring"
       >
         <X className="size-3" />
       </button>

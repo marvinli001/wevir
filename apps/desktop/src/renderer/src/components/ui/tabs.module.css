@@ -36,15 +36,6 @@
     background: var(--arc-surface);
     box-shadow: var(--arc-shadow-resting);
   }
-  .tabIndicator {
-    width: var(--active-tab-width);
-    height: var(--active-tab-height);
-    translate: var(--active-tab-left) var(--active-tab-top);
-    transition:
-      translate var(--arc-duration-glide) var(--arc-ease-glide),
-      height var(--arc-duration-glide) var(--arc-ease-glide),
-      width var(--arc-duration-glide) var(--arc-ease-glide);
-  }
   .selection {
     opacity: 0;
   }

@@ -124,47 +124,38 @@ function PlainUserMessage({ message }: { message: UserChatMessage }) {
   }
   // 子会话里父 agent 给的输入标成“父 agent 派给它的任务”（R5）。别的客户端发的不标来源。
   return (
-    <div className="group/user flex flex-col items-end" data-message-role="user">
+    <div className="group/user flex flex-col items-end gap-1.5" data-message-role="user">
       {/* 粘贴与图片（0.28.0）在文字上方，同 Codex 与 Claude Code 桌面端。 */}
       <MessageFiles files={files} />
-      {pastes.length > 0 && (
-        <MessagePastes
-          texts={pastes}
-          className={images.length > 0 || own !== '' ? 'mb-1.5' : undefined}
-        />
-      )}
-      {images.length > 0 && (
-        <MessageImages images={images} className={own !== '' ? 'mb-1.5' : undefined} />
-      )}
+      {pastes.length > 0 && <MessagePastes texts={pastes} />}
+      {images.length > 0 && <MessageImages images={images} />}
       {own !== '' && <UserBubble text={own} />}
       {message.fromParentAgent && (
-        <span className="mt-1 text-xs text-muted-foreground">
-          {t('transcript.fromParentAgent')}
-        </span>
+        <span className="text-xs text-muted-foreground">{t('transcript.fromParentAgent')}</span>
       )}
       {message.trigger === 'goal' && (
-        <span className="mt-1 text-xs text-muted-foreground" data-goal>
+        <span className="text-xs text-muted-foreground" data-goal>
           {t('command.goal')}
         </span>
       )}
       {message.steered && message.declinedApproval === undefined && (
-        <span className="mt-1 text-xs text-muted-foreground" data-steered>
+        <span className="text-xs text-muted-foreground" data-steered>
           {t('transcript.steered')}
         </span>
       )}
       {message.declinedApproval !== undefined && (
-        <span className="mt-1 text-xs text-muted-foreground" data-declined-approval>
+        <span className="text-xs text-muted-foreground" data-declined-approval>
           {t('approval.feedbackLabel')}
         </span>
       )}
       {message.collaborationMode === 'plan' && (
-        <span className="mt-1 text-xs text-muted-foreground" data-plan-mode>
+        <span className="text-xs text-muted-foreground" data-plan-mode>
           {t('command.plan')}
         </span>
       )}
       {/* 悬停时消息下方靠右出现时间、“复制”（U36）、最后一条消息的“编辑”（0.38.0）与插话的“回退”，照 Codex 与 Claude 桌面端。 */}
       {(texts.length > 0 || editable || message.steered) && (
-        <GlideGroup className="mt-1 flex h-6 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 focus-within:opacity-100">
+        <GlideGroup className="flex h-6 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 focus-within:opacity-100">
           <MessageTime ts={message.ts} />
           {text && <CopyButton text={text} className="text-muted-foreground" />}
           {editable && (
@@ -195,22 +186,15 @@ export function PendingSteerMessage({ message }: { message: PendingMessage }) {
   const files = message.content.filter((part) => part.type === 'file');
   return (
     <div
-      className="flex flex-col items-end animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="flex flex-col items-end gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
       data-message-role="user"
       data-pending-steer={message.id}
     >
       <MessageFiles files={files} />
-      {pastes.length > 0 && (
-        <MessagePastes
-          texts={pastes}
-          className={images.length > 0 || own !== '' ? 'mb-1.5' : undefined}
-        />
-      )}
-      {images.length > 0 && (
-        <MessageImages images={images} className={own !== '' ? 'mb-1.5' : undefined} />
-      )}
+      {pastes.length > 0 && <MessagePastes texts={pastes} />}
+      {images.length > 0 && <MessageImages images={images} />}
       {own !== '' && <UserBubble text={own} />}
-      <GlideGroup className="mt-1 flex h-6 items-center gap-0.5">
+      <GlideGroup className="flex h-6 items-center gap-0.5">
         {text !== '' && <CopyButton text={text} className="text-muted-foreground" />}
         <RewindButton className="text-muted-foreground" />
       </GlideGroup>

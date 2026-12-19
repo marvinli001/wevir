@@ -1,7 +1,9 @@
 import { isRpcError, type WevirClient } from '@wevir/client-sdk';
 import { inferredReasoningEfforts, ProviderReasoningLevelSchema } from '@wevir/protocol';
-import { ArrowLeft, CircleAlert, ExternalLink, Plus, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { cn } from 'cn';
+import { ArrowLeft, ChevronDown, CircleAlert, ExternalLink, Plus, X } from 'lucide-react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
@@ -396,6 +398,10 @@ export function ModelsField({
   errors: FormErrors;
   onChange: (patch: Partial<ProviderForm>) => void;
 }) {
+  const id = useId();
+  const [reasoning, setReasoning] = useState<Record<string, boolean>>({});
+  const inputs = useRef(new Map<string, HTMLInputElement>());
+  const pending = useRef<string | null>(null);
   const general = errors.models ?? errors.defaultModelId;
   const setRow = (index: number, patch: Partial<ProviderForm['models'][number]>) =>
     onChange({
@@ -412,142 +418,192 @@ export function ModelsField({
             : form.defaultIndex,
     });
 
+  useEffect(() => {
+    const key = pending.current;
+    if (key === null || !form.models.some((row) => row.key === key)) return;
+    const input = inputs.current.get(key);
+    if (!input) return;
+    pending.current = null;
+    input.scrollIntoView({ block: 'nearest' });
+    input.focus();
+  }, [form.models]);
+
   return (
     <fieldset className="space-y-1.5">
       <legend className="mb-1.5 text-sm font-medium">{t('provider.form.models')}</legend>
       {/* 顶对齐：上下文长度下面的提示让行变高，居中会把两个输入框错开；单选、勾选和删除按钮放进与输入框同高的格子。 */}
-      <RadioGroup
-        value={String(form.defaultIndex)}
-        onValueChange={(value) => onChange({ defaultIndex: Number(value) })}
-        aria-label={t('provider.form.defaultModel')}
-        className="grid grid-cols-[auto_1fr_10rem_auto_auto] items-start gap-x-2 gap-y-1.5"
-      >
-        <span className="text-xs text-muted-foreground">{t('provider.form.default')}</span>
-        <span className="text-xs text-muted-foreground">{t('provider.form.modelId')}</span>
-        <span className="text-xs text-muted-foreground">{t('provider.form.contextWindow')}</span>
-        <span className="text-xs text-muted-foreground">{t('provider.form.images')}</span>
-        <span />
-        {form.models.map((row, index) => {
-          const idError = placeholderError(row.id) ?? errors[`models.${index}.id`];
-          const contextError = errors[`models.${index}.contextWindow`];
-          const efforts = modelReasoningEfforts(row);
-          const inferred = inferredReasoningEfforts(row.id.trim());
-          return (
-            <div key={row.key} className="contents" data-model-row={index}>
-              <div className="flex h-8 items-center justify-center">
-                <Radio value={String(index)} aria-label={t('provider.form.defaultModel')} />
-              </div>
-              <div>
-                <Input
-                  className="font-mono"
-                  value={row.id}
-                  spellCheck={false}
-                  aria-label={t('provider.form.modelId')}
-                  aria-invalid={!!idError}
-                  onChange={(event) => setRow(index, { id: event.target.value })}
-                />
-                {idError && <ErrorNote className="mt-1 text-sm">{idError}</ErrorNote>}
-              </div>
-              <div>
-                <Input
-                  className="font-mono"
-                  inputMode="numeric"
-                  value={row.contextWindow}
-                  placeholder={t('provider.form.contextWindowPlaceholder')}
-                  aria-label={t('provider.form.contextWindow')}
-                  aria-invalid={!!contextError}
-                  onChange={(event) => setRow(index, { contextWindow: event.target.value })}
-                />
-                {contextError ? (
-                  <ErrorNote className="mt-1 text-sm">{contextError}</ErrorNote>
-                ) : (
-                  contextWindowMissing(row) && (
-                    <p className="mt-1 text-xs text-muted-foreground" data-context-missing={index}>
-                      {t('provider.form.contextWindowMissing', {
-                        size: formatTokens(ASSUMED_CONTEXT_WINDOW),
-                      })}
-                    </p>
-                  )
-                )}
-              </div>
-              <div className="flex h-8 items-center justify-center">
-                <Checkbox
-                  checked={row.images}
-                  onCheckedChange={(images) => setRow(index, { images })}
-                  aria-label={t('provider.form.images')}
-                  data-model-images={index}
-                />
-              </div>
-              <div className="flex h-8 items-center">
-                <IconButton
-                  label={t('provider.form.removeModel', { id: row.id })}
-                  disabled={form.models.length <= 1}
-                  onClick={() => removeRow(index)}
-                >
-                  <X />
-                </IconButton>
-              </div>
-              <details className="col-span-full mb-2 ml-8 text-sm" data-model-reasoning={index}>
-                <summary className="w-fit cursor-pointer text-muted-foreground">
-                  {t('provider.form.reasoning')}
-                </summary>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <Select
-                    className="w-36"
-                    aria-label={t('provider.form.reasoning')}
-                    value={
-                      efforts === undefined ? 'auto' : efforts.length === 0 ? 'fixed' : 'custom'
-                    }
-                    options={[
-                      { value: 'auto', label: t('provider.form.reasoningAuto') },
-                      { value: 'fixed', label: t('model.effort.fixed') },
-                      { value: 'custom', label: t('provider.form.reasoningCustom') },
-                    ]}
-                    onValueChange={(mode) =>
-                      setRow(index, {
-                        reasoningEfforts:
-                          mode === 'auto'
-                            ? null
-                            : mode === 'fixed'
-                              ? []
-                              : (inferred ?? ['low', 'medium', 'high']),
-                      })
-                    }
+      <div className="overflow-x-auto">
+        <RadioGroup
+          value={String(form.defaultIndex)}
+          onValueChange={(value) => onChange({ defaultIndex: Number(value) })}
+          aria-label={t('provider.form.defaultModel')}
+          className="grid min-w-[22rem] grid-cols-[2rem_minmax(7rem,1fr)_minmax(7rem,9rem)_auto_auto] items-start gap-x-2 gap-y-1.5"
+        >
+          <span className="flex h-8 items-center text-xs text-muted-foreground">
+            {t('provider.form.default')}
+          </span>
+          <span className="flex h-8 items-center text-xs text-muted-foreground">
+            {t('provider.form.modelId')}
+          </span>
+          <span className="flex h-8 items-center text-xs text-muted-foreground">
+            {t('provider.form.contextWindow')}
+          </span>
+          <span className="flex h-8 items-center justify-center text-xs text-muted-foreground">
+            {t('provider.form.images')}
+          </span>
+          <span />
+          {form.models.map((row, index) => {
+            const idError = placeholderError(row.id) ?? errors[`models.${index}.id`];
+            const contextError = errors[`models.${index}.contextWindow`];
+            const efforts = modelReasoningEfforts(row);
+            const inferred = inferredReasoningEfforts(row.id.trim());
+            const panelId = `${id}-reasoning-${index}`;
+            const open = reasoning[row.key] === true;
+            return (
+              <div key={row.key} className="contents" data-model-row={index}>
+                <label className="flex h-8 w-8 cursor-pointer items-center justify-start">
+                  <Radio value={String(index)} aria-label={t('provider.form.defaultModel')} />
+                </label>
+                <div>
+                  <Input
+                    ref={(node) => {
+                      if (node) inputs.current.set(row.key, node);
+                      else inputs.current.delete(row.key);
+                    }}
+                    className="font-mono"
+                    value={row.id}
+                    spellCheck={false}
+                    aria-label={t('provider.form.modelId')}
+                    aria-invalid={!!idError}
+                    onChange={(event) => setRow(index, { id: event.target.value })}
                   />
-                  {efforts !== undefined && efforts.length !== 0
-                    ? ProviderReasoningLevelSchema.options.map((level) => (
-                        <label key={level} className="flex items-center gap-1.5">
-                          <Checkbox
-                            checked={efforts.includes(level)}
-                            onCheckedChange={(checked) => {
-                              setRow(index, {
-                                reasoningEfforts: ProviderReasoningLevelSchema.options.filter(
-                                  (entry) => (entry === level ? checked : efforts.includes(entry)),
-                                ),
-                              });
-                            }}
-                          />
-                          {effortLabel(level)}
-                        </label>
-                      ))
-                    : efforts === undefined && (
-                        <span className="text-xs text-muted-foreground">
-                          {inferred?.map(effortLabel).join(' · ') ?? t('model.effort.fixed')}
-                        </span>
-                      )}
+                  {idError && <ErrorNote className="mt-1 text-sm">{idError}</ErrorNote>}
                 </div>
-              </details>
-            </div>
-          );
-        })}
-      </RadioGroup>
+                <div>
+                  <Input
+                    className="font-mono"
+                    inputMode="numeric"
+                    value={row.contextWindow}
+                    placeholder={t('provider.form.contextWindowPlaceholder')}
+                    aria-label={t('provider.form.contextWindow')}
+                    aria-invalid={!!contextError}
+                    onChange={(event) => setRow(index, { contextWindow: event.target.value })}
+                  />
+                  {contextError ? (
+                    <ErrorNote className="mt-1 text-sm">{contextError}</ErrorNote>
+                  ) : (
+                    contextWindowMissing(row) && (
+                      <p
+                        className="mt-1 text-xs text-muted-foreground"
+                        data-context-missing={index}
+                      >
+                        {t('provider.form.contextWindowMissing', {
+                          size: formatTokens(ASSUMED_CONTEXT_WINDOW),
+                        })}
+                      </p>
+                    )
+                  )}
+                </div>
+                <div className="flex h-8 items-center justify-center">
+                  <Checkbox
+                    checked={row.images}
+                    onCheckedChange={(images) => setRow(index, { images })}
+                    aria-label={t('provider.form.images')}
+                    data-model-images={index}
+                  />
+                </div>
+                <div className="flex h-8 items-center">
+                  <IconButton
+                    label={t('provider.form.removeModel', { id: row.id })}
+                    disabled={form.models.length <= 1}
+                    onClick={() => removeRow(index)}
+                  >
+                    <X />
+                  </IconButton>
+                </div>
+                <div className="col-span-full" data-model-reasoning={index}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => setReasoning((current) => ({ ...current, [row.key]: !open }))}
+                    className="ml-10 flex h-7 items-center gap-1 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+                  >
+                    <ChevronDown
+                      aria-hidden
+                      className={cn(
+                        'size-3.5 shrink-0 transition-transform duration-200 ease-expand',
+                        open && 'rotate-180',
+                      )}
+                    />
+                    {t('provider.form.reasoning')}
+                  </button>
+                  <Collapse open={open} id={panelId}>
+                    <div className="mt-1.5 ml-10 flex flex-wrap items-center gap-3">
+                      <Select
+                        className="w-36"
+                        aria-label={t('provider.form.reasoning')}
+                        value={
+                          efforts === undefined ? 'auto' : efforts.length === 0 ? 'fixed' : 'custom'
+                        }
+                        options={[
+                          { value: 'auto', label: t('provider.form.reasoningAuto') },
+                          { value: 'fixed', label: t('model.effort.fixed') },
+                          { value: 'custom', label: t('provider.form.reasoningCustom') },
+                        ]}
+                        onValueChange={(mode) =>
+                          setRow(index, {
+                            reasoningEfforts:
+                              mode === 'auto'
+                                ? null
+                                : mode === 'fixed'
+                                  ? []
+                                  : (inferred ?? ['low', 'medium', 'high']),
+                          })
+                        }
+                      />
+                      {efforts !== undefined && efforts.length !== 0
+                        ? ProviderReasoningLevelSchema.options.map((level) => (
+                            <label key={level} className="flex items-center gap-1.5">
+                              <Checkbox
+                                checked={efforts.includes(level)}
+                                onCheckedChange={(checked) => {
+                                  setRow(index, {
+                                    reasoningEfforts: ProviderReasoningLevelSchema.options.filter(
+                                      (entry) =>
+                                        entry === level ? checked : efforts.includes(entry),
+                                    ),
+                                  });
+                                }}
+                              />
+                              {effortLabel(level)}
+                            </label>
+                          ))
+                        : efforts === undefined && (
+                            <span className="text-xs text-muted-foreground">
+                              {inferred?.map(effortLabel).join(' · ') ?? t('model.effort.fixed')}
+                            </span>
+                          )}
+                    </div>
+                  </Collapse>
+                </div>
+              </div>
+            );
+          })}
+        </RadioGroup>
+      </div>
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
-        onClick={() => onChange({ models: [...form.models, modelRow()] })}
+        className="ml-10"
+        onClick={() => {
+          const row = modelRow();
+          pending.current = row.key;
+          onChange({ models: [...form.models, row] });
+        }}
       >
-        <Plus />
+        <Plus data-icon="inline-start" />
         {t('provider.form.addModel')}
       </Button>
       {general && <ErrorNote className="text-sm">{general}</ErrorNote>}

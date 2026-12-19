@@ -268,8 +268,8 @@ export const TurnView = memo(
             )
           )}
           {/* 回合结束时出现的药丸与操作行展开进来；打开会话时已经结束的回合直接是展开的。 */}
-          <Collapse open={fold.finished !== undefined && changes.files > 0} flow>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+          <footer className="mt-3 flex flex-col items-start gap-2 empty:hidden">
+            <Collapse open={fold.finished !== undefined && changes.files > 0} flow>
               {changes.files > 0 && (
                 <ChangesChip
                   turnId={turnId}
@@ -278,32 +278,30 @@ export const TurnView = memo(
                   changes={changes}
                 />
               )}
-            </div>
-          </Collapse>
-          <Collapse
-            open={fold.finished !== undefined && (answer !== '' || branch !== undefined)}
-            flow
-          >
-            {/* 回答下面的“复制”（U36）与“分支到新会话”（0.38.0）：最后一个回合的一直显示，别的悬停时出现。占一行高度：消息流的
-                每一块有 `content-visibility: auto`（绘制裁在块里），叠到块外面的按钮既看不见也点不着。 */}
-            <GlideGroup
-              className={cn(
-                'mt-1 flex h-6 items-center gap-0.5',
-                !lastTurn &&
-                  'opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 focus-within:opacity-100',
-              )}
-              data-message-actions
+            </Collapse>
+            <Collapse
+              open={fold.finished !== undefined && (answer !== '' || branch !== undefined)}
+              flow
             >
-              {answer !== '' && (
-                <CopyButton text={answer} className="-ml-1 text-muted-foreground" />
-              )}
-              <BranchButton
-                turnId={turnId}
-                className={cn('text-muted-foreground', answer === '' && '-ml-1')}
-              />
-              {answeredAt !== undefined && <RelativeTime ts={answeredAt} />}
-            </GlideGroup>
-          </Collapse>
+              {/* 回答下面的“复制”（U36）与“分支到新会话”（0.38.0）：最后一个回合的一直显示，别的悬停时出现。占一行高度：消息流的
+                  每一块有 `content-visibility: auto`（绘制裁在块里），叠到块外面的按钮既看不见也点不着。 */}
+              <GlideGroup
+                className={cn(
+                  'flex h-6 items-center gap-0.5',
+                  !lastTurn &&
+                    'opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 focus-within:opacity-100',
+                )}
+                data-message-actions
+              >
+                {answer !== '' && <CopyButton text={answer} className="text-muted-foreground" />}
+                <BranchButton
+                  turnId={turnId}
+                  className={cn('text-muted-foreground', answer === '' && '-ml-1')}
+                />
+                {answeredAt !== undefined && <RelativeTime ts={answeredAt} />}
+              </GlideGroup>
+            </Collapse>
+          </footer>
           {fold.finished && !laterTurn && wrapUp !== undefined && (
             <WrapUpCard turnId={turnId} wrapUp={wrapUp} />
           )}
@@ -445,10 +443,10 @@ function ChangesChip({
       type="button"
       onClick={expand}
       data-turn-changes
-      className="gap-2 pr-1.5 pl-3"
+      className="gap-2 pr-2 pl-3"
     >
       {t('turn.changes', { count: changes.files })}
-      <DiffStat stats={changes} />
+      <DiffStat stats={changes} className="rounded-md" />
     </Button>
   );
 }

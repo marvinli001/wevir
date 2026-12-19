@@ -28,7 +28,7 @@ export function RemoveAttachmentButton({
       onClick={onClick}
       aria-label={label}
       data-action={action}
-      className="absolute -top-1.5 -right-1.5 size-5 rounded-full shadow-xs"
+      className="absolute -top-1.5 -right-1.5 size-5 rounded-full shadow-xs after:absolute after:-inset-1.5"
     >
       <X aria-hidden className="size-3" strokeWidth={2.5} />
     </Button>
@@ -129,17 +129,17 @@ export function MessagePastes({
     >
       {texts.map((text, index) => (
         <Button
-          size="lg"
+          size="sm"
           variant="outline"
           // biome-ignore lint/suspicious/noArrayIndexKey: 段落的顺序与内容不变
           key={index}
           type="button"
           onClick={() => setOpen(text)}
           aria-label={`${pastePreview(text)} · ${t('transcript.pastedText', { lines: lineCount(text) })}`}
-          className="max-w-60 gap-2 px-3"
+          className="max-w-60 gap-1.5 px-2 text-xs"
           data-pasted-block=""
         >
-          <ScanText aria-hidden className="size-4 shrink-0" />
+          <ScanText aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{pastePreview(text)}</span>
         </Button>
       ))}

@@ -2,15 +2,13 @@ import { accountId, type WevirClient } from '@wevir/client-sdk';
 import { ACCOUNT_LABEL_MAX_LENGTH, type AccountState, type Session } from '@wevir/protocol';
 import { cn } from 'cn';
 import { Check, LoaderCircle, Plus, Tag, Trash2 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 import { AccountBadge } from '@/components/account-badge';
-import { AnimatedRows } from '@/components/animated-rows';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { StatusDot } from '@/components/status-dot';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tab, TabList } from '@/components/ui/tabs';
 import { type SourceInfo, sourceTitle } from '@/data/sources';
 import { type PlainMessageKey, t } from '@/i18n';
 import { openSessions, removeClosingSessions } from './remove';
@@ -63,91 +61,116 @@ export function AccountSwitcher({
   onRemove: ((account: AccountState) => void) | undefined;
   compact?: boolean;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const tabs = Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
+    );
+    const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    let next = -1;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      next = (index + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      next = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = tabs.length - 1;
+    }
+    if (next < 0) return;
+    event.preventDefault();
+    const tab = tabs[next];
+    if (!tab) return;
+    tab.focus();
+    const id = tab.dataset.account;
+    if (id !== undefined) onSelect(id);
+  };
   return (
-    <TabList
-      value={selected}
-      onValueChange={(id) => onSelect(id)}
+    <div
+      ref={list}
+      role="tablist"
       aria-label={t('source.account.list')}
       className="mt-4 flex flex-wrap items-center gap-1.5"
       data-account-switcher
+      onKeyDown={onKeyDown}
     >
-      <AnimatedRows
-        as="div"
-        className="contents"
-        items={accounts}
-        keyOf={accountId}
-        tail={
-          onAdd !== undefined ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              disabled={adding}
-              onClick={onAdd}
-              data-action="add-account"
+      {accounts.map((account) => {
+        const id = accountId(account);
+        const active = id === selected;
+        const text = chipText(source, account, accounts);
+        return (
+          <div key={id} className="flex h-7 max-w-56 min-w-0 items-center">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-account={id}
+              title={account.label && !compact ? `${account.label} · ${text}` : text}
+              onClick={() => onSelect(id)}
+              className={cn(
+                'flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-border px-2 text-xs outline-none transition-colors duration-150 focus-visible:focus-field',
+                active
+                  ? 'bg-selected ring-1 ring-selected-border ring-inset'
+                  : 'hover:bg-accent/50',
+              )}
             >
-              {adding ? <LoaderCircle className="animate-spin" /> : <Plus />}
-              {t('source.account.add')}
-            </Button>
-          ) : undefined
-        }
-      >
-        {(account) => {
-          const id = accountId(account);
-          const active = id === selected;
-          const text = chipText(source, account, accounts);
-          return (
-            <div className={cn('flex h-7 max-w-56 items-center')}>
-              <Tab
-                value={id}
-                data-account={id}
-                title={account.label && !compact ? `${account.label} · ${text}` : text}
-                className="flex size-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs outline-none hover:bg-accent/50 focus-visible:focus-field"
-              >
-                {account.label !== undefined ? (
-                  compact ? (
-                    <AccountBadge label={account.label} size="sm" />
-                  ) : (
-                    <span className="max-w-[40%] shrink-0 truncate font-medium">
-                      {account.label}
-                    </span>
-                  )
+              {account.label !== undefined ? (
+                compact ? (
+                  <AccountBadge label={account.label} size="sm" />
                 ) : (
-                  <StatusDot
-                    tone={account.status === 'signed_in' ? 'success' : 'neutral'}
-                    label={t(
-                      account.status === 'signed_in'
-                        ? 'source.status.signedIn'
-                        : 'source.status.signedOut',
-                    )}
-                    className="size-1.5"
-                  />
-                )}
-                <span
-                  className="truncate"
-                  data-account-email={account.email !== undefined || undefined}
-                >
-                  {text}
-                </span>
-                {account.localLogin === true && (
-                  <span className="shrink-0 text-muted-foreground">
-                    {t('source.account.local')}
-                  </span>
-                )}
-              </Tab>
-              {active && onLabel && (
-                <AccountLabelControl
-                  account={account}
-                  disabled={labeling}
-                  onChange={(label) => onLabel(account, label)}
-                  onRemove={id !== account.kind && onRemove ? () => onRemove(account) : undefined}
+                  <span className="max-w-[40%] shrink-0 truncate font-medium">{account.label}</span>
+                )
+              ) : (
+                <StatusDot
+                  tone={account.status === 'signed_in' ? 'success' : 'neutral'}
+                  label={t(
+                    account.status === 'signed_in'
+                      ? 'source.status.signedIn'
+                      : 'source.status.signedOut',
+                  )}
+                  className="size-1.5"
                 />
               )}
-            </div>
-          );
-        }}
-      </AnimatedRows>
-    </TabList>
+              <span
+                className="truncate"
+                data-account-email={account.email !== undefined || undefined}
+              >
+                {text}
+              </span>
+              {account.localLogin === true && (
+                <span className="shrink-0 text-muted-foreground">{t('source.account.local')}</span>
+              )}
+            </button>
+            {onLabel !== undefined && (
+              <span className="flex w-7 shrink-0 items-center justify-center">
+                {active && (
+                  <AccountLabelControl
+                    account={account}
+                    disabled={labeling}
+                    onChange={(label) => onLabel(account, label)}
+                    onRemove={id !== account.kind && onRemove ? () => onRemove(account) : undefined}
+                  />
+                )}
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {onAdd !== undefined && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          disabled={adding}
+          onClick={onAdd}
+          data-action="add-account"
+        >
+          {adding ? <LoaderCircle className="animate-spin" /> : <Plus />}
+          {t('source.account.add')}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -189,7 +212,7 @@ function AccountLabelControl({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="mr-0.5 shrink-0"
+            className="shrink-0"
             aria-label={t('source.account.label')}
             disabled={disabled}
             data-action="account-label"

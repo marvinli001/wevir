@@ -398,7 +398,7 @@ function OpenFileTabs({
       value={open.active ?? null}
       onValueChange={(path) => onSelect(path)}
       ref={strip}
-      className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+      className="flex h-8 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
       aria-label={t('pane.kind.files')}
     >
       {open.paths.map((path) => {
@@ -409,8 +409,9 @@ function OpenFileTabs({
           <div
             key={path}
             data-file-tab={path}
+            data-indicator-target
             className={cn(
-              'group flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-2 text-xs',
+              'group flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs',
               selected ? 'text-foreground' : 'text-muted-foreground hover:bg-muted/60',
             )}
           >
@@ -431,10 +432,10 @@ function OpenFileTabs({
             </Tab>
             <button
               type="button"
-              aria-label={t('browser.closeTab')}
+              aria-label={t('pane.closeTab', { title: path })}
               onClick={() => onClose(path)}
               className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded outline-none hover:bg-background focus-visible:opacity-100',
+                'relative flex size-6 shrink-0 items-center justify-center rounded-md outline-none after:absolute after:-inset-1 hover:bg-background focus-visible:opacity-100 focus-visible:focus-ring',
                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
               )}
             >

@@ -132,6 +132,16 @@
     padding: 0;
     aspect-ratio: 1;
   }
+  /* 视觉 24 / 28 px 的图标按钮用伪元素把热区扩到 32 px，不改变视觉尺寸。 */
+  .size-icon-xs::after,
+  .size-icon-sm::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+  .size-icon-sm::after {
+    inset: -2px;
+  }
   .size-xs svg:where(:not([class*="size-"])),
   .size-icon-xs svg:where(:not([class*="size-"])) {
     width: 0.75rem;

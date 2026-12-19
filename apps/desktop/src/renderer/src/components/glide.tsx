@@ -125,13 +125,22 @@ export function useSelectionIndicator(
     const container = root.current;
     const highlight = mark.current;
     if (!container || !highlight) return;
-    const target = () =>
-      container
-        .querySelector('[aria-selected="true"], [data-indicator-target][aria-pressed="true"]')
-        ?.closest<HTMLElement>('[data-indicator-target]') ?? null;
+    const target = () => {
+      const selected = container.querySelector(
+        '[aria-selected="true"], [data-indicator-target][aria-pressed="true"]',
+      );
+      let item = selected?.closest<HTMLElement>('[data-indicator-target]') ?? null;
+      // 标签自身与包着关闭按钮的外层都标了目标时，取容器里最外层的那一个，指示块才盖住整项。
+      while (item) {
+        const outer = item.parentElement?.closest<HTMLElement>('[data-indicator-target]');
+        if (!outer || !container.contains(outer)) break;
+        item = outer;
+      }
+      return item;
+    };
     const place = () => {
       const item = target();
-      if (!item) {
+      if (!item || item.getClientRects().length === 0) {
         placed.current = false;
         delete highlight.dataset.shown;
         return;
@@ -140,12 +149,38 @@ export function useSelectionIndicator(
       placed.current = true;
       highlight.dataset.shown = '';
     };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(container);
-    const item = target();
-    if (item) observer.observe(item);
-    return () => observer.disconnect();
+    const observed = new Set<Element>();
+    const resize = new ResizeObserver(place);
+    const observe = (element: Element | null) => {
+      if (!element || observed.has(element)) return;
+      observed.add(element);
+      resize.observe(element);
+    };
+    const sync = () => {
+      observe(container);
+      for (const element of container.querySelectorAll('[data-indicator-target]')) {
+        observe(element);
+      }
+      const item = target();
+      observe(item);
+      for (let node = item?.parentElement; node && node !== container; node = node.parentElement) {
+        observe(node);
+      }
+      place();
+    };
+    sync();
+    const mutation = new MutationObserver(sync);
+    mutation.observe(container, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-selected', 'aria-pressed', 'data-indicator-target'],
+      characterData: true,
+    });
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+    };
   }, [root, selectedKey]);
 
   return mark;

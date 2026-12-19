@@ -237,10 +237,17 @@
   }
 
   .markdown .md-code-copy {
+    position: relative;
     border-radius: var(--radius-sm);
     padding: 0.125rem 0.5rem;
     color: var(--muted-foreground);
     cursor: pointer;
+  }
+
+  .markdown .md-code-copy::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
   }
 
   .markdown .md-code-copy:hover {

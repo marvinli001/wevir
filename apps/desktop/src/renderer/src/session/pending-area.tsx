@@ -272,7 +272,10 @@ function PendingRow({ message, actions }: { message: PendingMessage; actions: Re
         <p className="line-clamp-3 text-sm whitespace-pre-wrap break-words">
           {pendingText(message)}
         </p>
-        <MessageFiles files={message.content.filter((part) => part.type === 'file')} />
+        <MessageFiles
+          files={message.content.filter((part) => part.type === 'file')}
+          className="mt-0.5"
+        />
         {images > 0 && (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {t('pending.images', { count: images })}

@@ -229,7 +229,7 @@ function MessageImage({ image, onOpen }: { image: UserImagePart; onOpen: (src: s
       aria-label={image.name ?? t('image.preview')}
       data-image-id={image.imageId}
       style={{ width, height: THUMB_HEIGHT }}
-      className="overflow-hidden rounded-xl border border-border bg-muted outline-none focus-visible:focus-field"
+      className="overflow-hidden rounded-lg border border-border bg-card outline-none focus-visible:focus-field"
     >
       {src ? (
         <img src={src} alt={image.name ?? ''} className="size-full object-cover" />

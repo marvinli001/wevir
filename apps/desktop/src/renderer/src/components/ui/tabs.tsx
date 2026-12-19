@@ -14,8 +14,19 @@ export function TabList<T extends string | number>({
   onValueChange,
   children,
   className,
+  ref,
   ...props
 }: ComponentProps<'div'> & { value: T | null | undefined; onValueChange: (value: T) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  const mark = useSelectionIndicator(
+    list,
+    value === null || value === undefined ? undefined : String(value),
+  );
+  const setList = (node: HTMLDivElement | null) => {
+    list.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
   return (
     <Primitive.Root
       value={value ?? null}
@@ -24,8 +35,17 @@ export function TabList<T extends string | number>({
       }}
       className={styles.root}
     >
-      <Primitive.List {...props} data-arc-tabs="" className={cn(styles.list, className)}>
-        <Primitive.Indicator className={cn(styles.indicator, styles.tabIndicator)} />
+      <Primitive.List
+        {...props}
+        ref={setList}
+        data-arc-tabs=""
+        className={cn(styles.list, className)}
+      >
+        <span
+          aria-hidden
+          ref={mark}
+          className={cn('glide-mark', styles.indicator, styles.selection)}
+        />
         {children}
       </Primitive.List>
     </Primitive.Root>
@@ -33,7 +53,13 @@ export function TabList<T extends string | number>({
 }
 
 export function Tab({ className, ...props }: Primitive.Tab.Props) {
-  return <Primitive.Tab {...props} className={withClasses(styles.tab, className)} />;
+  return (
+    <Primitive.Tab
+      {...props}
+      data-indicator-target
+      className={withClasses(styles.tab, className)}
+    />
+  );
 }
 
 type SegmentGroupProps<T extends string> = Omit<

@@ -133,7 +133,7 @@ function TabStrip({ pane }: { pane: DisplayPane }) {
     <TabList
       value={pane.activeTabId}
       onValueChange={(id) => panes.activate(id)}
-      className="relative isolate flex min-w-0 shrink items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+      className="relative isolate flex h-8 min-w-0 shrink items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
     >
       {pane.tabs.map((tab, index) => {
         const Icon = paneIcon(tab.kind);
@@ -147,7 +147,7 @@ function TabStrip({ pane }: { pane: DisplayPane }) {
             <div
               data-indicator-target
               className={cn(
-                'group/tab flex h-7 items-center rounded-lg transition-colors duration-150 ease-smooth',
+                'group/tab flex h-7 items-center rounded-lg pr-0.5 transition-colors duration-150 ease-smooth',
                 selected ? 'text-foreground' : 'hover:bg-accent/60',
               )}
             >
@@ -165,7 +165,7 @@ function TabStrip({ pane }: { pane: DisplayPane }) {
                 aria-label={t('pane.closeTab', { title })}
                 onClick={() => panes.closeTab(tab.id)}
                 className={cn(
-                  'mr-1 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground',
+                  'relative flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1 hover:bg-accent hover:text-foreground focus-visible:focus-ring',
                   !selected && 'opacity-0 group-hover/tab:opacity-100',
                 )}
               >

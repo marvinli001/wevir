@@ -1,5 +1,6 @@
 import type { WevirClient } from '@wevir/client-sdk';
 import type { UserFilePart } from '@wevir/protocol';
+import { cn } from 'cn';
 import { Download, FileText, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorNote } from '@/components/error-note';
@@ -28,10 +29,16 @@ export async function readAttachedFile(client: WevirClient, file: UserFilePart):
   return new Blob(parts, { type: 'application/octet-stream' });
 }
 
-export function MessageFiles({ files }: { files: readonly UserFilePart[] }) {
+export function MessageFiles({
+  files,
+  className,
+}: {
+  files: readonly UserFilePart[];
+  className?: string | undefined;
+}) {
   return (
     files.length > 0 && (
-      <ul className="mb-1.5 flex max-w-full flex-wrap justify-end gap-1">
+      <ul className={cn('flex max-w-full flex-wrap justify-end gap-1.5', className)}>
         {files.map((file, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 已发送的顺序固定，同一个文件可以附加两次。
           <AttachedFile key={`${file.fileId}:${index}`} file={file} />
@@ -71,7 +78,7 @@ function AttachedFile({ file }: { file: UserFilePart }) {
         title={file.name}
         aria-label={`${t('source.download')} · ${file.name}`}
         aria-busy={busy || undefined}
-        className="group/attachment inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-xs text-soft-foreground outline-none hover:bg-muted focus-visible:focus-ring"
+        className="group/attachment inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:focus-ring disabled:opacity-50"
       >
         {busy ? (
           <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin" />
