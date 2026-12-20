@@ -1,32 +1,115 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code packages/shared/src/themeCss.ts
-// 来源提交 6b7027b1f43eebc4c7edf5304236a0775b2d8928
+// 来源提交 78289b253a1248d57201ef14d4927acb95bb7f76
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：只保留 CSS 取文件检查；稳定选择器改为 Wevir 的界面与组件。
 
 const FETCHES_BY_STRING = /image-set\(|\bsrc\(/i;
 // 只接受 CSS 空白；不换行空格等字符会把 data: 变成相对地址。
 const URL_NOT_LOCAL = /url\((?![ \t\n\f\r]*["']?(?:data:|#))/i;
-const URL_OR_STRING =
-  /url\((?![ \t\n\f\r]*["'])[^)]*|url\([ \t\n\f\r]*("[^"\n\r\f]*"|'[^'\n\r\f]*')|"[^"\n\r\f]*"|'[^'\n\r\f]*'/gi;
+// 按 CSS 的规则从左到右读 token：字符串里的 url( 或 /* 不取文件，未加引号的 url( 里的引号
+// 或者在反斜杠后的引号也不是字符串。不是 data: 或 #id 的带引号 url() 保留 `url(` 供检查。
+const ESCAPE = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[\n\r\f])?|\r\n|[^0-9a-fA-F])`;
+const STRING = String.raw`"(?:${ESCAPE}|[^"\\\n\r\f])*"|'(?:${ESCAPE}|[^'\\\n\r\f])*'`;
+const URL_OR_STRING = String.raw`url\((?![ \t\n\f\r]*["'])([^)]*)|url\([ \t\n\f\r]*(${STRING})|${STRING}|${ESCAPE}`;
+const CSS_TOKENS = new RegExp(String.raw`\/\*[\s\S]*?\*\/|${URL_OR_STRING}`, "gi");
 
-function fetchesByText(code: string): boolean {
-  const outsideStrings = code.replace(URL_OR_STRING, (token, urlString: string | undefined) => {
-    if (urlString !== undefined) return /^["'](?:data:|#)/i.test(urlString) ? '' : 'url(';
-    return token.startsWith('"') || token.startsWith("'") ? '' : token;
+/**
+ * 去掉字符串与注释后的代码，保留可能取文件的带引号 url() 的 `url(`。声明值保留含转义的注释。
+ * 样式表里未加引号的 url() 也按地址判断。
+ */
+function withoutStrings(code: string, stylesheet: boolean): string {
+  return code.replace(CSS_TOKENS, (token, address?: string, urlString?: string) => {
+    const url = stylesheet ? (address ?? urlString) : urlString;
+    if (url !== undefined) {
+      return /^[ \t\n\f\r]*["']?(?:data:|#)/i.test(url) ? "" : "url(";
+    }
+    if (token.startsWith("/*")) {
+      if (stylesheet) return "";
+      return token.includes("\\") ? token : " ";
+    }
+    return /^["']/.test(token) ? "" : token;
   });
-  return FETCHES_BY_STRING.test(outsideStrings) || URL_NOT_LOCAL.test(outsideStrings);
 }
 
-/** var() 保留未解析的 token；拒绝残留转义，避免隐藏的 url、var 或 image-set 绕过检查。 */
+function fetchesOutsideStrings(code: string): boolean {
+  return FETCHES_BY_STRING.test(code) || URL_NOT_LOCAL.test(code);
+}
+
+/**
+ * 单个声明值是否会加载远程文件；客户端会删掉这类声明。含 var() 的值能保留拼出 `var` 或 `url`
+ * 的转义，去掉普通字符串与本地的带引号 url() 后仍有转义的一律拒绝。
+ */
 export function themeCssValueFetches(value: string): boolean {
-  return value.includes('\\') || fetchesByText(value);
+  const code = withoutStrings(value, false);
+  return code.includes("\\") || fetchesOutsideStrings(code);
 }
 
-/** 仅供保存时尽早报错；转义可绕过文本检查，客户端 CSSOM 才是守卫。 */
+const WHITESPACE = String.raw`[ \t\n\f\r]`;
+const NAME_ESCAPE = String.raw`\\(?:[0-9a-fA-F]{1,6}(?:\r\n|${WHITESPACE})?|[^\n\r\f0-9a-fA-F])`;
+const NAME = String.raw`(?:${NAME_ESCAPE}|[-\w\u0080-\uffff])+`;
+const BLOCK_TOKENS = new RegExp(
+  String.raw`\/\*[\s\S]*?(?:\*\/|$)|${STRING}|(${NAME})(\()?|[()[\]{};]`,
+  "g",
+);
+// 未加引号的 url() 是一个 token：里面的引号、注释与括号都属于地址。
+const UNQUOTED_URL = new RegExp(String.raw`(?!${WHITESPACE}*["'])(?:${NAME_ESCAPE}|[^)])*\)?`, "y");
+const NAME_ESCAPES = new RegExp(
+  String.raw`\\(?:([0-9a-fA-F]{1,6})(?:\r\n|${WHITESPACE})?|([^]))`,
+  "g",
+);
+const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+
+const isUrlFunction = (name: string) =>
+  name
+    .replace(NAME_ESCAPES, (_, hex?: string, char?: string) =>
+      hex ? String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)) : (char ?? ""),
+    )
+    .toLowerCase() === "url";
+
+/**
+ * 去掉 `drop` 拒绝的声明后的 CSS，只询问可能加载远程文件的文本。浏览器在后面的声明覆盖了某个
+ * 简写属性的一项长属性后会隐藏该简写的文本，所以只有源文本里还看得到。括号按 CSS 解析器的
+ * 方式跟踪；拆分不确定时整块留下，一个候选可能含多条声明或规则。
+ */
+export function themeCssWithoutDeclarations(
+  css: string,
+  drop: (candidate: string) => boolean,
+): string {
+  let kept = "";
+  const open: string[] = [];
+  let start = 0;
+  const cut = (end: number) => {
+    const text = css.slice(start, end);
+    const candidate = text.includes("\\") || fetchesOutsideStrings(text);
+    kept += (candidate && drop(text) ? "" : text) + css.slice(end, end + 1);
+    start = end + 1;
+  };
+  BLOCK_TOKENS.lastIndex = 0;
+  for (let match = BLOCK_TOKENS.exec(css); match; match = BLOCK_TOKENS.exec(css)) {
+    const [token, name, paren] = match;
+    if (name !== undefined) {
+      if (!paren) continue;
+      UNQUOTED_URL.lastIndex = BLOCK_TOKENS.lastIndex;
+      const url = isUrlFunction(name) && UNQUOTED_URL.test(css);
+      if (url) BLOCK_TOKENS.lastIndex = UNQUOTED_URL.lastIndex;
+      else open.push(")");
+    } else if (token && token in CLOSERS && (token !== "{" || open.length > 0)) {
+      open.push(CLOSERS[token] ?? "");
+    } else if (token === open.at(-1)) {
+      open.pop();
+    } else if (open.length === 0 && (token === ";" || token === "{" || token === "}")) {
+      cut(match.index);
+    }
+  }
+  cut(css.length);
+  return kept;
+}
+
+/** 仅供尽早反馈的文本检查；CSS 转义能绕过，客户端检查才是守卫。 */
 export function themeCssLoadsRemoteFiles(css: string): boolean {
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  return /@import/i.test(code) || fetchesByText(code);
+  const code = withoutStrings(css, true);
+  return /@import/i.test(code) || fetchesOutsideStrings(code);
 }
 
 /** 主题可依赖的选择器；theme-css-hooks.test.ts 锁定对应源码，工具指南复用此表。 */

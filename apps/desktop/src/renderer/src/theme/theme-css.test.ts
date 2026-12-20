@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // 改写自 pingdotgg/t3code apps/web/src/themeCss.browser.test.ts 与 apps/web/src/themeCss.ts
-// 来源提交 6b7027b1f43eebc4c7edf5304236a0775b2d8928
+// 来源提交 78289b253a1248d57201ef14d4927acb95bb7f76
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Node 下测试规则遍历、安装时序和媒体偏好；浏览器解析及实际请求另以生产 Electron CDP 验收。
 
@@ -22,6 +22,9 @@ class Declarations {
   }
   removeProperty(property: string) {
     this.values.delete(property);
+  }
+  get cssText() {
+    return [...this.values].map(([property, value]) => `${property}: ${value};`).join(' ');
   }
 }
 class Group {
@@ -62,10 +65,11 @@ let parsed: object[];
 let sheets: Sheet[];
 let installed: (sheet: Sheet) => void;
 let failParsing: boolean;
+let parseText: ((text: string) => object[]) | undefined;
 class Sheet extends Group {
-  replaceSync() {
+  replaceSync(text = '') {
     if (failParsing) throw new Error('CSS parser unavailable');
-    this.cssRules = parsed;
+    this.cssRules = parseText ? parseText(text) : parsed;
   }
 }
 
@@ -74,6 +78,7 @@ beforeEach(() => {
   parsed = [];
   sheets = [];
   failParsing = false;
+  parseText = undefined;
   installed = () => {};
   vi.stubGlobal('CSSStyleSheet', Sheet);
   vi.stubGlobal('CSSStyleDeclaration', Declarations);
@@ -179,14 +184,44 @@ describe('theme CSSOM guard', () => {
     const functionRule = Object.assign(new Group([styleRule({ result: 'var(--img)' })]), {
       prelude: '--remote-image(--img <image>: url(https://example.com/default.png))',
     });
+    const positionTry = Object.assign(new Group(), {
+      style: new Declarations({ 'position-area': 'top span-right' }),
+    });
     const futureRule = { style: new Declarations({ color: 'red' }) };
     const knownGroups = [Media, Supports, Layer, Container, Scope, StartingStyle];
     const kept = knownGroups.map((Rule) => new Rule([styleRule({ color: 'red' })]));
     const nestedFunction = new Media([functionRule, styleRule({ opacity: '.5' })]);
-    parsed = [functionRule, futureRule, ...kept, nestedFunction];
+    parsed = [functionRule, positionTry, futureRule, ...kept, nestedFunction];
     const { applyThemeCss } = await import('./theme-css');
     applyThemeCss('unreviewed rule headers', false);
     expect(sheets[0]?.cssRules).toEqual([...kept, nestedFunction]);
     expect(nestedFunction.cssRules).toEqual([styleRule({ opacity: '.5' })]);
+  });
+
+  it('drops a pending var() shorthand that can fetch while keeping harmless shorthands', async () => {
+    class PendingDeclarations extends Declarations {
+      constructor(private readonly text: string) {
+        super({ mask: text, 'mask-size': 'auto' });
+      }
+      override getPropertyValue(property: string) {
+        if (property === 'mask') return '';
+        return super.getPropertyValue(property);
+      }
+      override get cssText() {
+        return this.text;
+      }
+    }
+    const pending = (text: string) => ({ style: new PendingDeclarations(text) });
+    const remote = 'mask: var(--none, url(https://example.com/k));';
+    parseText = (text) => {
+      if (text.startsWith('x{')) return [pending(text.slice(2, -1))];
+      if (text.includes('mask-size: auto')) return [styleRule({ 'mask-size': 'auto' })];
+      return parsed;
+    };
+    const { applyThemeCss } = await import('./theme-css');
+    applyThemeCss(`a { ${remote} mask-size: auto; }`, false);
+    expect(sheets).toHaveLength(1);
+    const applied = sheets[0] as Group;
+    expect(applied.cssRules).toEqual([styleRule({ 'mask-size': 'auto' })]);
   });
 });

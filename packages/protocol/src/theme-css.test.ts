@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code packages/shared/src/themeCss.test.ts
-// 来源提交 6b7027b1f43eebc4c7edf5304236a0775b2d8928
+// 来源提交 78289b253a1248d57201ef14d4927acb95bb7f76
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：使用 Vitest；补充本机、相对地址、空白、字符串与保存时检查。
 
 import { describe, expect, it } from 'vitest';
-import { themeCssLoadsRemoteFiles, themeCssValueFetches } from './theme-css.js';
+import {
+  themeCssLoadsRemoteFiles,
+  themeCssValueFetches,
+  themeCssWithoutDeclarations,
+} from './theme-css.js';
 
 const SVG_WITH_OWN_GRADIENT =
   'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3ClinearGradient id=%22g%22/%3E%3Crect fill=%22url(%23g)%22/%3E%3C/svg%3E';
@@ -33,6 +37,7 @@ describe('themeCssValueFetches', () => {
     ['url("#blur")', false],
     ['var(--pattern)', false],
     ['red', false],
+    ['/* " */ url(https://evil.example/a) /* " */', true],
   ] as const)('%s → %s', (value, fetches) => {
     expect(themeCssValueFetches(value)).toBe(fetches);
   });
@@ -41,6 +46,8 @@ describe('themeCssValueFetches', () => {
 describe('themeCssLoadsRemoteFiles', () => {
   it.each([
     ['@import "https://example.com/sheet.css";', true],
+    ['[data-app-header]::after { content: "@import"; }', false],
+    ['.a\\" {} @import "x.css"; .b\\" {}', true],
     ['/* @import "unused" */ body { color: red }', false],
     ['body { background: url(//example.com/image) }', true],
     ['body { background: image-set("image.png" 1x) }', true],
@@ -50,5 +57,33 @@ describe('themeCssLoadsRemoteFiles', () => {
     ['body { background-image: u\\72l(https://example.com/a) }', false],
   ] as const)('%s → %s', (css, fetches) => {
     expect(themeCssLoadsRemoteFiles(css)).toBe(fetches);
+  });
+});
+
+describe('themeCssWithoutDeclarations', () => {
+  it.each([
+    [
+      'a { mask: var(--none, url(https://e.com/k)); mask-size: auto; }',
+      [' mask: var(--none, url(https://e.com/k))'],
+    ],
+    ['a { background: var(--none, url(data:image/png;base64,AA)); color: red }', []],
+    // 括号、字符串、注释与 url() 地址都不结束一条声明。
+    [
+      'a { background: var(--none, { ; } "}" /* } */ [;] url(https://e.com/;}) url(x)); b: c }',
+      [' background: var(--none, { ; } "}" /* } */ [;] url(https://e.com/;}) url(x))'],
+    ],
+  ] as const)('%s', (css, candidates) => {
+    const asked: string[] = [];
+    expect(themeCssWithoutDeclarations(css, (candidate) => asked.push(candidate) < 0)).toBe(css);
+    expect(asked).toEqual(candidates);
+  });
+
+  it('removes only the declarations that are refused', () => {
+    expect(
+      themeCssWithoutDeclarations(
+        'a { mask: var(--none, url(https://e.com/k)); mask-size: auto } b { cursor: url(x) }',
+        (candidate) => candidate.includes('mask'),
+      ),
+    ).toBe('a {; mask-size: auto } b { cursor: url(x) }');
   });
 });

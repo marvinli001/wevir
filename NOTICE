@@ -403,13 +403,14 @@ Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf0
          Modified for folder themes, asset validation, snapshots and node:fs watching.
   packages/protocol/src/theme-css.ts、theme-css.test.ts
       <- packages/shared/src/themeCss.ts、themeCss.test.ts
-         at 6b7027b1f43eebc4c7edf5304236a0775b2d8928
+         at 78289b253a1248d57201ef14d4927acb95bb7f76
          Modified for Wevir selectors, Vitest and additional URL/string cases.
   apps/desktop/src/renderer/src/theme/theme-css.ts、theme-css.test.ts
       <- apps/web/src/themeCss.ts、themeCss.browser.test.ts
-         at 6b7027b1f43eebc4c7edf5304236a0775b2d8928
+         at 78289b253a1248d57201ef14d4927acb95bb7f76
          Modified to sanitize detached sheets before adoption, allow only reviewed rule types,
-         preserve other sheets, and remove theme motion under prefers-reduced-motion.
+         drop pending var() shorthands that fetch, preserve other sheets, and remove theme
+         motion under prefers-reduced-motion.
   apps/desktop/src/renderer/src/theme/theme-css-hooks.test.ts
       <- apps/web/src/themeCssHooks.test.ts
          at 6b7027b1f43eebc4c7edf5304236a0775b2d8928
