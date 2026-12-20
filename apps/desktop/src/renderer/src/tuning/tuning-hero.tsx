@@ -31,7 +31,7 @@ export function TuningHero({
       className="@container relative isolate mb-7 overflow-hidden rounded-xl border border-border bg-card"
       data-testid="tuning-hero"
     >
-      <div className="relative z-10 flex min-h-44 flex-col items-start justify-center gap-4 p-5 @min-[26rem]:pr-36 @min-[32rem]:py-6 @min-[32rem]:pr-52 @min-[32rem]:pl-6">
+      <div className="relative z-(--layer-raised) flex min-h-44 flex-col items-start justify-center gap-4 p-5 @min-[26rem]:pr-36 @min-[32rem]:py-6 @min-[32rem]:pr-52 @min-[32rem]:pl-6">
         <div className="min-w-0 max-w-full">
           <div className="flex items-center gap-3">
             <h2 id="tuning-hero-title" className="text-lg font-semibold tracking-tight">

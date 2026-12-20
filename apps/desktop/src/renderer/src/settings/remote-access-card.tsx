@@ -40,7 +40,7 @@ export function RemoteAccessCard({
       data-devices-remote
       data-setting="remote-enabled"
     >
-      <div className="relative z-10 flex min-h-40 flex-col items-start justify-center gap-4 p-5 @min-[24rem]:pr-34 @min-[30rem]:py-6 @min-[30rem]:pr-48 @min-[30rem]:pl-6">
+      <div className="relative z-(--layer-raised) flex min-h-40 flex-col items-start justify-center gap-4 p-5 @min-[24rem]:pr-34 @min-[30rem]:py-6 @min-[30rem]:pr-48 @min-[30rem]:pl-6">
         <div>
           <div className="flex items-center gap-3">
             <h3 id="remote-access-title" className="text-sm font-semibold">

@@ -112,7 +112,7 @@ export function ProviderLogo({
       <span
         aria-hidden
         className={cn(
-          'flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[0.7em] font-semibold text-soft-foreground uppercase',
+          'flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-2xs font-semibold text-soft-foreground uppercase',
           className,
         )}
       >

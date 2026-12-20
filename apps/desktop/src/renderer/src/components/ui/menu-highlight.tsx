@@ -26,7 +26,9 @@ export function MenuHighlight() {
     const place = () => {
       const item =
         Array.from(
-          list.querySelectorAll<HTMLElement>('[data-highlighted]:not([data-disabled])'),
+          list.querySelectorAll<HTMLElement>(
+            '[data-highlighted]:not([data-disabled], [aria-disabled="true"])',
+          ),
         ).find((candidate) => candidate.parentElement?.closest(`[${SCOPE}]`) === list) ?? null;
       if (item !== current) {
         if (current) resize.unobserve(current);

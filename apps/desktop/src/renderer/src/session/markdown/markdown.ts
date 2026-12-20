@@ -53,7 +53,7 @@ export function codeBlockHtml(text: string, lang: string | undefined): string {
     `<div class="md-code" data-code-block="">` +
     `<div class="md-code-header"><span>${label}</span>` +
     `<button type="button" class="md-code-copy" data-code-copy="" aria-label="${copy}">${copy}</button>` +
-    `</div><pre><code${codeClass}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>`
+    `</div><pre class="md-scroll"><code${codeClass}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>`
   );
 }
 
@@ -118,8 +118,8 @@ function mermaidBlockHtml(text: string): string {
     `<button type="button" data-mermaid-view="rendered" aria-pressed="false" disabled="">${rendered}</button>` +
     `<button type="button" data-mermaid-view="source" aria-pressed="true">${source}</button>` +
     `</div></div>` +
-    `<div class="md-mermaid-rendered" data-mermaid-rendered="" hidden=""></div>` +
-    `<pre data-mermaid-source=""><code class="language-mermaid">${escapeHtml(text)}</code></pre>` +
+    `<div class="md-mermaid-rendered md-scroll" data-mermaid-rendered="" hidden=""></div>` +
+    `<pre class="md-scroll" data-mermaid-source=""><code class="language-mermaid">${escapeHtml(text)}</code></pre>` +
     `<p class="md-mermaid-status" data-mermaid-status="" aria-live="polite" hidden=""></p>` +
     `</div>`
   );
@@ -202,7 +202,11 @@ function moveKatexStyles(html: string): string {
 }
 
 export function sanitizeMarkdown(html: string, allowImages = false): string {
-  return DOMPurify.sanitize(moveKatexStyles(html), {
+  const withScroll = html.replace(
+    /class="([^"]*\bkatex-display\b[^"]*)"/g,
+    (_, classes: string) => `class="${classes} md-scroll"`,
+  );
+  return DOMPurify.sanitize(moveKatexStyles(withScroll), {
     ALLOWED_ATTR: [
       ...SANITIZE_ATTR,
       'alt',

@@ -5,8 +5,12 @@ import { THEMABLE_TOKENS } from '@wevir/protocol';
 import { expect, it } from 'vitest';
 
 const ui = fileURLToPath(new URL('../components/ui/', import.meta.url));
-const tokens = readFileSync(new URL('./arc-tokens.css', import.meta.url), 'utf8');
-const defined = new Set(Array.from(tokens.matchAll(/(--arc-[\w-]+)\s*:/g), (match) => match[1]));
+const design = ['arc-tokens.css', 'tokens.css', 'theme.css'].map((file) =>
+  readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'),
+);
+const defined = new Set(
+  design.flatMap((css) => Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (match) => match[1])),
+);
 const themable = new Set<string>(THEMABLE_TOKENS);
 // 这些几何变量由 Base UI 在 Positioner、Dialog 与 Tabs 上逐帧提供。
 const layout = new Set([
@@ -21,7 +25,7 @@ const layout = new Set([
   'active-tab-height',
 ]);
 
-it('Arc 组件只引用已定义的 Arc 令牌、公开主题色与原语的几何变量', () => {
+it('Arc 组件只引用已定义的设计令牌、公开主题色与原语的几何变量', () => {
   const errors: string[] = [];
   const modules = readdirSync(ui, { recursive: true, encoding: 'utf8' }).filter((name) =>
     name.endsWith('.module.css'),

@@ -131,12 +131,11 @@ export function ContextDetails({
           {onCompact && (
             <Button
               variant="outline"
-              size="sm"
+              size="xs"
               type="button"
               disabled={busy}
               data-testid="context-compact"
               onClick={onCompact}
-              className="text-xs"
             >
               {t('command.compact')}
             </Button>

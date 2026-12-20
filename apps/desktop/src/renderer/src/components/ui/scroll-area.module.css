@@ -35,7 +35,7 @@
     position: relative;
     flex: 1;
     border-radius: var(--arc-radius-pill);
-    background: color-mix(in oklab, var(--arc-foreground) 22%, transparent);
+    background: var(--scrollbar-thumb);
     opacity: 0;
     transition:
       opacity var(--arc-duration-fast) var(--arc-ease-standard),
@@ -49,6 +49,6 @@
   }
   .thumb:hover,
   .thumb:active {
-    background: color-mix(in oklab, var(--arc-foreground) 38%, transparent);
+    background: var(--scrollbar-thumb-hover);
   }
 }

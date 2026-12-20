@@ -77,7 +77,12 @@ export function SessionPreview({
         {children}
       </PreviewCard.Trigger>
       <PreviewCard.Portal>
-        <PreviewCard.Positioner side="bottom" align="start" sideOffset={6} className="isolate z-50">
+        <PreviewCard.Positioner
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          className="isolate z-(--layer-overlay)"
+        >
           <PreviewCard.Popup className={CARD}>
             <SessionCardBody entry={entry} />
           </PreviewCard.Popup>
@@ -142,7 +147,7 @@ function AnchoredSessionCard({
           side="bottom"
           align="start"
           sideOffset={6}
-          className="isolate z-50"
+          className="isolate z-(--layer-overlay)"
         >
           <PreviewCard.Popup
             className={CARD}

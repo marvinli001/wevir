@@ -61,7 +61,7 @@ describe('renderMarkdownHtml', () => {
       ].join('\n\n'),
     );
     expect(html.match(/class="katex"/g)).toHaveLength(4);
-    expect(html.match(/class="katex-display"/g)).toHaveLength(2);
+    expect(html.match(/class="katex-display md-scroll"/g)).toHaveLength(2);
     expect(html).toContain('<code>$source$</code>');
     expect(html).toContain('<code class="language-tex">$code$</code>');
     expect(html).toContain('data-csp-style=');
@@ -222,7 +222,7 @@ describe('renderDocumentHtml（文件窗格，0.32.0）', () => {
   it('公式交给 KaTeX，style 挪到 data-csp-style', () => {
     const html = renderDocumentHtml('质能方程 $E = mc^2$ 与\n\n$$\\frac{a}{b}$$');
     expect(html).toContain('class="katex"');
-    expect(html).toContain('class="katex-display"');
+    expect(html).toContain('class="katex-display md-scroll"');
     expect(html).not.toContain(' style="');
     expect(html).toContain('data-csp-style="');
   });

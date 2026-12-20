@@ -27,12 +27,12 @@
   }
   .indicator {
     position: absolute;
-    z-index: -1;
+    z-index: var(--layer-below);
     top: 0;
     left: 0;
     pointer-events: none;
     border: 1px solid var(--arc-border);
-    border-radius: calc(var(--arc-radius-control) - 3px);
+    border-radius: var(--arc-radius-segment);
     background: var(--arc-surface);
     box-shadow: var(--arc-shadow-resting);
   }
@@ -61,12 +61,18 @@
     height: var(--arc-control-height-sm);
     min-width: 0;
     padding-inline: 0.75rem;
-    border-radius: calc(var(--arc-radius-control) - 3px);
+    border-radius: var(--arc-radius-segment);
     color: var(--arc-text-muted);
     font-size: var(--arc-text-xs);
     white-space: nowrap;
     outline: none;
-    transition: color var(--arc-duration-fast);
+    transition:
+      color var(--arc-duration-fast),
+      scale var(--arc-duration-press) var(--arc-ease-press);
+  }
+  .segment:active:not(:disabled, [data-disabled], [aria-disabled="true"]),
+  .tab:active:not(:disabled, [data-disabled], [aria-disabled="true"]) {
+    scale: var(--press-scale);
   }
   .segment[data-pressed],
   .tab[data-active] {
@@ -82,9 +88,10 @@
     outline: 1px solid var(--arc-focus-outline);
     outline-offset: -1px;
   }
-  .segment[data-disabled],
-  .tab[data-disabled] {
+  .segment:is(:disabled, [data-disabled], [aria-disabled="true"]),
+  .tab:is(:disabled, [data-disabled], [aria-disabled="true"]) {
     opacity: 0.5;
+    cursor: not-allowed;
   }
   .segment svg {
     width: 0.875rem;

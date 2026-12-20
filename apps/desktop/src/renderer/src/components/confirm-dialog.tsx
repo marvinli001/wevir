@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/error-note';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,6 +35,7 @@ export function ConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const cancel = useRef<HTMLButtonElement>(null);
 
   const change = (next: boolean) => {
     if (busy) return;
@@ -61,6 +62,7 @@ export function ConfirmDialog({
       <DialogContent
         className="sm:max-w-md"
         showCloseButton={false}
+        initialFocus={cancel}
         {...(!children && { 'aria-describedby': undefined })}
       >
         <DialogHeader>
@@ -73,7 +75,7 @@ export function ConfirmDialog({
         </DialogHeader>
         {error && <ErrorNote className="text-sm">{error}</ErrorNote>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => change(false)} disabled={busy}>
+          <Button ref={cancel} variant="outline" onClick={() => change(false)} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button

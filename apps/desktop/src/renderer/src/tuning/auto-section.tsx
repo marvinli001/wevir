@@ -318,7 +318,7 @@ function Sparkline({ points }: { points: readonly SeriesPoint[] }) {
           ),
         )}
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+      <div className="mt-1 flex justify-between text-2xs text-muted-foreground tabular-nums">
         {points.map((point) => (
           <span key={point.seq}>{versionLabel(point.seq)}</span>
         ))}

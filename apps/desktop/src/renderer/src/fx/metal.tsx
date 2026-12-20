@@ -7,6 +7,7 @@ import {
   setSharedPresetMode,
 } from 'metal-fx';
 import { type ReactElement, useEffect, useState } from 'react';
+import { cssToken } from '@/lib/css-token';
 import { useFxTheme, useReducedMotion } from './motion';
 
 // metal-fx（Paper Shaders 的 liquidMetal，WebGL2，全页共用一个 GL 上下文与一个 rAF 循环）。静器用 gold。要注意的两点
@@ -67,10 +68,10 @@ export function MetalWordmark({ children, size = 22 }: { children: string; size?
   const reduced = useReducedMotion();
   useGoldPreset(!reduced);
   const font = `600 ${size}px/1.1 "Mona Sans", sans-serif`;
-  const color = theme === 'dark' ? '#dfded8' : '#6f5a33';
+  const color = cssToken('--metal-wordmark');
   if (reduced) {
     return (
-      <span data-metal="wordmark" style={{ font, color }}>
+      <span data-metal="wordmark" className="text-(--metal-wordmark)" style={{ font }}>
         {children}
       </span>
     );
@@ -91,7 +92,7 @@ export function MetalNewBadge({ children }: { children: string }) {
     return (
       <span
         data-metal="badge"
-        className="inline-flex h-[25px] min-w-[45px] items-center justify-center rounded-full border border-brand bg-[#ffffff] px-2 text-xs font-medium text-[#1d1d1d]"
+        className="inline-flex h-[25px] min-w-[45px] items-center justify-center rounded-full border border-brand bg-(--metal-badge-background) px-2 text-xs font-medium text-(--metal-badge-foreground)"
       >
         {children}
       </span>

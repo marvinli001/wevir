@@ -97,7 +97,7 @@ export function DocumentFrame({ src, title, pdf }: { src: string; title: string;
     window.addEventListener('message', openLink);
     return () => window.removeEventListener('message', openLink);
   }, [pdf]);
-  const className = 'h-full w-full border-0 bg-white';
+  const className = 'h-full w-full border-0 bg-(--preview-background)';
   return pdf ? (
     <iframe
       key={src}
@@ -139,7 +139,7 @@ export function DelimitedTable({
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-separate border-spacing-0 text-xs" aria-label={name}>
           {header && (
-            <thead className="sticky top-0 z-10">
+            <thead className="sticky top-0 z-(--layer-raised)">
               <tr>
                 {header.map((cell, columnIndex) => (
                   <th
@@ -258,7 +258,7 @@ export function VideoPlayer({
         controls
         playsInline
         preload="metadata"
-        className="max-h-full max-w-full bg-black object-contain"
+        className="max-h-full max-w-full bg-(--media-background) object-contain"
         onPlay={() => setPlaying(src)}
         onPause={releaseWhenPaused}
         onEnded={releaseWhenPaused}
@@ -595,9 +595,9 @@ export function SpreadsheetView({ src, name }: { src: string; name: string }) {
             className="border-separate border-spacing-0 text-xs tabular-nums"
             aria-label={`${name} · ${info?.name ?? ''}`}
           >
-            <thead className="sticky top-0 z-10">
+            <thead className="sticky top-0 z-(--layer-raised)">
               <tr>
-                <th className="sticky left-0 z-20 min-w-10 border-r border-b border-border bg-muted" />
+                <th className="sticky left-0 z-(--layer-sticky) min-w-10 border-r border-b border-border bg-muted" />
                 {grid.columns.map((column) => (
                   <th
                     key={column}
@@ -640,7 +640,7 @@ export function SpreadsheetView({ src, name }: { src: string; name: string }) {
           className="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-border px-1.5"
         >
           {sheets.map((entry, index) => (
-            <Tab key={entry.position} value={index} className="h-6 shrink-0 px-2">
+            <Tab key={entry.position} value={index} className="shrink-0">
               {entry.name}
             </Tab>
           ))}

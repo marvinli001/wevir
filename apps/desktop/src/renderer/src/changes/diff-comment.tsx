@@ -120,7 +120,7 @@ export function DiffCommentDraft({
         {error !== undefined ? (
           <ErrorNote className="mr-auto text-xs">{error}</ErrorNote>
         ) : (
-          <kbd className="mr-auto pl-0.5 font-sans text-[11px] text-muted-foreground">
+          <kbd className="mr-auto pl-0.5 font-sans text-muted-foreground">
             {IS_MAC ? '⌘↩' : 'Ctrl+↩'}
           </kbd>
         )}
@@ -129,7 +129,7 @@ export function DiffCommentDraft({
         </Button>
         <Button
           size="xs"
-          className="rounded-full px-2.5"
+          className="rounded-full"
           disabled={pending || trimmed === ''}
           onClick={save}
           data-action="review-save"

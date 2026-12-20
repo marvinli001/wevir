@@ -5,10 +5,10 @@
     position: relative;
     display: inline-flex;
     flex: none;
-    width: 32px;
-    height: 18px;
+    width: var(--switch-width);
+    height: var(--switch-height);
     align-items: center;
-    padding: 2px;
+    padding: var(--switch-padding);
     border-radius: var(--arc-radius-pill);
     background: var(--arc-control-track);
     outline: none;
@@ -19,7 +19,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: var(--layer-below);
     border-radius: inherit;
     background: var(--arc-control-on);
     opacity: 0;
@@ -28,11 +28,12 @@
   .track[data-checked]::before {
     opacity: 1;
   }
-  .track[data-unchecked]:hover:not([data-disabled]) {
+  .track[data-unchecked]:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
     background: var(--arc-control-track-hover);
   }
-  .track[data-disabled] {
+  .track:is(:disabled, [data-disabled], [aria-disabled="true"]) {
     opacity: 0.5;
+    cursor: not-allowed;
   }
   :where(:root:not([data-pointer-focus])) .track:focus-visible {
     outline: 1px solid var(--arc-focus-outline);
@@ -41,8 +42,8 @@
   .thumb {
     display: block;
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: var(--switch-thumb-size);
+    height: var(--switch-thumb-size);
     border-radius: inherit;
     background: var(--arc-control-thumb);
     box-shadow: var(--arc-control-thumb-shadow);
@@ -53,11 +54,12 @@
   }
   .track[data-checked] .thumb {
     background: var(--arc-control-thumb-on);
+    translate: var(--switch-thumb-travel) 0;
   }
-  .track:active:not([data-disabled]) .thumb {
-    width: 18px;
+  .track:active:not(:disabled, [data-disabled], [aria-disabled="true"]) .thumb {
+    width: var(--switch-thumb-stretch);
   }
-  .track[data-checked]:active:not([data-disabled]) .thumb {
-    translate: -4px 0;
+  .track[data-checked]:active:not(:disabled, [data-disabled], [aria-disabled="true"]) .thumb {
+    translate: calc(var(--switch-thumb-travel) - var(--switch-thumb-pull)) 0;
   }
 }

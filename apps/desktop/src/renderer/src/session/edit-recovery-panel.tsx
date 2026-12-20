@@ -129,7 +129,7 @@ export function EditRecoveryPanel({
             {error && <ErrorNote className="text-xs">{error}</ErrorNote>}
             <DialogFooter>
               {mode !== 'accepted' && (
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(true)}>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(true)}>
                   {t('message.editDiscard')}
                 </Button>
               )}

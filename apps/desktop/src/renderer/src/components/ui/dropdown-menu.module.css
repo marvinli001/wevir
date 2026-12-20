@@ -4,7 +4,7 @@
   .positioner {
     position: relative;
     isolation: isolate;
-    z-index: 50;
+    z-index: var(--layer-overlay);
     outline: none;
   }
   .popup {
@@ -16,7 +16,7 @@
     max-width: var(--available-width);
     padding: var(--arc-menu-padding);
     border: 1px solid var(--arc-border);
-    border-radius: calc(var(--arc-radius-menu-item) + var(--arc-menu-padding) + 1px);
+    border-radius: var(--arc-radius-popup);
     background: var(--arc-surface-raised);
     color: var(--arc-raised-foreground);
     box-shadow: var(--arc-shadow-floating);
@@ -57,7 +57,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--arc-foreground) 22%, transparent) transparent;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     border-radius: var(--arc-radius-menu-item);
   }
   .menu {
@@ -89,9 +89,9 @@
   .item[data-variant="destructive"] {
     color: var(--arc-danger);
   }
-  .item[data-disabled] {
+  .item:is([data-disabled], [aria-disabled="true"]) {
     opacity: 0.45;
-    pointer-events: none;
+    cursor: not-allowed;
   }
   .item[data-popup-open] {
     background: var(--arc-surface-muted);
@@ -108,6 +108,23 @@
     width: 1rem;
     height: 1rem;
   }
+
+  /* 紧凑菜单（首页标题与环境栏的项目菜单等）：每项一行 28 px，图标 14 px。 */
+  .compact {
+    height: var(--arc-control-height-sm);
+    min-height: var(--arc-control-height-sm);
+    gap: 0.5rem;
+    padding-block: 0;
+    padding-inline: 0.5rem;
+  }
+  .compact svg:where(:not([class*="size-"])) {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  .compactRadio {
+    padding-inline-start: 0.5rem;
+    padding-inline-end: 1.75rem;
+  }
   .highlight {
     background: var(--arc-surface-muted);
     border-radius: var(--arc-radius-menu-item);
@@ -115,6 +132,10 @@
   }
   .highlight[data-shown] {
     opacity: 1;
+  }
+  /* 键盘导航的高亮加一圈内描边，与鼠标悬停区分。 */
+  :where(:root:not([data-pointer-focus])) .highlight[data-shown] {
+    box-shadow: inset 0 0 0 1px var(--arc-focus-outline);
   }
   .choice {
     padding-inline-end: 2rem;

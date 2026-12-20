@@ -6,6 +6,7 @@ import { cn } from 'cn';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import menu from './dropdown-menu.module.css';
+import field from './field.module.css';
 import { MenuHighlight } from './menu-highlight';
 import styles from './select.module.css';
 
@@ -56,7 +57,7 @@ export function Select<Value extends string>({
         data-slot="select-trigger"
         aria-label={ariaLabel}
         title={showValueTitle && typeof selected?.label === 'string' ? selected.label : undefined}
-        className={cn(styles.trigger, className)}
+        className={cn(field.field, styles.trigger, className)}
         {...rest}
       >
         {selected?.icon !== undefined && <span className={styles.icon}>{selected.icon}</span>}
@@ -68,9 +69,9 @@ export function Select<Value extends string>({
       <SelectPrimitive.Portal>
         <SelectPrimitive.Positioner
           className={menu.positioner}
-          side="bottom"
-          align="start"
           sideOffset={4}
+          collisionPadding={8}
+          collisionAvoidance={{ side: 'flip', align: 'shift' }}
           alignItemWithTrigger={false}
         >
           <SelectPrimitive.Popup

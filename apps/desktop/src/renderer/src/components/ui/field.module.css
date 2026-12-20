@@ -1,0 +1,38 @@
+/* 输入框、下拉触发框与多行文本框共用的外框：边框、圆角、表面色、悬停与焦点。 */
+@layer components {
+  .field {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding-inline: var(--arc-space-3);
+    border: 1px solid var(--arc-border);
+    border-radius: var(--arc-radius-control);
+    background: var(--arc-surface);
+    color: var(--arc-surface-foreground);
+    font-size: var(--arc-text-sm);
+    line-height: var(--arc-leading-body);
+    letter-spacing: var(--arc-tracking-body);
+    outline: none;
+    transition:
+      border-color var(--arc-duration-fast) var(--arc-ease-standard),
+      background-color var(--arc-duration-fast) var(--arc-ease-standard);
+  }
+  .field::placeholder {
+    color: var(--arc-text-muted);
+  }
+  .field:where(:hover:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+    border-color: var(--arc-border-strong);
+  }
+  :where(:root:not([data-pointer-focus])) .field:focus-visible {
+    border-color: var(--arc-focus-outline);
+    box-shadow: 0 0 0 2px var(--arc-focus-ring);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--arc-danger);
+  }
+  .field:is(:disabled, [data-disabled], [aria-disabled="true"]) {
+    opacity: 0.5;
+    background: var(--arc-surface-muted);
+    cursor: not-allowed;
+  }
+}

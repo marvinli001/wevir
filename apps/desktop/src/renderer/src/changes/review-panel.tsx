@@ -231,7 +231,7 @@ function CommentRow({
         className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 pr-1 pl-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring-soft focus-visible:ring-inset"
         data-review-comment={comment.id}
       >
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
           <span className="shrink-0 tabular-nums">{lineLabel(lines.start, lines.end)}</span>
           {state !== undefined && <span className="shrink-0">· {state}</span>}
           {tag !== undefined && <span className="shrink-0">· {tag}</span>}

@@ -20,7 +20,7 @@ import { type MarketSource, useMarketFile } from './use-market';
 import { VerificationBadge } from './verification-badge';
 
 const ICON_SIZES = {
-  xs: 'size-5 rounded-sm text-[0.625rem]',
+  xs: 'size-5 rounded-sm text-2xs',
   md: 'size-10 rounded-lg text-base',
   lg: 'size-16 rounded-xl text-2xl',
 } as const;
@@ -98,7 +98,7 @@ export function EntryRow({
             <VerificationBadge
               verification={entry.verification}
               upstream={entry.upstream}
-              className="z-10"
+              className="z-(--layer-raised)"
             />
           )}
         </div>

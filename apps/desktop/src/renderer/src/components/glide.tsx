@@ -12,9 +12,13 @@ import {
   type FocusEvent,
   type PointerEvent,
   type RefObject,
+  useCallback,
   useLayoutEffect,
   useRef,
 } from 'react';
+
+const GROUP_SCOPE = 'data-glide-group';
+const INDICATOR_SCOPE = 'data-indicator-scope';
 
 /** 目标相对容器的位置：沿 offsetParent 往上累加，不受按压缩放（scale）影响。 */
 function offsetWithin(target: HTMLElement, root: HTMLElement): { x: number; y: number } {
@@ -34,6 +38,15 @@ function offsetWithin(target: HTMLElement, root: HTMLElement): { x: number; y: n
     node = parent;
   }
   return { x, y };
+}
+
+/** 元素本身或容器不可见（display:none、尺寸为 0、visibility:hidden）。 */
+function isVisible(element: HTMLElement | null, container?: HTMLElement): boolean {
+  if (!element) return false;
+  if (container && container.getClientRects().length === 0) return false;
+  if (element.getClientRects().length === 0) return false;
+  if (element.offsetWidth === 0 || element.offsetHeight === 0) return false;
+  return getComputedStyle(element).visibility !== 'hidden';
 }
 
 /**
@@ -63,22 +76,80 @@ export function placeMark(
 export function GlideGroup({ className, children, ...props }: ComponentProps<'div'>) {
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
+  const active = useRef<HTMLElement | null>(null);
   const shown = useRef(false);
 
+  const place = useCallback((instant = false) => {
+    const container = root.current;
+    const highlight = mark.current;
+    if (!container || !highlight) return;
+    const target = active.current;
+    if (!target || !container.contains(target) || !isVisible(target, container)) {
+      shown.current = false;
+      delete highlight.dataset.shown;
+      return;
+    }
+    placeMark(highlight, container, target, instant || !shown.current);
+    shown.current = true;
+    highlight.dataset.shown = '';
+  }, []);
   const show = (target: EventTarget | null) => {
     const container = root.current;
     const highlight = mark.current;
     if (!container || !highlight || !(target instanceof Element)) return;
     const button = target.closest('button');
-    if (!button || !container.contains(button) || button.disabled) return;
-    placeMark(highlight, container, button, !shown.current);
-    shown.current = true;
-    highlight.dataset.shown = '';
+    if (
+      !button ||
+      button.closest(`[${GROUP_SCOPE}]`) !== container ||
+      !container.contains(button) ||
+      button.disabled ||
+      button.getAttribute('aria-disabled') === 'true'
+    )
+      return;
+    active.current = button;
+    place();
   };
   const hide = () => {
+    active.current = null;
     shown.current = false;
     delete mark.current?.dataset.shown;
   };
+
+  useLayoutEffect(() => {
+    const container = root.current;
+    const highlight = mark.current;
+    if (!container || !highlight) return;
+    container.setAttribute(GROUP_SCOPE, '');
+    const observed = new Set<Element>();
+    const resize = new ResizeObserver(() => place(true));
+    const observe = (element: Element | null) => {
+      if (!element || observed.has(element)) return;
+      observed.add(element);
+      resize.observe(element);
+    };
+    const sync = () => {
+      observe(container);
+      for (const button of container.querySelectorAll('button')) {
+        if (button.closest(`[${GROUP_SCOPE}]`) === container) observe(button);
+      }
+      place(false);
+    };
+    const onScroll = () => place(true);
+    const mutation = new MutationObserver(sync);
+    sync();
+    mutation.observe(container, { childList: true, subtree: true });
+    container.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+      container.removeEventListener('scroll', onScroll, { capture: true });
+      document.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('resize', onScroll);
+      container.removeAttribute(GROUP_SCOPE);
+    };
+  }, [place]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 指针与焦点的事件只为移动高亮，组本身不是控件。
@@ -110,7 +181,8 @@ export function GlideGroup({ className, children, ...props }: ComponentProps<'di
 
 /**
  * 选中指示（照 Arc 的 tabs）：`root` 里选中的那一项（`[aria-selected="true"]` 的 `[data-indicator-target]` 祖先）
- * 换了时，指示块滑过去；第一次与目标不在时跳到位或隐藏。选中项的尺寸变了（标题改了、窗口缩放）也跟着。
+ * 换了时，指示块滑过去；第一次与目标不在时跳到位或隐藏。选中项的尺寸变了（标题改了、窗口缩放）、容器滚动或其他项
+ * 改变尺寸时也跟着；只找当前组里的项，目标不可见时隐藏标记。
  * 返回的 ref 接在指示块上，指示块用 `glide-mark` 加自己的外观，`data-shown` 时显示。
  */
 export function useSelectionIndicator(
@@ -125,49 +197,69 @@ export function useSelectionIndicator(
     const container = root.current;
     const highlight = mark.current;
     if (!container || !highlight) return;
+    container.setAttribute(INDICATOR_SCOPE, '');
+    let visible = true;
+    const inGroup = (element: Element | null) =>
+      element !== null && element.closest(`[${INDICATOR_SCOPE}]`) === container;
     const target = () => {
-      const selected = container.querySelector(
-        '[aria-selected="true"], [data-indicator-target][aria-pressed="true"]',
-      );
+      const selected = Array.from(
+        container.querySelectorAll<HTMLElement>('[aria-selected="true"], [aria-pressed="true"]'),
+      ).find((element) => inGroup(element));
       let item = selected?.closest<HTMLElement>('[data-indicator-target]') ?? null;
+      if (!inGroup(item)) return null;
       // 标签自身与包着关闭按钮的外层都标了目标时，取容器里最外层的那一个，指示块才盖住整项。
       while (item) {
         const outer = item.parentElement?.closest<HTMLElement>('[data-indicator-target]');
-        if (!outer || !container.contains(outer)) break;
+        if (!outer || !inGroup(outer)) break;
         item = outer;
       }
       return item;
     };
-    const place = () => {
+    const place = (instant = false) => {
       const item = target();
-      if (!item || item.getClientRects().length === 0) {
+      if (!item || !visible || !isVisible(item, container)) {
         placed.current = false;
         delete highlight.dataset.shown;
         return;
       }
-      placeMark(highlight, container, item, !placed.current);
+      placeMark(highlight, container, item, instant || !placed.current);
       placed.current = true;
       highlight.dataset.shown = '';
     };
     const observed = new Set<Element>();
-    const resize = new ResizeObserver(place);
+    const resize = new ResizeObserver(() => place(true));
     const observe = (element: Element | null) => {
       if (!element || observed.has(element)) return;
       observed.add(element);
       resize.observe(element);
     };
+    let current: HTMLElement | null = null;
+    const intersection = new IntersectionObserver(
+      (entries) => {
+        visible = entries.some((entry) => entry.isIntersecting);
+        place(true);
+      },
+      { root: container, threshold: 0 },
+    );
     const sync = () => {
       observe(container);
       for (const element of container.querySelectorAll('[data-indicator-target]')) {
-        observe(element);
+        if (inGroup(element)) observe(element);
       }
       const item = target();
+      if (item !== current) {
+        if (current) intersection.unobserve(current);
+        visible = true;
+        if (item) intersection.observe(item);
+        current = item;
+      }
       observe(item);
       for (let node = item?.parentElement; node && node !== container; node = node.parentElement) {
         observe(node);
       }
-      place();
+      place(false);
     };
+    const onScroll = () => place(true);
     sync();
     const mutation = new MutationObserver(sync);
     mutation.observe(container, {
@@ -177,9 +269,17 @@ export function useSelectionIndicator(
       attributeFilter: ['aria-selected', 'aria-pressed', 'data-indicator-target'],
       characterData: true,
     });
+    container.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', onScroll);
     return () => {
       resize.disconnect();
       mutation.disconnect();
+      intersection.disconnect();
+      container.removeEventListener('scroll', onScroll, { capture: true });
+      document.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('resize', onScroll);
+      container.removeAttribute(INDICATOR_SCOPE);
     };
   }, [root, selectedKey]);
 

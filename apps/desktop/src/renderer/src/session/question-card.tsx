@@ -316,7 +316,7 @@ function OptionRow({
         <span className="block text-sm font-medium">
           {label}
           {recommended && (
-            <span className="ml-1.5 rounded-sm bg-muted px-1 align-[1px] text-[0.6875rem] leading-4 font-medium text-foreground">
+            <span className="ml-1.5 rounded-sm bg-muted px-1 align-[1px] text-2xs leading-4 font-medium text-foreground">
               {t('question.recommended')}
             </span>
           )}
@@ -327,7 +327,7 @@ function OptionRow({
       </span>
       <kbd
         aria-hidden
-        className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border font-sans text-[0.6875rem] text-muted-foreground"
+        className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border font-sans text-muted-foreground"
       >
         {number}
       </kbd>

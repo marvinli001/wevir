@@ -68,7 +68,7 @@ export function ComposerMenu({
   return (
     <div
       data-testid="composer-menu"
-      className="absolute inset-x-0 bottom-full z-30 mb-2 flex max-h-80 flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-md animate-in duration-150 ease-smooth fade-in slide-in-from-bottom-1"
+      className="absolute inset-x-0 bottom-full z-(--layer-chrome) mb-2 flex max-h-80 flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-md animate-in duration-150 ease-smooth fade-in slide-in-from-bottom-1"
     >
       {title !== undefined && (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-1.5">

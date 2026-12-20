@@ -227,7 +227,7 @@ export function OfflineLibrary() {
   return (
     <>
       <Button
-        className="fixed right-4 bottom-4 z-40"
+        className="fixed right-4 bottom-4 z-(--layer-floating)"
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}

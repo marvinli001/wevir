@@ -10,7 +10,7 @@ const CLOSE_DELAY_MS = 240;
 /**
  * 收起侧栏的“窥视”（视觉打磨，参照 MonoCode 的 sidebar-peek）：侧栏收起（或窗口太窄、没有停靠）时，指针贴到窗口左边缘，侧栏以
  * 磨砂的浮动卡片从左边滑出来，背后的内容轻微变暗；指针离开卡片就收回，点了其中的链接（换页面）或按 Esc 也收回。卡片不抢焦点、
- * 不挡住窗口按钮（WindowControls 在 z-30，卡片在 z-20，顶上 44 px 是侧栏自己留给窗口按钮的空行），点窗口按钮的侧栏开关照常
+ * 不挡住窗口按钮（WindowControls 在 z-(--layer-chrome)，卡片在 z-(--layer-sticky)，顶上 44 px 是侧栏自己留给窗口按钮的空行），点窗口按钮的侧栏开关照常
  * 停靠侧栏。样式在 index.css 的 sidebar-peek。
  *
  * 卡片里的侧栏到第一次要滑出来时才挂载（指针碰到感应条的那一下，离真正滑出还有 OPEN_DELAY_MS）：不用窥视的人不必在看不见的
@@ -48,7 +48,7 @@ export function SidebarPeek({ width }: { width: number }) {
       {/* 左边缘的感应条：顶栏以下，宽 6 px；卡片打开后不再需要它。 */}
       <div
         aria-hidden
-        className="absolute top-11 bottom-0 left-0 z-20 w-1.5"
+        className="absolute top-11 bottom-0 left-0 z-(--layer-sticky) w-1.5"
         hidden={open}
         onPointerEnter={() => {
           setMounted(true);

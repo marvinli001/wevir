@@ -140,7 +140,7 @@ export function CommitPanel({
               <Callout data-commit-external>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span>{t('commit.external', { count: groups.external.length })}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                  <span className="truncate font-mono text-2xs text-muted-foreground">
                     {groups.external
                       .map((file) =>
                         file.outside === true ? `${file.path} (${t('commit.outside')})` : file.path,
@@ -179,7 +179,7 @@ export function CommitPanel({
                   {failureLabel(outcome)}
                 </ErrorNote>
                 {outcome.output !== undefined && outcome.output !== '' && (
-                  <pre className="max-h-32 overflow-auto font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                  <pre className="max-h-32 overflow-auto font-mono text-2xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
                     {outcome.output}
                   </pre>
                 )}
@@ -457,12 +457,12 @@ function FileRow({
       {conflicted ? (
         <span className="shrink-0 text-xs text-muted-foreground">{t('commit.conflicted')}</span>
       ) : entry?.added !== undefined && entry.removed !== undefined ? (
-        <span className="shrink-0 font-mono text-[11px] tabular-nums">
+        <span className="shrink-0 font-mono text-2xs tabular-nums">
           <span className="text-diff-plus">+{entry.added}</span>{' '}
           <span className="text-diff-minus">−{entry.removed}</span>
         </span>
       ) : (
-        <span className="w-3 shrink-0 text-center font-mono text-[11px] text-muted-foreground">
+        <span className="w-3 shrink-0 text-center font-mono text-2xs text-muted-foreground">
           {statusLetter(file, side)}
         </span>
       )}

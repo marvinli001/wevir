@@ -187,7 +187,7 @@ export function ProjectDropLine() {
     <div
       aria-hidden
       data-testid="project-drop-line"
-      className="pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full bg-primary"
+      className="pointer-events-none absolute inset-x-1 z-(--layer-raised) h-0.5 -translate-y-1/2 rounded-full bg-primary"
       style={{ top: lineTop }}
     />
   );
@@ -198,7 +198,7 @@ export function ProjectDragGhost() {
   const drag = projectDrag.use();
   if (!drag) return null;
   return createPortal(
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-50">
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-(--layer-overlay)">
       <div
         className="absolute flex h-9 items-center gap-2.5 rounded-lg bg-sidebar-accent px-2 text-base text-sidebar-accent-foreground shadow-lg ring-1 ring-border"
         style={{ left: drag.x - drag.grabX, top: drag.y - drag.grabY, width: drag.width }}

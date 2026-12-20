@@ -194,7 +194,7 @@ export function UsageChart({
         )}
         {!empty && hoveredBucket !== undefined && hovered !== undefined && (
           <div
-            className="pointer-events-none absolute top-2 z-10 w-48 -translate-x-1/2 rounded-lg bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md ring-1 ring-foreground/10"
+            className="pointer-events-none absolute top-2 z-(--layer-raised) w-48 -translate-x-1/2 rounded-lg bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md ring-1 ring-foreground/10"
             style={{ left: tooltipLeft }}
             data-testid="usage-chart-tooltip"
           >
@@ -253,7 +253,7 @@ const ChartPlot = memo(function ChartPlot({
             y={y(tick)}
             dy="0.32em"
             textAnchor="end"
-            className="fill-muted-foreground text-[11px] tabular-nums"
+            className="fill-muted-foreground text-2xs tabular-nums"
           >
             {axis(tick)}
           </text>
@@ -281,7 +281,7 @@ const ChartPlot = memo(function ChartPlot({
                 x={PAD_LEFT + slot * (index + 0.5)}
                 y={HEIGHT - 6}
                 textAnchor="middle"
-                className="fill-muted-foreground text-[11px] tabular-nums"
+                className="fill-muted-foreground text-2xs tabular-nums"
               >
                 {bucketLabel(start, period, locale)}
               </text>

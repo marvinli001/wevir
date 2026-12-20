@@ -297,7 +297,7 @@ export function PinDragGhost() {
   if (!drag) return null;
   const unpin = drag.wasPinned && !drag.over;
   return createPortal(
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-50">
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-(--layer-overlay)">
       {unpin ? (
         <div
           className="absolute flex h-7 -translate-x-1/2 -translate-y-1/2 items-center rounded-md bg-destructive px-2.5 text-sm font-medium whitespace-nowrap text-background shadow-lg"

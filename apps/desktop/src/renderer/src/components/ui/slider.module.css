@@ -30,7 +30,7 @@
   .thumb {
     width: 1rem;
     height: 1rem;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--arc-control-thumb);
     box-shadow: var(--arc-control-thumb-shadow);
     transition: scale var(--arc-duration-press) var(--arc-ease-press);

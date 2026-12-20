@@ -5,11 +5,11 @@
     position: relative;
     display: inline-grid;
     place-items: center;
-    width: 1rem;
-    height: 1rem;
+    width: var(--checkbox-size);
+    height: var(--checkbox-size);
     flex: none;
     border: 1px solid var(--arc-border-strong);
-    border-radius: 0.3125rem;
+    border-radius: var(--radius-checkbox);
     background: var(--arc-surface);
     color: var(--arc-control-glyph);
     outline: none;
@@ -19,26 +19,33 @@
       scale var(--arc-duration-press) var(--arc-ease-press);
   }
   .small {
-    width: 0.875rem;
-    height: 0.875rem;
+    width: var(--checkbox-size-sm);
+    height: var(--checkbox-size-sm);
   }
   .box[data-checked],
   .box[data-indeterminate] {
     background: var(--arc-control-on);
     border-color: var(--arc-control-on);
   }
-  .box:hover:not([data-disabled], [data-checked], [data-indeterminate]) {
+  .box:hover:not(
+    :disabled,
+    [data-disabled],
+    [aria-disabled="true"],
+    [data-checked],
+    [data-indeterminate]
+  ) {
     border-color: var(--arc-text-muted);
   }
-  .box:active:not([data-disabled]) {
+  .box:active:not(:disabled, [data-disabled], [aria-disabled="true"]) {
     scale: 0.95;
   }
   :where(:root:not([data-pointer-focus])) .box:focus-visible {
     outline: 1px solid var(--arc-focus-outline);
     outline-offset: 2px;
   }
-  .box[data-disabled] {
+  .box:is(:disabled, [data-disabled], [aria-disabled="true"]) {
     opacity: 0.5;
+    cursor: not-allowed;
   }
   .box[aria-invalid="true"] {
     border-color: var(--arc-danger);

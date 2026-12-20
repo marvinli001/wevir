@@ -89,7 +89,7 @@ export const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 [data-diffs-header] {
   position: sticky !important;
   top: 0;
-  z-index: 4;
+  z-index: var(--layer-code-gutter);
   height: ${DIFF_HEADER_HEIGHT}px !important;
   min-height: ${DIFF_HEADER_HEIGHT}px !important;
   padding: 0 !important;

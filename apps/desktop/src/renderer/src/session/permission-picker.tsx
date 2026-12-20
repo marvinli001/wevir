@@ -164,8 +164,8 @@ export function PermissionPicker({
               render={
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="min-w-0 gap-1.5 px-2.5 text-xs @max-[30rem]/composer:w-7 @max-[30rem]/composer:px-0"
+                  size="xs"
+                  className="min-w-0 gap-1.5 @max-[30rem]/composer:w-7 @max-[30rem]/composer:px-0"
                 />
               }
             />

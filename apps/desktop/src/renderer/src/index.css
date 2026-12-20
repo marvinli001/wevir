@@ -32,7 +32,9 @@
   }
 
   kbd {
-    font-size: var(--text-sm);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    line-height: 1.45;
   }
 }
 
@@ -172,7 +174,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--layer-below);
   pointer-events: none;
   background-color: color-mix(in oklab, var(--sidebar) var(--shell-tint), transparent);
 }
@@ -184,7 +186,7 @@
 .theme-backdrop {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--layer-below);
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
@@ -192,7 +194,7 @@
 }
 
 .theme-backdrop[data-theme-backdrop="window"] {
-  z-index: -2;
+  z-index: var(--layer-backdrop);
 }
 
 .theme-backdrop[data-loaded] {
@@ -325,18 +327,18 @@
   pointer-events: none;
   -webkit-mask-image: linear-gradient(
     to bottom,
-    #000 0 18%,
-    rgb(0 0 0 / 61%) 32%,
-    rgb(0 0 0 / 32%) 47%,
-    rgb(0 0 0 / 11%) 62%,
+    var(--backdrop-mask-solid) 0 18%,
+    var(--backdrop-mask-1) 32%,
+    var(--backdrop-mask-2) 47%,
+    var(--backdrop-mask-3) 62%,
     transparent 76%
   );
   mask-image: linear-gradient(
     to bottom,
-    #000 0 18%,
-    rgb(0 0 0 / 61%) 32%,
-    rgb(0 0 0 / 32%) 47%,
-    rgb(0 0 0 / 11%) 62%,
+    var(--backdrop-mask-solid) 0 18%,
+    var(--backdrop-mask-1) 32%,
+    var(--backdrop-mask-2) 47%,
+    var(--backdrop-mask-3) 62%,
     transparent 76%
   );
   background: var(--backdrop, none);
@@ -364,33 +366,33 @@
 
 [data-backdrop="dawn"] {
   --backdrop:
-    radial-gradient(60% 90% at 18% 0%, rgb(242 178 58 / 0.32), transparent 70%),
-    radial-gradient(50% 80% at 72% 0%, rgb(239 108 58 / 0.2), transparent 70%),
-    radial-gradient(40% 60% at 95% 10%, rgb(224 69 123 / 0.12), transparent 70%);
+    radial-gradient(60% 90% at 18% 0%, var(--backdrop-dawn-1), transparent 70%),
+    radial-gradient(50% 80% at 72% 0%, var(--backdrop-dawn-2), transparent 70%),
+    radial-gradient(40% 60% at 95% 10%, var(--backdrop-dawn-3), transparent 70%);
 }
 
 [data-backdrop="mist"] {
   --backdrop:
-    radial-gradient(60% 90% at 22% 0%, rgb(59 130 246 / 0.24), transparent 70%),
-    radial-gradient(55% 80% at 80% 0%, rgb(141 180 220 / 0.3), transparent 70%);
+    radial-gradient(60% 90% at 22% 0%, var(--backdrop-mist-1), transparent 70%),
+    radial-gradient(55% 80% at 80% 0%, var(--backdrop-mist-2), transparent 70%);
 }
 
 [data-backdrop="sage"] {
   --backdrop:
-    radial-gradient(60% 90% at 15% 0%, rgb(47 163 107 / 0.24), transparent 70%),
-    radial-gradient(50% 80% at 78% 5%, rgb(134 197 151 / 0.26), transparent 70%);
+    radial-gradient(60% 90% at 15% 0%, var(--backdrop-sage-1), transparent 70%),
+    radial-gradient(50% 80% at 78% 5%, var(--backdrop-sage-2), transparent 70%);
 }
 
 [data-backdrop="dusk"] {
   --backdrop:
-    radial-gradient(60% 90% at 20% 0%, rgb(124 92 246 / 0.26), transparent 70%),
-    radial-gradient(50% 80% at 82% 0%, rgb(224 69 123 / 0.18), transparent 70%);
+    radial-gradient(60% 90% at 20% 0%, var(--backdrop-dusk-1), transparent 70%),
+    radial-gradient(50% 80% at 82% 0%, var(--backdrop-dusk-2), transparent 70%);
 }
 
 [data-backdrop="ember"] {
   --backdrop:
-    radial-gradient(55% 90% at 25% 0%, rgb(162 59 48 / 0.26), transparent 70%),
-    radial-gradient(50% 80% at 80% 0%, rgb(242 178 58 / 0.2), transparent 70%);
+    radial-gradient(55% 90% at 25% 0%, var(--backdrop-ember-1), transparent 70%),
+    radial-gradient(50% 80% at 80% 0%, var(--backdrop-ember-2), transparent 70%);
 }
 
 /* 编辑项目里背景的色板（projects/backdrop-picker.tsx）：同一层光晕叠两遍，小方块里也看得出颜色。 */
@@ -405,16 +407,14 @@
   top: 0.5rem;
   bottom: 0.5rem;
   left: 0.5rem;
-  z-index: 20;
+  z-index: var(--layer-sticky);
   overflow: hidden;
   border: 1px solid var(--card-edge);
   border-radius: var(--radius-card);
   background-color: color-mix(in oklab, var(--sidebar) 86%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
   backdrop-filter: blur(24px) saturate(1.5);
-  box-shadow:
-    0 2px 6px rgb(26 26 23 / 0.08),
-    0 16px 40px -8px rgb(26 26 23 / 0.22);
+  box-shadow: var(--peek-shadow);
   transform: translateX(calc(-100% - 1rem));
   opacity: 0;
   transition:
@@ -428,16 +428,13 @@
 }
 
 :root[data-theme="dark"] .sidebar-peek {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.04),
-    0 2px 6px rgb(0 0 0 / 0.3),
-    0 16px 40px -8px rgb(0 0 0 / 0.5);
+  box-shadow: var(--peek-shadow-dark);
 }
 
 .sidebar-peek-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 19;
+  z-index: var(--layer-peek-backdrop);
   pointer-events: none;
   background-color: var(--overlay);
   opacity: 0;
@@ -469,11 +466,11 @@
 @layer base {
   :root:not([data-platform="mac"]) * {
     scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+    scrollbar-color: var(--scrollbar-track) var(--scrollbar-track);
   }
 
   :root:not([data-platform="mac"]) *:hover {
-    scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent) transparent;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 }
 

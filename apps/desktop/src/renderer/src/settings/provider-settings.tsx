@@ -1,16 +1,7 @@
 import type { WevirClient } from '@wevir/client-sdk';
 import { type ProviderProfile, ZUV_API_PROVIDER_ID } from '@wevir/protocol';
 import { cn } from 'cn';
-import {
-  ChevronDown,
-  CircleCheck,
-  CircleX,
-  LoaderCircle,
-  Pencil,
-  Plug,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { ChevronDown, CircleCheck, CircleX, Pencil, Plug, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatedRows } from '@/components/animated-rows';
 import { Collapse } from '@/components/collapse';
@@ -440,20 +431,21 @@ function ProviderCard({
             variant="ghost"
             size="sm"
             onClick={onTest}
-            disabled={disabled || running}
+            disabled={disabled}
+            loading={running}
             data-action="test-provider"
           >
-            {running && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
             {running ? t('provider.testing') : t('provider.test')}
           </Button>
           <IconButton
             className="@min-[28rem]:hidden"
             label={running ? t('provider.testing') : t('provider.test')}
             onClick={onTest}
-            disabled={disabled || running}
+            disabled={disabled}
+            loading={running}
             data-action="test-provider-compact"
           >
-            {running ? <LoaderCircle className="animate-spin" /> : <Plug />}
+            <Plug />
           </IconButton>
           {expandable ? (
             <IconButton

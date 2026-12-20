@@ -146,7 +146,7 @@ export function ModelPicker({
     </>
   );
   const chipClass =
-    'inline-flex h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-xs text-soft-foreground outline-none transition-colors duration-150';
+    'inline-flex h-6 max-w-64 min-w-0 items-center gap-1.5 rounded-full px-2 text-xs text-soft-foreground outline-none transition-colors duration-150';
 
   if (readOnly) {
     return (
@@ -173,7 +173,7 @@ export function ModelPicker({
         data-testid="model-picker"
         data-source={source?.kind ?? 'api'}
         aria-label={t('model.picker.label', { model: name })}
-        render={<Button variant="ghost" size="sm" className="max-w-64 gap-1.5 px-2.5 text-xs" />}
+        render={<Button variant="ghost" size="xs" className="max-w-64 gap-1.5" />}
       >
         {chip(<ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />)}
       </PopoverTrigger>
@@ -375,13 +375,13 @@ export function ModelList({
                   </span>
                 )}
                 {exhausted?.has(provider.id) === true && (
-                  <span className="ml-auto shrink-0 text-[0.625rem] leading-4" data-exhausted>
+                  <span className="ml-auto shrink-0 text-2xs leading-4" data-exhausted>
                     {t('model.picker.exhausted')}
                   </span>
                 )}
                 <span
                   className={cn(
-                    'shrink-0 rounded-sm border border-border px-1 text-[0.625rem] leading-4 tracking-wide',
+                    'shrink-0 rounded-sm border border-border px-1 text-2xs leading-4 tracking-wide',
                     exhausted?.has(provider.id) !== true && 'ml-auto',
                   )}
                 >

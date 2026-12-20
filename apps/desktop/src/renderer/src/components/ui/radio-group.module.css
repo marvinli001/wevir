@@ -8,7 +8,7 @@
     height: 1rem;
     flex: none;
     border: 1px solid var(--arc-border-strong);
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--arc-surface);
     outline: none;
     transition:
@@ -20,20 +20,21 @@
     background: var(--arc-control-on);
     border-color: var(--arc-control-on);
   }
-  .radio:active:not([data-disabled]) {
+  .radio:active:not(:disabled, [data-disabled], [aria-disabled="true"]) {
     scale: 0.88;
   }
   :where(:root:not([data-pointer-focus])) .radio:focus-visible {
     outline: 1px solid var(--arc-focus-outline);
     outline-offset: 2px;
   }
-  .radio[data-disabled] {
+  .radio:is(:disabled, [data-disabled], [aria-disabled="true"]) {
     opacity: 0.5;
+    cursor: not-allowed;
   }
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--arc-control-glyph);
     animation: arrive var(--arc-duration-press) var(--arc-ease-press);
   }

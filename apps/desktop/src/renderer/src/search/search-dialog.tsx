@@ -316,7 +316,7 @@ function SearchPanel() {
           placeholder={t('search.placeholder')}
           aria-label={t('search.placeholder')}
           aria-controls="session-search-results"
-          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-content outline-none placeholder:text-muted-foreground"
           data-search-input
         />
       </div>
@@ -451,11 +451,10 @@ function Toggle({
   return (
     <Button
       variant={pressed ? 'secondary' : 'outline'}
-      size="sm"
+      size="xs"
       type="button"
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
-      className="px-2 text-xs"
       data-search-toggle={name}
     >
       {children}
@@ -467,9 +466,7 @@ function KeyHint({ keys, children }: { keys: string; children: ReactNode }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
       {children}
-      <kbd className="rounded border border-border px-1 font-sans text-[11px] leading-4">
-        {keys}
-      </kbd>
+      <kbd className="rounded border border-border px-1 font-sans leading-4">{keys}</kbd>
     </span>
   );
 }

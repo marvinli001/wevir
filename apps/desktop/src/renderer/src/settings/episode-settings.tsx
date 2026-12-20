@@ -400,7 +400,7 @@ function EpisodeEditor({ initial, onClose }: { initial: Episode; onClose: () => 
         <DialogFooter>
           {initial.source !== 'deleted' && (
             <Button
-              variant="ghost"
+              variant="outline"
               disabled={busy}
               onClick={() => {
                 if (!client) return;
@@ -417,7 +417,7 @@ function EpisodeEditor({ initial, onClose }: { initial: Episode; onClose: () => 
               {t('settings.episodes.refresh')}
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button disabled={busy || title.trim() === ''} onClick={() => void save()}>

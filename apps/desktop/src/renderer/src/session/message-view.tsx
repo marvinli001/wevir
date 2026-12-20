@@ -869,7 +869,7 @@ function ModelSwitchNotice({ notice }: { notice: ConfigurationNoticeOf | Handoff
       <Hint label={hint}>
         <button
           type="button"
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] leading-4 text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1 py-0.5 text-2xs leading-4 text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
           aria-label={hint}
           onClick={() => setOpen(true)}
           data-testid={

@@ -47,6 +47,7 @@
   --primary-foreground: var(--ivory-2);
 
   --brand: var(--gold);
+  --metal-wordmark: #6f5a33;
 
   /* 状态 */
   --running: var(--blue-deep);
@@ -103,7 +104,7 @@
   --accent-foreground: var(--foreground);
   --input: var(--border-strong);
   --ring: var(--running);
-  --ring-soft: color-mix(in oklab, var(--running) 50%, var(--border-strong));
+  --ring-soft: color-mix(in oklab, var(--running) 70%, var(--border-strong));
   --highlight: var(--running);
   --user-bubble: var(--muted);
   --selected: color-mix(in oklab, var(--foreground) 3.5%, transparent);
@@ -168,6 +169,7 @@
   --primary-foreground: var(--graphite-2);
 
   --brand: var(--platinum);
+  --metal-wordmark: #dfded8;
 
   --running: var(--blue-pale);
   --link: var(--blue-pale);
@@ -220,7 +222,7 @@
   --accent-foreground: var(--foreground);
   --input: var(--border-strong);
   --ring: var(--running);
-  --ring-soft: color-mix(in oklab, var(--running) 50%, var(--border-strong));
+  --ring-soft: color-mix(in oklab, var(--running) 70%, var(--border-strong));
   --highlight: var(--running);
   --user-bubble: var(--muted);
   --selected: color-mix(in oklab, var(--foreground) 3.5%, transparent);
@@ -256,7 +258,62 @@
 /* 亮暗共用的部分：由上面的变量推导，或与主题无关。 */
 :root {
   /* 控件边框用强分隔线；焦点色出自运行色（方向稿的 :focus-visible）。 */
-  /* 焦点细线（§63）：运行色与强分隔线各半，外面再配一圈 2 px 的 ring/12 淡光；用法见 theme.css 的 focus-field / focus-ring。 */
+  /* 焦点细线（§63）：运行色为主，外面再配一圈 2 px 的 ring/12 淡光；用法见 theme.css 的 focus-field / focus-ring。 */
+  --focus-ring-shadow:
+    0 0 0 1px var(--ring-soft), 0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent);
+
+  /* 层级：原语与业务共用，不再写裸 z-index。 */
+  --layer-below: -1;
+  --layer-backdrop: -2;
+  --layer-raised: 10;
+  --layer-peek-backdrop: 19;
+  --layer-sticky: 20;
+  --layer-chrome: 30;
+  --layer-floating: 40;
+  --layer-overlay: 50;
+  --layer-toast: 60;
+  --layer-code-gutter: 4;
+
+  /* 按压：按下缩到 --press-scale，松开走 press 弹簧。 */
+  --press-scale: 0.97;
+  --press-duration: 70ms;
+  --press-ease: cubic-bezier(0, 0, 0.2, 1);
+
+  /* 滚动条：原生滚动条与 ScrollArea、菜单列表共用。 */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--foreground) 38%, transparent);
+
+  /* 固定色：不随主题变化的图形与遮罩（二维码、标注、金属徽标、项目光晕、侧栏窥视）。 */
+  --qr-background: #ffffff;
+  --preview-background: #ffffff;
+  --media-background: #000000;
+  --simulator-canvas: #0c0c0d;
+  --simulator-chrome: #2a2a2c;
+  --qr-foreground: #000000;
+  --annotation-background: #ff3b30;
+  --annotation-foreground: #ffffff;
+  --metal-badge-background: #ffffff;
+  --metal-badge-foreground: #1d1d1d;
+  --backdrop-dawn-1: rgb(242 178 58 / 0.32);
+  --backdrop-dawn-2: rgb(239 108 58 / 0.2);
+  --backdrop-dawn-3: rgb(224 69 123 / 0.12);
+  --backdrop-mist-1: rgb(59 130 246 / 0.24);
+  --backdrop-mist-2: rgb(141 180 220 / 0.3);
+  --backdrop-sage-1: rgb(47 163 107 / 0.24);
+  --backdrop-sage-2: rgb(134 197 151 / 0.26);
+  --backdrop-dusk-1: rgb(124 92 246 / 0.26);
+  --backdrop-dusk-2: rgb(224 69 123 / 0.18);
+  --backdrop-ember-1: rgb(162 59 48 / 0.26);
+  --backdrop-ember-2: rgb(242 178 58 / 0.2);
+  --backdrop-mask-solid: #000000;
+  --backdrop-mask-1: rgb(0 0 0 / 61%);
+  --backdrop-mask-2: rgb(0 0 0 / 32%);
+  --backdrop-mask-3: rgb(0 0 0 / 11%);
+  --peek-shadow: 0 2px 6px rgb(26 26 23 / 0.08), 0 16px 40px -8px rgb(26 26 23 / 0.22);
+  --peek-shadow-dark:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 2px 6px rgb(0 0 0 / 0.3),
+    0 16px 40px -8px rgb(0 0 0 / 0.5);
 
   /* 高光色：选中文字的底（index.css 的 ::selection）与用户消息气泡的着色。默认是运行色（墨色的选区看着像灰块）；设置 → 外观
    * 选了强调色时换成强调色，气泡也随它着一点色（theme/appearance-model.ts）。 */
@@ -265,10 +322,26 @@
 
   /* 侧栏（左栏与右栏共用）：选中的行是表面色，悬停是它的 60%。 */
 
-  /* 圆角：卡片（含窗格、浮层与菜单、消息输入框）16px，按钮、输入控件与列表项 10px，对话框 20px
-   * （arc-tokens.css 的 --arc-radius-surface）；theme.css 的 --radius-* 阶梯由这两个推导，嵌套时外层比内层大一阶。 */
+  /* 圆角：卡片（含窗格、浮层、菜单与对话框、消息输入框）16px，按钮、输入控件与列表项 10px；
+   * theme.css 的 --radius-* 阶梯由这两个推导，嵌套时外层比内层大一阶。 */
   --radius-card: 16px;
   --radius-control: 10px;
+  --radius-segment: 8px;
+  --radius-checkbox: 5px;
+  --radius-round: 50%;
+  --radius-popup: 14px;
+  --radius-pill: 9999px;
+
+  /* 控件几何：勾选框 16 / 14 px，开关 32×18、滑块 14 px、按下拉长 4 px。 */
+  --checkbox-size: 16px;
+  --checkbox-size-sm: 14px;
+  --switch-width: 32px;
+  --switch-height: 18px;
+  --switch-padding: 2px;
+  --switch-thumb-size: 14px;
+  --switch-thumb-stretch: 18px;
+  --switch-thumb-travel: 14px;
+  --switch-thumb-pull: 4px;
 
   /* 字体（styles/fonts.css 声明随应用打包的字体，不从网络加载）：
    * - 界面：拉丁字母用 Mona Sans（品牌字标的字体），中文用系统字体，不打包。
@@ -324,4 +397,7 @@
   --font-ui:
     "Mona Sans", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
     "Noto Sans CJK SC", sans-serif;
+  --font-code:
+    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans CJK SC", monospace;
 }

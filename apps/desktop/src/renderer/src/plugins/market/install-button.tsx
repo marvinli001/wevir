@@ -181,7 +181,7 @@ export function MarketInstallButton({
       ) : (
         <IconButton
           label={t('plugins.market.installed')}
-          className="relative z-10 text-muted-foreground"
+          className="relative z-(--layer-raised) text-muted-foreground"
           onClick={() => navigate(paths.marketEntry(OFFICIAL_SOURCE, entry.id))}
           data-action="installed"
         >
@@ -199,7 +199,7 @@ export function MarketInstallButton({
     control = (
       <IconButton
         label={t('plugins.market.install')}
-        className="relative z-10"
+        className="relative z-(--layer-raised)"
         onClick={() =>
           supported ? void begin() : navigate(paths.marketEntry(OFFICIAL_SOURCE, entry.id))
         }
@@ -254,7 +254,7 @@ function InstallRing({
     <IconButton
       label={t('plugins.market.stopInstall')}
       size={RING_SIZES[size].button}
-      className="relative z-10 rounded-full text-primary hover:bg-muted/60 animate-in fade-in zoom-in-50 duration-200"
+      className="relative z-(--layer-raised) rounded-full text-primary hover:bg-muted/60 animate-in fade-in zoom-in-50 duration-200"
       onClick={onStop}
       data-action="stop-install"
       data-phase={state.phase}

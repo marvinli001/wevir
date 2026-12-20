@@ -260,7 +260,7 @@ export function SimulatorDisplay({
   return (
     <div
       className={cn(
-        'relative size-full overflow-hidden bg-black transition-shadow duration-150',
+        'relative size-full overflow-hidden bg-(--media-background) transition-shadow duration-150',
         focused && 'ring-2 ring-primary/40',
       )}
       style={{ borderRadius: radius }}
@@ -282,7 +282,7 @@ export function SimulatorDisplay({
             // biome-ignore lint/suspicious/noArrayIndexKey: 两个标记的位置就是它们的身份。
             key={index}
             aria-hidden
-            className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 bg-white/30"
+            className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border border-(--annotation-foreground)/80 bg-(--annotation-foreground)/30"
             style={{ left: mark.x * scale, top: mark.y * scale }}
           />
         ))}

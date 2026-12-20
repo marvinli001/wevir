@@ -227,7 +227,7 @@ export function MarkdownLinkPreviews({ root }: { root: RefObject<HTMLElement | n
           side="bottom"
           align="start"
           sideOffset={6}
-          className="isolate z-50"
+          className="isolate z-(--layer-overlay)"
         >
           <PreviewCard.Popup
             className={POPUP}

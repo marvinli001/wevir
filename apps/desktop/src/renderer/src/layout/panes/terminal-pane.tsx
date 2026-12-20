@@ -425,7 +425,7 @@ function EndDialog({
         </DialogHeader>
         {error && <ErrorNote className="text-sm">{error}</ErrorNote>}
         <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button variant="destructive" disabled={busy} onClick={() => void end()}>

@@ -181,7 +181,7 @@ export function GuardrailDialog({
           </div>
           {error && <ErrorNote className="text-sm">{error}</ErrorNote>}
           <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => onClose()}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onClose()}>
               {t('common.cancel')}
             </Button>
             <Button

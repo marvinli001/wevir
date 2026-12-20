@@ -445,7 +445,7 @@ function CandidateRow({
                 {candidate.name}
               </span>
               {candidate.status !== 'new' && (
-                <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] leading-4.5 text-muted-foreground">
+                <span className="shrink-0 rounded-sm bg-muted px-1.5 text-2xs leading-4.5 text-muted-foreground">
                   {t(
                     candidate.status === 'same'
                       ? 'settings.import.status.same'
@@ -454,7 +454,7 @@ function CandidateRow({
                 </span>
               )}
               {connector && needsValues(connector) && (
-                <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] leading-4.5 text-muted-foreground">
+                <span className="shrink-0 rounded-sm bg-muted px-1.5 text-2xs leading-4.5 text-muted-foreground">
                   {t('plugins.secret.missing')}
                 </span>
               )}
@@ -560,7 +560,7 @@ function CandidateMeta({
     <>
       {config && (
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] leading-4.5">
+          <span className="shrink-0 rounded-sm bg-muted px-1.5 text-2xs leading-4.5">
             {t(`plugins.connector.transport.${config.transport}`)}
           </span>
           <span className="min-w-0 truncate font-mono">

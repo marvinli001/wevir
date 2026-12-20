@@ -32,11 +32,9 @@ export function QrCode({
       aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
-      // 主题把调色板清空了，没有 `bg-white`；白底直接写死。
-      style={{ backgroundColor: '#fff' }}
-      className={cn('rounded-lg', className)}
+      className={cn('rounded-lg bg-(--qr-background) text-(--qr-foreground)', className)}
     >
-      <path d={path} fill="#000" />
+      <path d={path} fill="currentColor" />
     </svg>
   );
 }

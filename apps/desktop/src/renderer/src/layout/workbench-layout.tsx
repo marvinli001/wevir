@@ -344,7 +344,7 @@ export function WorkbenchLayout() {
         {docked && (
           // 跟着露出的宽走，正好落在侧栏与内容卡片之间的空隙里：吸附折叠时分隔条随侧栏的边一起滑走。
           <div
-            className="layout-transition absolute inset-y-0 z-20 flex"
+            className="layout-transition absolute inset-y-0 z-(--layer-sticky) flex"
             {...sidebarMotion}
             style={{ ...sidebarMotion.style, left: 'var(--sidebar-shown)' }}
           >
@@ -649,7 +649,7 @@ export function WorkbenchLayout() {
 
         {/* 放在最后：盖在侧栏与顶栏的拖动区上面，按钮才点得到（拖动区按文档顺序计算）。 */}
         <WindowControls
-          className="app-drag absolute top-0 left-0 z-30 h-11 pl-[max(0.5rem,var(--traffic-lights-inset))]"
+          className="app-drag absolute top-0 left-0 z-(--layer-chrome) h-11 pl-[max(0.5rem,var(--traffic-lights-inset))]"
           sidebar={{
             open: sidebarPlan.sidebar !== 'hidden',
             onToggle: () => toggleSidebar(sidebarPlan),

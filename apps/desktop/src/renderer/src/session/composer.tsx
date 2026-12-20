@@ -894,7 +894,7 @@ export const Composer = memo(function Composer({
                 >
                   {ghost}
                 </button>
-                <kbd className="hidden shrink-0 self-center rounded border border-border px-1.5 text-[11px] leading-4 sm:inline-flex">
+                <kbd className="hidden shrink-0 self-center rounded border border-border px-1.5 leading-4 sm:inline-flex">
                   Tab
                 </kbd>
               </div>

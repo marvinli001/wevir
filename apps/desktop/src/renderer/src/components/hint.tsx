@@ -38,7 +38,13 @@ export function Hint({
         onOpenChange: (next: boolean) => setOpen(next && isClipped(trigger.current)),
       })}
     >
-      <TooltipTrigger ref={trigger} render={children} />
+      <TooltipTrigger
+        ref={trigger}
+        render={children}
+        {...(whenClipped && {
+          tabIndex: (children.props.tabIndex as number | undefined) ?? 0,
+        })}
+      />
       <TooltipContent side={side} className={cn('max-w-sm', className)}>
         <span className="line-clamp-12 whitespace-pre-wrap break-words">{label}</span>
       </TooltipContent>

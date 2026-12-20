@@ -69,7 +69,9 @@ export function AssistantPanel({
       data-assistant-panel={channel.id}
     >
       {error && (
-        <ErrorNote className="sticky top-0 z-10 bg-popover py-2 text-sm">{error}</ErrorNote>
+        <ErrorNote className="sticky top-0 z-(--layer-raised) bg-popover py-2 text-sm">
+          {error}
+        </ErrorNote>
       )}
       <section className="flex flex-col items-center gap-2 border-b border-border pb-5 pt-4 text-center">
         {channel.assistant && (

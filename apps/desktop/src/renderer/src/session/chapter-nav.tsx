@@ -39,12 +39,12 @@ export function ChapterNav({
         <PopoverTrigger
           render={
             <Button
-              size="sm"
+              size="xs"
               variant="outline"
               type="button"
               aria-label={label}
               data-action="chapter-nav"
-              className="pointer-events-auto max-w-56 text-xs"
+              className="pointer-events-auto max-w-56"
             >
               <ListTree aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{title ?? label}</span>

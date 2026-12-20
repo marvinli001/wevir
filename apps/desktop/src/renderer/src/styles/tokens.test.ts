@@ -9,6 +9,7 @@ import { THEME_BACKGROUND } from '../../../shared/theme.js';
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const PALETTE = read('./palette.css');
 const TOKENS = read('./tokens.css');
+const ARC = read('./arc-tokens.css');
 const FONTS = read('./fonts.css');
 
 interface Block {
@@ -35,7 +36,7 @@ const DARK = ':root[data-theme="dark"]';
 
 /** 某个主题在 <html> 上的变量：:root 的块按顺序合并，深色再盖上 data-theme 的块（它的优先级更高）。 */
 function themeVars(theme: 'light' | 'dark'): Map<string, string> {
-  const all = [...blocks(PALETTE), ...blocks(TOKENS)];
+  const all = [...blocks(PALETTE), ...blocks(TOKENS), ...blocks(ARC)];
   const vars = new Map<string, string>();
   for (const selector of theme === 'dark' ? [LIGHT, DARK] : [LIGHT]) {
     for (const block of all.filter((candidate) => candidate.selector === selector)) {
@@ -45,16 +46,81 @@ function themeVars(theme: 'light' | 'dark'): Map<string, string> {
   return vars;
 }
 
-/** 展开 var() 引用，得到 #rrggbb；不是纯色（color-mix 等）时报错，免得测了个空。 */
-function resolve(vars: Map<string, string>, name: string): string {
-  let value = vars.get(name);
-  for (let depth = 0; value?.startsWith('var(') && depth < 10; depth++) {
-    value = vars.get(value.slice(4, -1).trim());
+function rgb(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [0, 2, 4].map((i) => Number.parseInt(value.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+}
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const encoded = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function toHex(channels: number[]): string {
+  return `#${channels
+    .map((c) =>
+      Math.round(Math.max(0, Math.min(1, c)) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+function oklab(hex: string): [number, number, number] {
+  const [r, g, b] = rgb(hex).map(linear) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+function mixOklab(a: string, b: string, weight: number): string {
+  const from = oklab(a);
+  const to = oklab(b);
+  const [L, A, B] = from.map((v, i) => v * weight + (to[i] ?? 0) * (1 - weight)) as [
+    number,
+    number,
+    number,
+  ];
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return toHex(
+    [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ].map(encoded),
+  );
+}
+
+/** 展开 var() 与 color-mix(in oklab, …)，得到 #rrggbb；其他色值时报错，免得测了个空。 */
+function resolve(vars: Map<string, string>, name: string, depth = 0): string {
+  if (depth > 10) throw new Error(`循环引用：${name}`);
+  const raw = vars.get(name);
+  if (raw === undefined) throw new Error(`${name} 未定义`);
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toLowerCase();
+  const variable = /^var\((--[\w-]+)\)$/.exec(raw.trim());
+  if (variable?.[1]) return resolve(vars, variable[1], depth + 1);
+  const mixed =
+    /^color-mix\(in oklab,\s*([^,]+?)(?:\s+([\d.]+)%)?,\s*([^,]+?)(?:\s+([\d.]+)%)?\)$/.exec(
+      raw.trim(),
+    );
+  if (mixed) {
+    const left = mixed[1]?.trim() ?? '';
+    const right = mixed[3]?.trim() ?? '';
+    const leftColor = left.startsWith('var(')
+      ? resolve(vars, left.slice(4, -1).trim(), depth + 1)
+      : left;
+    const rightColor = right.startsWith('var(')
+      ? resolve(vars, right.slice(4, -1).trim(), depth + 1)
+      : right;
+    const weight = mixed[2] ? Number(mixed[2]) / 100 : 1 - Number(mixed[4] ?? 100) / 100;
+    return mixOklab(leftColor, rightColor, weight);
   }
-  if (value === undefined || !/^#[0-9a-f]{6}$/i.test(value)) {
-    throw new Error(`${name} 没有展开成 #rrggbb：${value}`);
-  }
-  return value.toLowerCase();
+  throw new Error(`${name} 没有展开成 #rrggbb：${raw}`);
 }
 
 /** WCAG 2 的相对亮度与对比度。 */
@@ -132,6 +198,12 @@ const PAIRS: { fg: string[]; bg: string[]; min: number }[] = [
     bg: ['--diff-added-emphasis', '--diff-removed-emphasis'],
     min: 4,
   },
+  // 焦点环（图形，WCAG 1.4.11 的 3:1）。
+  {
+    fg: ['--ring', '--ring-soft', '--arc-focus-outline'],
+    bg: ['--background', '--card', '--popover', '--muted', '--accent'],
+    min: 3,
+  },
   // 品牌主标是图形，不是文字：WCAG 1.4.11 的 3:1。
   { fg: ['--brand'], bg: ['--background', '--sidebar', '--card'], min: 3 },
   // 认证徽章（插件市场）：徽章在列表、详情、悬停行与浮层的底色上，勾在徽章上，都是图形的 3:1。
@@ -190,6 +262,48 @@ describe('设计 Token 的结构', () => {
     const light = tokens.find((block) => block.selector === LIGHT);
     const dark = tokens.find((block) => block.selector === DARK);
     expect([...(dark?.vars.keys() ?? [])].sort()).toEqual([...(light?.vars.keys() ?? [])].sort());
+  });
+
+  it('--ring-soft 的混合比例足以通过焦点对比度', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const value = blocks(TOKENS)
+        .filter((block) => block.selector === LIGHT || block.selector === DARK)
+        .flatMap((block) => [...block.vars])
+        .filter(([name]) => name === '--ring-soft')
+        .at(theme === 'dark' ? -1 : 0)?.[1];
+      expect(value).toMatch(/var\(--running\) (?:6[5-9]|[7-9]\d|100)%/);
+    }
+  });
+
+  it('Arc 圆角映射到语义圆角，不再保留独立的面板与表面圆角', () => {
+    const arc = blocks(ARC).find((block) => block.selector === LIGHT);
+    expect(arc?.vars.has('--arc-radius-panel')).toBe(false);
+    expect(arc?.vars.has('--arc-radius-surface')).toBe(false);
+    expect(arc?.vars.get('--arc-radius-control')).toBe('var(--radius-control)');
+    expect(arc?.vars.get('--arc-radius-menu-item')).toBe('var(--radius-control)');
+    expect(arc?.vars.get('--arc-radius-popup')).toBe('var(--radius-popup)');
+    expect(arc?.vars.get('--arc-radius-segment')).toBe('var(--radius-segment)');
+    expect(arc?.vars.get('--arc-radius-pill')).toBe('var(--radius-pill)');
+    for (const [name, value] of arc?.vars ?? []) {
+      if (name.startsWith('--arc-radius-')) expect(value).toMatch(/^var\(--radius-[\w-]+\)$/);
+    }
+  });
+
+  it('每个界面语言的字体分支同时定义 --font-ui 与 --font-code', () => {
+    const langBlocks = blocks(TOKENS).filter((block) => block.selector.includes(':root:lang'));
+    expect(langBlocks.length).toBeGreaterThan(0);
+    for (const block of langBlocks) {
+      expect(block.vars.has('--font-ui'), block.selector).toBe(true);
+      expect(block.vars.has('--font-code'), block.selector).toBe(true);
+    }
+    const langs = new Set(
+      langBlocks.flatMap((block) =>
+        [...block.selector.matchAll(/:root:lang\(([^)]+)\)/g)].map((match) => match[1]),
+      ),
+    );
+    for (const lang of ['zh-TW', 'ja', 'ko', 'en', 'fr', 'de', 'it', 'es', 'ru']) {
+      expect(langs.has(lang), lang).toBe(true);
+    }
   });
 
   it('fonts.css 引用的字体文件都在，assets/fonts 里的 woff2 都被引用', () => {

@@ -285,7 +285,7 @@ export function SelectionToolbar({
       onKeyDown={onKeyDown}
       // duration-150 也设了 transition-duration，transition-property 默认是 all：量过尺寸再写 left / top 会从左上角的
       // 0, 0 过渡过来，跟随滚动时也慢半拍。位置只能跳变，所以关掉过渡，入场只用 animate-in。
-      className="fixed top-0 left-0 z-40 flex items-center gap-0.5 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md transition-none animate-in fade-in-0 zoom-in-95 duration-150 ease-smooth"
+      className="fixed top-0 left-0 z-(--layer-floating) flex items-center gap-0.5 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md transition-none animate-in fade-in-0 zoom-in-95 duration-150 ease-smooth"
     >
       <GlideGroup className="flex items-center gap-0.5">
         <ToolbarButton action="quote-add" onClick={() => run(onAdd)}>
@@ -315,14 +315,7 @@ function ToolbarButton({
   children: ReactNode;
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      type="button"
-      data-action={action}
-      onClick={onClick}
-      className="px-2.5"
-    >
+    <Button variant="ghost" size="sm" type="button" data-action={action} onClick={onClick}>
       {children}
     </Button>
   );

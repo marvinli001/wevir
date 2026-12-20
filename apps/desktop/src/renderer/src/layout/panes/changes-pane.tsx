@@ -1069,7 +1069,7 @@ function FileHeader({
     <div
       onContextMenu={onContextMenu}
       style={{ height: DIFF_HEADER_HEIGHT }}
-      className="group/header flex w-full min-w-0 items-center gap-2 px-3 font-sans text-[13px] transition-colors hover:bg-muted/40"
+      className="group/header flex w-full min-w-0 items-center gap-2 px-3 font-sans text-sm transition-colors hover:bg-muted/40"
       data-changes-file={path}
     >
       {stage !== undefined && (
@@ -1119,12 +1119,12 @@ function FileHeader({
           )}
         />
         {status && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">
+          <span className="shrink-0 rounded-full bg-muted px-1.5 text-2xs leading-[18px] text-muted-foreground">
             {t(status)}
           </span>
         )}
         {stage === 'conflicted' && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">
+          <span className="shrink-0 rounded-full bg-muted px-1.5 text-2xs leading-[18px] text-muted-foreground">
             {t('commit.conflicted')}
           </span>
         )}

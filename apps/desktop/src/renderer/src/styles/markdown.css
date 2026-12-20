@@ -5,8 +5,9 @@
 @layer components {
   .markdown {
     font-family: var(--font-content);
+    font-size: var(--text-content);
+    line-height: var(--text-content--line-height);
     overflow-wrap: anywhere;
-    line-height: var(--text-base--line-height);
   }
 
   .markdown :where(p, ul, ol, blockquote, pre, table, .md-code, h1, h2, h3, h4, h5, h6, hr) {
@@ -72,7 +73,8 @@
 
   .markdown blockquote {
     border-left: 3px solid var(--border);
-    padding-left: 0.875em;
+    border-radius: var(--radius-sm);
+    padding: 0.125em 0.75em 0.125em 0.875em;
     color: var(--muted-foreground);
   }
 
@@ -90,6 +92,12 @@
 
   .markdown a:hover {
     text-decoration-color: currentColor;
+  }
+
+  .markdown a:focus-visible {
+    outline: none;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--focus-ring-shadow);
   }
 
   .markdown a.md-file-link {
@@ -142,7 +150,7 @@
     gap: 0.3em;
     margin-inline: 0.1em;
     padding-inline: 0.5em;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--muted);
     color: var(--muted-foreground);
     font-size: 0.75em;
@@ -181,16 +189,16 @@
 
   .markdown :not(pre) > code {
     font-family: var(--font-code);
-    font-size: 0.9em;
+    font-size: var(--text-code);
     background: var(--muted);
     border-radius: var(--radius-sm);
     padding: 0.1em 0.35em;
   }
 
   .markdown table {
-    display: block;
+    display: table;
+    width: 100%;
     max-width: 100%;
-    overflow-x: auto;
     border-collapse: collapse;
     font-size: var(--text-sm);
   }
@@ -203,6 +211,9 @@
   }
 
   .markdown th {
+    position: sticky;
+    top: 0;
+    z-index: var(--layer-raised);
     background: var(--muted);
     font-weight: 600;
   }
@@ -213,6 +224,12 @@
 
   .markdown :where(th, td)[align="right"] {
     text-align: right;
+  }
+
+  /* 代码块、Mermaid 与块级公式共用的横向滚动容器。 */
+  .markdown .md-scroll {
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   /* 代码块：标题行（语言 + 复制）+ 可横向滚动的源码。 */
@@ -257,14 +274,11 @@
 
   .markdown .md-code-copy:focus-visible {
     outline: none;
-    box-shadow:
-      0 0 0 1px var(--ring-soft),
-      0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent);
+    box-shadow: var(--focus-ring-shadow);
   }
 
   .markdown .md-code pre {
     margin: 0;
-    overflow-x: auto;
     padding: 0.75rem;
     font-family: var(--font-code);
     font-size: var(--text-code);
@@ -316,13 +330,10 @@
 
   .markdown .md-mermaid-views button:focus-visible {
     outline: none;
-    box-shadow:
-      0 0 0 1px var(--ring-soft),
-      0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent);
+    box-shadow: var(--focus-ring-shadow);
   }
 
   .markdown .md-mermaid-rendered {
-    overflow: auto;
     padding: 1rem;
   }
 
@@ -335,7 +346,6 @@
 
   .markdown .md-mermaid pre {
     margin: 0;
-    overflow-x: auto;
     padding: 0.75rem;
     background: var(--code-background);
     font-family: var(--font-code);
@@ -353,6 +363,7 @@
 
   /* 公式（KaTeX）：块公式太宽时横向滚动；KaTeX 解析不了的原样显示成代码。 */
   .markdown .katex-display {
+    max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     padding-block: 0.25rem;
@@ -364,8 +375,8 @@
     color: var(--muted-foreground);
   }
 
-  /* 会话目录里的图片（文件窗格的 Markdown）：不超出正文宽度。 */
-  .markdown img[data-file-image] {
+  /* 图片：不超出正文宽度，统一圆角。 */
+  .markdown img {
     max-width: 100%;
     height: auto;
     border-radius: var(--radius-sm);

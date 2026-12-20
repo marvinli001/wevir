@@ -24,11 +24,21 @@ function PopoverContent({
   side = 'bottom',
   sideOffset = 4,
   anchor,
+  collisionPadding = 8,
+  collisionAvoidance = { side: 'flip', align: 'shift' },
+  sticky = false,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'
+    | 'align'
+    | 'alignOffset'
+    | 'side'
+    | 'sideOffset'
+    | 'anchor'
+    | 'collisionPadding'
+    | 'collisionAvoidance'
+    | 'sticky'
   >) {
   return (
     <PopoverPrimitive.Portal>
@@ -38,6 +48,9 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        collisionAvoidance={collisionAvoidance}
+        sticky={sticky}
         className={menu.positioner}
       >
         <PopoverPrimitive.Popup

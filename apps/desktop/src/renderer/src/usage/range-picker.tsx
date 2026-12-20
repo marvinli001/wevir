@@ -289,7 +289,7 @@ function Calendar({
           <ChevronRight />
         </IconButton>
       </div>
-      <div className="grid grid-cols-7 text-center text-[11px] text-muted-foreground" aria-hidden>
+      <div className="grid grid-cols-7 text-center text-2xs text-muted-foreground" aria-hidden>
         {weekdays.map((label, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 星期按位置排，窄写法可能重名（英文的 T、S）。
           <div key={index} className="py-1">

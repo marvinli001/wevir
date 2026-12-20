@@ -369,7 +369,7 @@ export function StopDialog({
           <ErrorNote className="text-sm">{error ?? t('processes.alreadyExited')}</ErrorNote>
         )}
         <DialogFooter className="sm:flex-wrap">
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
           {!exited &&

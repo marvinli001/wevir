@@ -28,13 +28,25 @@ export function IconButton({
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button variant={variant} size={size} aria-label={label} {...props} />}
+        render={
+          <Button
+            variant={variant}
+            size={size}
+            aria-label={label}
+            {...props}
+            focusableWhenDisabled={props.disabled ? true : props.focusableWhenDisabled}
+          />
+        }
       >
         {children}
       </TooltipTrigger>
       <TooltipContent side={tooltipSide}>
         {label}
-        {shortcut && <kbd className="ml-1.5 font-sans opacity-70">{shortcut}</kbd>}
+        {shortcut && (
+          <kbd className="ml-1.5 rounded-sm border border-current/25 px-1 opacity-70">
+            {shortcut}
+          </kbd>
+        )}
       </TooltipContent>
     </Tooltip>
   );

@@ -40,7 +40,7 @@ let toastSeq = 0;
 /**
  * 窗口右下角的通知区（U25）：最新的一张在最前，之前的缩小叠在它后面、各露出一条边（最多叠三张）；指针移上来或键盘焦点
  * 进来时展开成一列，离开后收回（照 Arc 的 toast-stack 与 Sonner）。收起时容器不接收指针、只有卡片接收，空白处不挡下面的
- * 界面；展开时整列都接收，卡片之间的空隙不会让它收回。层级高于对话框（z-50），对话框开着时断线也看得到。
+ * 界面；展开时整列都接收，卡片之间的空隙不会让它收回。层级高于对话框（z-(--layer-overlay)），对话框开着时断线也看得到。
  */
 export function ToastViewport({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -108,7 +108,7 @@ export function ToastViewport({ children }: { children: ReactNode }) {
         ref={ref}
         aria-label={t('toast.region')}
         className={cn(
-          'fixed right-4 bottom-4 z-60 w-[min(22rem,calc(100vw-2rem))]',
+          'fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-(--layer-toast) max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(22rem,calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] overflow-y-auto overscroll-contain',
           expanded ? 'pointer-events-auto' : 'pointer-events-none',
         )}
         onPointerEnter={(event) => {

@@ -147,14 +147,14 @@ function TabStrip({ pane }: { pane: DisplayPane }) {
             <div
               data-indicator-target
               className={cn(
-                'group/tab flex h-7 items-center rounded-lg pr-0.5 transition-colors duration-150 ease-smooth',
+                'group/tab flex items-center rounded-lg pr-0.5 transition-colors duration-150 ease-smooth',
                 selected ? 'text-foreground' : 'hover:bg-accent/60',
               )}
             >
               <Tab
                 value={tab.id}
                 onKeyDown={(event) => onTabKeyDown(event, tab)}
-                className="flex h-full max-w-48 items-center gap-1.5 rounded-lg pr-1 pl-2 outline-none focus-visible:focus-ring"
+                className="flex max-w-48 items-center gap-1.5 rounded-lg pr-1 pl-2"
               >
                 <Icon className="size-3.5 shrink-0" aria-hidden />
                 <span className="truncate">{title}</span>

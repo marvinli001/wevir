@@ -160,8 +160,7 @@ export function AccountSwitcher({
       {onAdd !== undefined && (
         <Button
           variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs"
+          size="xs"
           disabled={adding}
           onClick={onAdd}
           data-action="add-account"
@@ -259,7 +258,7 @@ function AccountLabelControl({
             aria-label={t('source.account.labelCustom')}
             className="h-7 text-sm"
           />
-          <Button type="submit" size="sm" className="h-7" disabled={draft.trim() === ''}>
+          <Button type="submit" size="sm" disabled={draft.trim() === ''}>
             {t('source.account.labelSave')}
           </Button>
         </form>

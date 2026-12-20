@@ -90,7 +90,7 @@ function ConnectorRow({
       title={
         <>
           {connector.name}
-          <span className="ml-2 rounded-sm bg-muted px-1.5 text-[11px] leading-4.5 font-normal text-muted-foreground">
+          <span className="ml-2 rounded-sm bg-muted px-1.5 text-2xs leading-4.5 font-normal text-muted-foreground">
             {t(`plugins.connector.transport.${connector.config.transport}`)}
           </span>
         </>

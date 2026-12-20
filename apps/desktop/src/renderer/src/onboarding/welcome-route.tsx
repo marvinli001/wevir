@@ -458,7 +458,7 @@ function ProviderTile({
         {entry ? t(entry.name) : t('welcome.more')}
       </span>
       {!available && (
-        <span className="-mt-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
+        <span className="-mt-1.5 text-2xs leading-4 text-muted-foreground">
           {t(entry?.id === 'google-vertex' ? 'welcome.upgradeHost' : 'welcome.soon')}
         </span>
       )}

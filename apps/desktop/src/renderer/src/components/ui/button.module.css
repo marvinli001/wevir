@@ -26,8 +26,20 @@
       box-shadow var(--arc-duration-fast),
       scale var(--arc-duration-press) var(--arc-ease-press);
   }
-  .button:active:not([aria-haspopup], [data-popup-open], [data-disabled], [aria-disabled="true"]) {
-    scale: 0.97;
+  .button:active:not(
+    [aria-haspopup],
+    [data-popup-open],
+    :disabled,
+    [data-disabled],
+    [aria-disabled="true"]
+  ) {
+    scale: var(--press-scale);
+    transition-duration:
+      var(--arc-duration-fast), var(--arc-duration-fast), var(--arc-duration-fast),
+      var(--arc-duration-fast), var(--arc-duration-fast), var(--press-duration);
+    transition-timing-function:
+      var(--arc-ease-standard), var(--arc-ease-standard), var(--arc-ease-standard),
+      var(--arc-ease-standard), var(--arc-ease-standard), var(--press-ease);
   }
   :where(:root:not([data-pointer-focus])) .button:focus-visible {
     border-color: var(--arc-focus-outline);
@@ -36,8 +48,7 @@
   .button[aria-invalid="true"] {
     border-color: var(--arc-danger);
   }
-  .button[data-disabled],
-  .button:disabled {
+  .button:is(:disabled, [data-disabled], [aria-disabled="true"]) {
     opacity: 0.52;
     cursor: not-allowed;
   }
@@ -78,20 +89,20 @@
     text-underline-offset: 4px;
   }
   @media (hover: hover) {
-    .default:hover:not([data-disabled]) {
+    .default:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
       opacity: 0.91;
       box-shadow: var(--arc-shadow-resting);
     }
-    .outline:hover:not([data-disabled]),
-    .secondary:hover:not([data-disabled]),
-    .ghost:hover:not([data-disabled]) {
+    .outline:hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+    .secondary:hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+    .ghost:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
       color: var(--arc-hover-foreground);
       background: var(--arc-hover);
     }
-    .outline:hover:not([data-disabled]) {
+    .outline:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
       box-shadow: var(--arc-shadow-resting);
     }
-    .destructive:hover:not([data-disabled]) {
+    .destructive:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
       border-color: var(--arc-danger);
       background: var(--arc-surface-muted);
     }
@@ -99,7 +110,7 @@
       text-decoration: underline;
     }
   }
-  :is(.outline, .ghost, .secondary)[aria-expanded="true"] {
+  :is(.outline, .ghost, .secondary):is([aria-expanded="true"], [aria-pressed="true"]) {
     background: var(--arc-hover);
     color: var(--arc-hover-foreground);
   }
@@ -183,7 +194,7 @@
     height: 1em;
     border: 1.5px solid currentColor;
     border-right-color: transparent;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
   .button[aria-busy="true"] .spinner {
     animation: spin 0.7s linear infinite;

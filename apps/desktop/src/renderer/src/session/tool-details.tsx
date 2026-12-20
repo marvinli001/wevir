@@ -93,7 +93,7 @@ function ShellDetails({
         <div className="min-w-0 flex-1 space-y-0.5">
           {cwd && (
             <p
-              className="truncate font-mono text-[11px] text-muted-foreground"
+              className="truncate font-mono text-2xs text-muted-foreground"
               title={cwd}
               data-shell-cwd
             >
@@ -111,7 +111,7 @@ function ShellDetails({
           {exit !== undefined && (
             <span
               className={cn(
-                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs tabular-nums',
                 exit === 0 ? 'text-muted-foreground' : 'bg-muted text-foreground',
               )}
               data-shell-exit={exit}

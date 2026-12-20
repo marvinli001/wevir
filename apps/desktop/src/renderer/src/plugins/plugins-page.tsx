@@ -308,7 +308,7 @@ export function PluginsPage({
       {dragging && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-border-strong bg-background/80 text-sm text-muted-foreground animate-in fade-in duration-150"
+          className="pointer-events-none absolute inset-3 z-(--layer-sticky) flex items-center justify-center rounded-xl border-2 border-dashed border-border-strong bg-background/80 text-sm text-muted-foreground animate-in fade-in duration-150"
           data-testid="plugins-drop"
         >
           {t('plugins.drop')}

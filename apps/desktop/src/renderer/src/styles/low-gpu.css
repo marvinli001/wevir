@@ -92,3 +92,8 @@
     animation: none;
   }
 }
+
+/* 业务里的入场、转圈与弹跳动画在软件光栅下停掉（animate-in / animate-spin / animate-bounce）。 */
+:root[data-low-gpu] body :is(.animate-in, .animate-spin, .animate-bounce) {
+  animation: none;
+}

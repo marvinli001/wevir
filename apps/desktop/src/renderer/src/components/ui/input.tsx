@@ -4,6 +4,7 @@ import { Input as InputPrimitive } from '@base-ui/react/input';
 import { cn } from 'cn';
 import type { ComponentProps } from 'react';
 import { RollingNumber } from '@/components/rolling-number';
+import fieldStyles from './field.module.css';
 import styles from './input.module.css';
 
 export function Input({
@@ -22,7 +23,12 @@ export function Input({
       {...props}
       type={type}
       value={value}
-      className={cn(styles.input, !numericField && className)}
+      className={cn(
+        fieldStyles.field,
+        styles.input,
+        (numericField || type === 'number') && 'tabular-nums',
+        !numericField && className,
+      )}
     />
   );
   if (!numericField) return field;

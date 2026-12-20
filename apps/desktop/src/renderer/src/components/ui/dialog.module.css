@@ -5,7 +5,7 @@
     position: fixed;
     inset: 0;
     isolation: isolate;
-    z-index: 50;
+    z-index: var(--layer-overlay);
     background: var(--arc-overlay);
     transition: opacity var(--arc-duration-standard) var(--arc-ease-enter);
   }
@@ -17,7 +17,7 @@
     position: fixed;
     top: 50%;
     left: 50%;
-    z-index: 50;
+    z-index: var(--layer-overlay);
     display: grid;
     gap: var(--arc-space-4);
     width: calc(100% - 2rem);
@@ -27,7 +27,7 @@
     translate: -50% -50%;
     padding: var(--arc-space-5);
     border: 1px solid var(--arc-border);
-    border-radius: var(--arc-radius-surface);
+    border-radius: var(--radius-card);
     background: var(--arc-surface-raised);
     color: var(--arc-raised-foreground);
     box-shadow: var(--arc-shadow-floating);

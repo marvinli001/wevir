@@ -18,7 +18,7 @@
 }
 
 .strip:not(:disabled):hover .ruler {
-  color: oklch(0.5 0.24 268 / 35%);
+  color: color-mix(in oklab, var(--running) 55%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

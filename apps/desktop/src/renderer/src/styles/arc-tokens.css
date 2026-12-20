@@ -47,9 +47,9 @@
   --arc-radius-control: var(--radius-control);
   --arc-radius-menu-item: var(--radius-control);
   --arc-menu-padding: 5px;
-  --arc-radius-panel: var(--radius-card);
-  --arc-radius-surface: 20px;
-  --arc-radius-pill: 9999px;
+  --arc-radius-popup: var(--radius-popup);
+  --arc-radius-segment: var(--radius-segment);
+  --arc-radius-pill: var(--radius-pill);
   --arc-control-height-xs: 24px;
   --arc-control-height-sm: 28px;
   --arc-control-height-md: 32px;
@@ -85,6 +85,7 @@
   --arc-space-16: 4rem;
   --arc-space-20: 5rem;
   --arc-space-24: 6rem;
+  --arc-text-2xs: var(--text-2xs);
   --arc-text-xs: var(--text-xs);
   --arc-text-sm: var(--text-sm);
   --arc-text-base: var(--text-base);

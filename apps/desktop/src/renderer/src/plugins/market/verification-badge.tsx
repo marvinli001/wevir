@@ -99,7 +99,12 @@ export function VerificationBadge({
         <BadgeMark level={verification.level} size={size} />
       </PreviewCard.Trigger>
       <PreviewCard.Portal>
-        <PreviewCard.Positioner side="bottom" align="start" sideOffset={6} className="isolate z-50">
+        <PreviewCard.Positioner
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          className="isolate z-(--layer-overlay)"
+        >
           <PreviewCard.Popup
             className={cn(surface.popup, 'w-72 p-3.5 text-sm')}
             data-testid="verification-card"

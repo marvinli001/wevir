@@ -213,7 +213,7 @@ function FindingItem({
       >
         <span
           className={cn(
-            'inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 font-mono text-[11px] font-medium',
+            'inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded-md border px-1 font-mono text-2xs font-medium',
             finding.priority === undefined
               ? PRIORITY_CLASS[3]
               : (PRIORITY_CLASS[finding.priority] ?? PRIORITY_CLASS[3]),

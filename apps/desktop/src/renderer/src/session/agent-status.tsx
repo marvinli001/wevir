@@ -27,7 +27,7 @@ export function ActivityText({
         {activity.label}
       </span>
       {activity.target && (
-        <span className="min-w-0 truncate font-mono text-[0.92em] text-muted-foreground">
+        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
           {activity.target}
         </span>
       )}

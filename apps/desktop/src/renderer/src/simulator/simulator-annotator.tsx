@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import { t } from '@/i18n';
+import { cssToken } from '@/lib/css-token';
 import { formatShortcut } from '@/lib/shortcuts';
 import { type Point, SIMULATOR_SHORTCUTS, type Size } from './simulator-model';
 
@@ -25,8 +26,6 @@ export type Shape =
   | { kind: 'arrow'; from: Point; to: Point }
   | { kind: 'pen'; points: Point[] }
   | { kind: 'text'; at: Point; text: string };
-
-const COLOR = '#ff3b30';
 
 /** 线宽与字号随底图的宽度变（@2x 的 iPhone 截图约 800 像素宽）。 */
 function metrics(width: number) {
@@ -39,8 +38,9 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shape
   ctx.lineWidth = line;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = COLOR;
-  ctx.fillStyle = COLOR;
+  const color = cssToken('--annotation-background');
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   for (const shape of shapes) {
     if (shape.kind === 'box') {
       const x = Math.min(shape.from.x, shape.to.x);
@@ -82,7 +82,7 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shape
       ctx.textBaseline = 'middle';
       const padding = font * 0.35;
       const textWidth = ctx.measureText(shape.text).width;
-      ctx.fillStyle = COLOR;
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.roundRect(
         shape.at.x,
@@ -92,9 +92,9 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shape
         font * 0.3,
       );
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = cssToken('--annotation-foreground');
       ctx.fillText(shape.text, shape.at.x + padding, shape.at.y);
-      ctx.fillStyle = COLOR;
+      ctx.fillStyle = color;
     }
   }
 }
@@ -234,7 +234,7 @@ export function SimulatorAnnotator({
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="relative size-full overflow-hidden bg-black outline-none"
+      className="relative size-full overflow-hidden bg-(--media-background) outline-none"
       style={{ borderRadius: radius }}
       data-testid="simulator-annotator"
     >
@@ -272,7 +272,7 @@ export function SimulatorAnnotator({
             }
           }}
           onBlur={commitText}
-          className="absolute h-7 min-w-24 rounded-md bg-[#ff3b30] px-2 text-sm font-semibold text-white outline-none"
+          className="absolute h-7 min-w-24 rounded-md bg-(--annotation-background) px-2 text-sm font-semibold text-(--annotation-foreground) outline-none"
           style={{ left: editing.at.x / ratio, top: editing.at.y / ratio - 14 }}
           data-testid="simulator-annotate-input"
         />

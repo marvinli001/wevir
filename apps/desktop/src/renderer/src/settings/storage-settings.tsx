@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { FolderOpen, LoaderCircle, RotateCw } from 'lucide-react';
+import { FolderOpen, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -119,8 +119,8 @@ export function StorageSettings() {
                 ? t('settings.storage.used', { size: size(usage.total) })
                 : t('settings.storage.measuring')}
             </span>
-            <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
-              <RotateCw aria-hidden className={cn(loading && 'animate-spin')} />
+            <Button variant="secondary" size="sm" onClick={refresh} loading={loading}>
+              <RotateCw aria-hidden />
               {t('settings.storage.refresh')}
             </Button>
           </div>
@@ -372,26 +372,20 @@ function OfficeEngineAction({ engine }: { engine: ReturnType<typeof useOfficeEng
     <Button
       size="sm"
       variant="outline"
-      disabled={engine.busy}
+      loading={engine.busy}
       onClick={engine.remove}
-      aria-busy={engine.busy || undefined}
-      className="aria-busy:opacity-100"
       data-action="office-engine-remove"
     >
-      {engine.busy && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
       {t('settings.storage.officeEngine.remove')}
     </Button>
   ) : (
     <Button
       size="sm"
       variant="secondary"
-      disabled={engine.busy}
+      loading={engine.busy}
       onClick={engine.install}
-      aria-busy={engine.busy || undefined}
-      className="aria-busy:opacity-100"
       data-action="office-engine-install"
     >
-      {engine.busy && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
       {t('settings.storage.officeEngine.download')}
     </Button>
   );

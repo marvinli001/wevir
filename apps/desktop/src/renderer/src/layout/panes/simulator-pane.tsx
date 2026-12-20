@@ -378,7 +378,7 @@ function DeviceStage({
             style={{ padding: STAGE_PADDING, paddingBottom: STAGE_PADDING + TOOLBAR_SPACE }}
           >
             <div
-              className="relative shrink-0 bg-[#0c0c0d] shadow-lg ring-1 ring-foreground/15"
+              className="relative shrink-0 bg-(--simulator-canvas) shadow-lg ring-1 ring-foreground/15"
               style={{
                 padding: bezel * factor,
                 borderRadius: frameRadius,
@@ -469,7 +469,7 @@ function SideKey({
   return (
     <span
       aria-hidden
-      className="absolute rounded-sm bg-[#2a2a2c]"
+      className="absolute rounded-sm bg-(--simulator-chrome)"
       style={{
         [button.edge]: -thickness,
         ...(vertical
@@ -708,7 +708,7 @@ function TopBar({
             onClick={zoom.actual}
             data-testid="simulator-actual-size"
           >
-            <span className="text-[11px] font-semibold">1:1</span>
+            <span className="text-2xs font-semibold">1:1</span>
           </IconButton>
           <IconButton
             label={t('simulator.view.zoomIn')}
@@ -1178,7 +1178,7 @@ function NewDeviceDialog({
           </div>
           {error && <ErrorNote className="text-sm">{error}</ErrorNote>}
           <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t('common.cancel')}
             </Button>
             <Button

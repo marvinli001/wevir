@@ -137,7 +137,7 @@ export function RoutingSettingsPage() {
         ) : (
           <div className="@container">
             <ol
-              className="flex flex-col pb-2 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] @min-[42rem]:flex-row @min-[42rem]:items-start @min-[42rem]:overflow-x-auto"
+              className="flex flex-col pb-2 [scrollbar-color:var(--scrollbar-thumb)_var(--scrollbar-track)] [scrollbar-width:thin] @min-[42rem]:flex-row @min-[42rem]:items-start @min-[42rem]:overflow-x-auto"
               aria-label={t('routing.chain')}
               data-testid="routing-chain"
             >
@@ -161,7 +161,7 @@ export function RoutingSettingsPage() {
                         <ArrowDown className="size-4 @min-[42rem]:hidden" />
                         <ArrowRight className="hidden size-4 @min-[42rem]:block" />
                         {index === next && (
-                          <span className="text-center text-[0.625rem] leading-tight">
+                          <span className="text-center text-2xs leading-tight">
                             {t('routing.next')}
                           </span>
                         )}

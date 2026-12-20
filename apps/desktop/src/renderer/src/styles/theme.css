@@ -12,6 +12,8 @@
 
   /* 字号阶梯：沿用 Tailwind 的名字、改掉数值（根字号仍是 16px，间距的 4px 网格不变）。--font-scale 是设置 → 外观的
    * 界面字号（theme/appearance-model.ts，默认 14px 即 1），只缩放文字，不缩放间距。 */
+  --text-2xs: calc(0.6875rem * var(--font-scale, 1));
+  --text-2xs--line-height: 1.45;
   --text-xs: calc(0.75rem * var(--font-scale, 1));
   --text-xs--line-height: 1.5;
   --text-sm: calc(0.8125rem * var(--font-scale, 1));
@@ -260,14 +262,14 @@
     var(--ease-smooth), var(--ease-smooth), var(--ease-smooth), var(--ease-smooth),
     var(--ease-smooth), var(--spring-press);
 
-  &:active:not([aria-haspopup]) {
-    scale: var(--press-scale, 0.97);
+  &:active:not([aria-haspopup], :disabled, [data-disabled], [aria-disabled="true"]) {
+    scale: var(--press-scale);
     transition-duration:
       var(--arc-duration-fast), var(--arc-duration-fast), var(--arc-duration-fast),
-      var(--arc-duration-fast), var(--arc-duration-fast), 70ms;
+      var(--arc-duration-fast), var(--arc-duration-fast), var(--press-duration);
     transition-timing-function:
       var(--ease-smooth), var(--ease-smooth), var(--ease-smooth), var(--ease-smooth),
-      var(--ease-smooth), cubic-bezier(0, 0, 0.2, 1);
+      var(--ease-smooth), var(--press-ease);
   }
 }
 
@@ -277,7 +279,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: -1;
+  z-index: var(--layer-below);
   pointer-events: none;
   width: var(--mark-w);
   height: var(--mark-h);

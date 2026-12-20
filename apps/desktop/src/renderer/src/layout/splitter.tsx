@@ -137,7 +137,7 @@ export function Splitter({
       onKeyDown={onKeyDown}
       onDoubleClick={onReset}
       className={cn(
-        'relative z-10 shrink-0 touch-none outline-none after:absolute after:transition-colors hover:after:bg-ring focus-visible:after:bg-ring',
+        'relative z-(--layer-raised) shrink-0 touch-none rounded-sm outline-none after:absolute after:transition-colors hover:after:bg-border-strong focus-visible:focus-ring',
         vertical
           ? 'w-2 cursor-col-resize after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2'
           : 'h-2 cursor-row-resize after:inset-x-0 after:top-1/2 after:h-px after:-translate-y-1/2',

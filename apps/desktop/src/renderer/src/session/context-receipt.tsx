@@ -41,7 +41,7 @@ export function ContextReceipt({
     <div className={inline ? 'inline-flex' : 'my-0.5 flex justify-center'}>
       <button
         type="button"
-        className="outline-none focus-visible:focus-ring flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+        className="outline-none focus-visible:focus-ring flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-muted"
         onClick={() => setOpen(true)}
         data-testid="context-receipt"
       >

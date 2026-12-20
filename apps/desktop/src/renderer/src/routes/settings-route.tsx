@@ -488,7 +488,7 @@ export function SettingsRoute() {
             }
             onResizeCancel={() => setDragWidth(undefined)}
             onReset={() => commitWidth(LAYOUT.sidebarDefault)}
-            className="absolute inset-y-0 z-20"
+            className="absolute inset-y-0 z-(--layer-sticky)"
             style={{ left: navWidth }}
           />
         </>

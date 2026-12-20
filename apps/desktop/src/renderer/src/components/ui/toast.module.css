@@ -5,7 +5,7 @@
     height: 100%;
     overflow: hidden;
     border: 1px solid var(--arc-border);
-    border-radius: var(--arc-radius-panel);
+    border-radius: var(--radius-card);
     background: var(--arc-surface-raised);
     color: var(--arc-raised-foreground);
     box-shadow: var(--arc-shadow-floating);

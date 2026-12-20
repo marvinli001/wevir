@@ -27,7 +27,7 @@ export function App() {
         <WorkbenchDataProvider>
           {/* 启动画面：数据就绪后撤掉（layout/splash.tsx）。 */}
           <SplashGate />
-          <TooltipProvider delay={500}>
+          <TooltipProvider>
             <RouterProvider router={router} />
             <OfflineLibrary />
             {/* 内置浏览器（0.33.0）：登记为浏览器提供方，转交 agent 的浏览器命令。外壳没有的功能不登记（platform/platform.ts）。 */}

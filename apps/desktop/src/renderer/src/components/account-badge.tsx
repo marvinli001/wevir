@@ -24,7 +24,7 @@ export function AccountBadge({
       data-account-badge={label}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-sm border border-current font-medium leading-none select-none',
-        size === 'md' ? 'size-4 text-[0.625rem]' : 'size-3.5 text-[0.5625rem]',
+        size === 'md' ? 'size-4 text-2xs' : 'size-3.5 text-2xs',
         className,
       )}
     >
