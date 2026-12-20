@@ -10,7 +10,7 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
     <textarea
       data-slot="textarea"
       {...props}
-      className={cn(field.input, styles.textarea, className)}
+      className={cn(field.field, styles.textarea, className)}
     />
   );
 }
