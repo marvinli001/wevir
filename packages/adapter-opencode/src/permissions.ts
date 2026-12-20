@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code packages/provider-opencode/src/server/adapter.ts（`openCodePermissionRules`、`openCodeChildPermissionRules`、
 // `openCodePermissionRequestKind`）与 OpenCodeRuntime.ts（`buildOpenCodePermissionRules`、`toOpenCodePermissionReply`）
-// 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；换权限模式时重算子会话规则（`subagentOwnRules`）参照
-// 8031991591e22d76830e4acf6358c4fd78ffcf60
+// 来源提交 78289b253a1248d57201ef14d4927acb95bb7f76（子会话规则分界标记 #49283、1.x 只答一次 #49301）；换权限模式时
+// 重算子会话规则（`subagentOwnRules`）参照 8031991591e22d76830e4acf6358c4fd78ffcf60
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：T3 的 runtimePolicy（沙箱类型 + 审批策略）换成 Wevir 的三种权限模式；去掉给子会话继承的 deny 前缀，改由服务器的权限配置
 // 兜住子会话的第一步（见下）；放行只读的 list；环境会话的额外目录放行 external_directory；审批选项照 adapter-codex 的四个，
@@ -173,14 +173,30 @@ function sameRule(left: PermissionRule, right: PermissionRule): boolean {
 }
 
 /**
+ * 分开写进子会话的父会话规则与子 agent 自己的规则，重启后能丢掉过期的父会话规则。OpenCode 的工具名只用
+ * `[A-Za-z0-9_-]`，没有工具叫这个权限；`ask` 既不会传给孙会话，也不会被 allow 配置加上。
+ */
+export const CHILD_RULES_MARKER: PermissionRule = Object.freeze({
+  permission: 'wevir/child-rules',
+  pattern: '*',
+  action: 'ask',
+});
+
+/**
  * 子会话的规则集（T3 的 `openCodeChildPermissionRules`）：opencode 给 task 子会话的规则只有父会话的 deny 与 external_directory，
- * 外加子 agent 自己的限制（例如不许再派子 agent）。装上父会话完整的规则，再留下子 agent 特有的那几条。
+ * 外加子 agent 自己的限制（例如不许再派子 agent）。装上父会话完整的规则，再留下子 agent 自己的 deny；最后命中的生效，
+ * 其余规则（如旧的父会话放行）可能放宽父会话的策略，不能留。
  */
 export function childPermissionRules(
   parentRules: PermissionRuleset,
   nativeChildRules: PermissionRuleset,
+  previousParentRules: PermissionRuleset = [],
 ): PermissionRuleset {
-  return [...parentRules, ...subagentOwnRules(parentRules, nativeChildRules)];
+  return [
+    ...parentRules,
+    CHILD_RULES_MARKER,
+    ...subagentOwnRules(parentRules, nativeChildRules, previousParentRules),
+  ];
 }
 
 /**
@@ -190,12 +206,19 @@ export function childPermissionRules(
 export function subagentOwnRules(
   parentRules: PermissionRuleset,
   nativeChildRules: PermissionRuleset,
+  previousParentRules: PermissionRuleset = [],
 ): PermissionRuleset {
-  const inherited = parentRules.filter(
-    (rule) => rule.permission === 'external_directory' || rule.action === 'deny',
-  );
-  return nativeChildRules.filter(
-    (rule) => !inherited.some((candidate) => sameRule(rule, candidate)),
+  const marker = nativeChildRules.findLastIndex((rule) => sameRule(rule, CHILD_RULES_MARKER));
+  const inherited = [
+    ...parentRules.filter(
+      (rule) => rule.permission === 'external_directory' || rule.action === 'deny',
+    ),
+    ...(marker === -1 ? previousParentRules : []),
+  ];
+  return nativeChildRules.slice(marker + 1).filter(
+    (rule) =>
+      rule.action === 'deny' &&
+      !inherited.some((candidate) => sameRule(rule, candidate)),
   );
 }
 
@@ -223,8 +246,7 @@ export const DECLINE_FEEDBACK = 'The user declined this action. Continue without
 /**
  * 审批的决定 → `permission.reply`（T3 的 `toOpenCodePermissionReply`）：
  * - 允许 → `once`；
- * - 本会话不再询问 → `always`：opencode 把请求带的 `always` 模式记进这个目录实例的已批准列表（只在内存里，opencode 服务器
- *   重启就没了，不写用户的配置）；
+ * - 本会话不再询问 → `once`：1.x 的 `always` 对整个项目生效，不只这个会话；
  * - 拒绝并继续 → `reject` 带反馈：用户写了拒绝附言（0.144.0）就是那句话，否则是 `DECLINE_FEEDBACK`；
  * - 拒绝并停止 → `reject` 不带反馈：opencode 记成 RejectedError，停下这个会话的循环（同一会话里别的未决请求一并拒绝）。
  */
@@ -234,9 +256,9 @@ export function permissionReply(
 ): { reply: 'once' | 'always' | 'reject'; message?: string } | undefined {
   switch (optionId) {
     case 'accept':
-      return { reply: 'once' };
     case 'acceptForSession':
-      return { reply: 'always' };
+      // OpenCode 1.x 的 `always` 对整个项目生效，不只这个会话，所以“本会话不再询问”只答一次。
+      return { reply: 'once' };
     case 'decline':
       return { reply: 'reject', message: feedback ?? DECLINE_FEEDBACK };
     case 'cancel':

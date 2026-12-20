@@ -11,6 +11,7 @@ import { DEFAULT_CONTRACT_PROMPTS } from '@wevir/runtime-adapter/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openCodeRuleFiles, STEER_IDLE_GRACE_MS } from './opencode-adapter.js';
 import {
+  CHILD_RULES_MARKER,
   childPermissionRules,
   DECLINE_FEEDBACK,
   engineToolRules,
@@ -446,7 +447,7 @@ describe('OpenCodeAdapter（假 opencode）', () => {
     });
   });
 
-  it('本会话不再询问：always', async () => {
+  it('本会话不再询问：1.x 的 always 管整个项目，只答一次', async () => {
     const h = setup();
     const { id, log } = await openSession(h);
     await h.adapter.send(id, text(DEFAULT_CONTRACT_PROMPTS.approval));
@@ -459,7 +460,7 @@ describe('OpenCodeAdapter（假 opencode）', () => {
     };
     await h.adapter.respondToApproval(id, request.requestId, { optionId: 'acceptForSession' });
     await log.terminal();
-    expect(calls(h, 'replyPermission')).toEqual([[request.requestId, 'always', undefined]]);
+    expect(calls(h, 'replyPermission')).toEqual([[request.requestId, 'once', undefined]]);
   });
 
   it('子会话：父会话的流里报 subagent.started，子会话的流有自己的回合，装上父会话的规则', async () => {
@@ -510,6 +511,7 @@ describe('OpenCodeAdapter（假 opencode）', () => {
     expect(installed).toEqual(childPermissionRules(permissionRules('on_request'), native));
     expect(installed).toEqual([
       ...permissionRules('on_request'),
+      CHILD_RULES_MARKER,
       { permission: 'task', pattern: '*', action: 'deny' },
     ]);
     await expect(h.adapter.send(started.childEngineSessionId, text('hi'))).rejects.toMatchObject({
@@ -548,12 +550,14 @@ describe('OpenCodeAdapter（假 opencode）', () => {
     await h.adapter.configureSession(id, { modelId: MODEL, permissionMode: 'full_access' });
     expect(childUpdates().at(-1)).toEqual([
       ...permissionRules('full_access'),
+      CHILD_RULES_MARKER,
       { permission: 'task', pattern: '*', action: 'deny' },
     ]);
     // 换回更严的模式：子会话不留完全访问的放行。
     await h.adapter.configureSession(id, { modelId: MODEL, permissionMode: 'on_request' });
     expect(childUpdates().at(-1)).toEqual([
       ...permissionRules('on_request'),
+      CHILD_RULES_MARKER,
       { permission: 'task', pattern: '*', action: 'deny' },
     ]);
     // 规则不变的模式（auto_review 与 on_request 同一套规则）不再写。

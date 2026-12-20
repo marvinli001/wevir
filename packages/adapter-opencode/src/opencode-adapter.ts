@@ -5,7 +5,8 @@
 // （`openCodeQuestionId`、`toOpenCodeQuestionAnswers`），以及 adapter.ts 的 `steerTurn`、`advanceOpenCodePromptAdmission`、
 // `reconcilePromptAdmission`、`forkThread`、`openCodeBoundaryAfterProviderTurn`
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；换权限模式时子会话跟着换（`applyPermissionRules`）来源提交
-// 8031991591e22d76830e4acf6358c4fd78ffcf60
+// 8031991591e22d76830e4acf6358c4fd78ffcf60；子会话规则分界标记（#49283）来源提交
+// 78289b253a1248d57201ef14d4927acb95bb7f76
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect 改写成普通 TS 的 AgentRuntimeAdapter；T3 的编排节点、计划与 MCP 工具、附件、slash 命令、压缩与回滚不搬；插话
 // 以回答它的 assistant 消息（`parentID` 是插话的消息 ID）报 `turn.steered`，没用上的插话在下一次发送前从 opencode 的历史里删掉
@@ -69,6 +70,7 @@ import { lowestVariant, type ParsedModelId, parseModelId } from './models.js';
 import { commandAllowed } from './native-commands.js';
 import {
   APPROVAL_OPTIONS,
+  CHILD_RULES_MARKER,
   engineToolRules,
   PERMISSION_MODES,
   permissionReply,
@@ -2046,7 +2048,12 @@ ${skill.description ?? ''}`,
  * 最后，免得子 agent 自己的规则里的放行盖过它们。
  */
 function subagentRules(root: Session, agentRules: PermissionRuleset): PermissionRuleset {
-  return [...root.rules, ...agentRules, ...hiddenToolRules(root.settings.hiddenTools ?? [])];
+  return [
+    ...root.rules,
+    CHILD_RULES_MARKER,
+    ...agentRules,
+    ...hiddenToolRules(root.settings.hiddenTools ?? []),
+  ];
 }
 
 function rootOf(session: Session): Session {

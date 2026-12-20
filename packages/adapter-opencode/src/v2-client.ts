@@ -254,7 +254,7 @@ async function* sseFrames(
 ): AsyncGenerator<unknown> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let partial = '';
   let data: string[] = [];
   let frameSize = 0;
   try {
@@ -262,12 +262,17 @@ async function* sseFrames(
       const { done, value } = await reader.read();
       if (done) return;
       activity();
-      buffer += decoder.decode(value, { stream: true });
+      // 只扫新读到的文本，大事件分很多片到达时不会每片都重扫整个缓冲区。
+      const text = partial + decoder.decode(value, { stream: true });
+      let start = 0;
       for (;;) {
-        const lineEnd = buffer.indexOf('\n');
-        if (lineEnd === -1) break;
-        const line = buffer.slice(0, lineEnd).replace(/\r$/u, '');
-        buffer = buffer.slice(lineEnd + 1);
+        const lineEnd = text.indexOf('\n', start);
+        if (lineEnd === -1) {
+          partial = text.slice(start);
+          break;
+        }
+        const line = text.slice(start, lineEnd).replace(/\r$/u, '');
+        start = lineEnd + 1;
         if (line === '') {
           if (data.length > 0) {
             let frame: unknown;
@@ -286,7 +291,7 @@ async function* sseFrames(
           data.push(line.slice(5).replace(/^ /u, ''));
         }
       }
-      if (buffer.length + frameSize > MAX_SSE_FRAME_SIZE)
+      if (partial.length + frameSize > MAX_SSE_FRAME_SIZE)
         throw new Error('OpenCode 2 event is too large');
     }
   } finally {

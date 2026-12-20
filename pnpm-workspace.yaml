@@ -45,6 +45,10 @@ packageExtensions:
 
 # 依赖补丁（pnpm patch，键带精确版本，升级时重新核对还需不需要）。
 patchedDependencies:
+  # OpenCode SDK 的 SSE 客户端（1.18.34，v2 的 serverSentEvents.gen.js）：每读一片都把整个缓冲区重新替换换行并拆分，
+  # 一个几 MB 的大事件会让 Host 卡住。补丁只扫新读到的文本找事件边界（T3 Code 的 patches/@opencode-ai__sdk@1.15.13.patch，
+  # 来源提交 725a98df1，MIT）。补丁内容登记在 NOTICE 第 10 节。
+  '@opencode-ai/sdk@1.18.34': patches/@opencode-ai__sdk@1.18.34.patch
   # 桌面端的“变更”窗格（0.20.0）：Pierre 把 diff 的行写成带 style 属性的 HTML（grid-row 的跨行、行号列宽、高亮的颜色），
   # 渲染进程的 CSP 不放行 HTML 里的 style 属性（apps/desktop/src/shared/csp.ts）。补丁在 FileDiff.js（U32 起还有文件预览用的
   # File.js）写 HTML 之前把 Pierre 自己的 HAST 里的 style 挪到 data-csp-style（不触发违规），写完经 CSSOM 原样补上；另把分隔条上写死的英文

@@ -30,6 +30,7 @@ import {
   userQuestions,
 } from './opencode-adapter.js';
 import {
+  CHILD_RULES_MARKER,
   childPermissionRules,
   DECLINE_FEEDBACK,
   engineToolRules,
@@ -454,6 +455,7 @@ describe('permissions', () => {
     ]);
     expect(child.slice(0, parent.length)).toEqual(parent);
     expect(child.slice(parent.length)).toEqual([
+      CHILD_RULES_MARKER,
       { permission: 'task', pattern: '*', action: 'deny' },
     ]);
     expect(evaluate(child, 'task', 'general')).toBe('deny');
@@ -475,6 +477,19 @@ describe('permissions', () => {
     const stricter = [...permissionRules('on_request'), ...own];
     expect(evaluate(stricter, 'external_directory', '/etc/passwd')).toBe('ask');
     expect(evaluate(stricter, 'task', 'general')).toBe('deny');
+  });
+
+  it('子会话规则按标记只留自己的 deny：旧的父会话放行与子 agent 的放行都不留', () => {
+    const parent = permissionRules('on_request');
+    const child = childPermissionRules(parent, [
+      { permission: '*', pattern: '*', action: 'allow' },
+      CHILD_RULES_MARKER,
+      { permission: 'task', pattern: '*', action: 'deny' },
+      { permission: 'bash', pattern: '*', action: 'allow' },
+    ]);
+    expect(child).toEqual([...parent, CHILD_RULES_MARKER, { permission: 'task', pattern: '*', action: 'deny' }]);
+    expect(evaluate(child, 'bash', 'rm -rf x')).toBe('ask');
+    expect(evaluate(child, 'task', 'general')).toBe('deny');
   });
 
   it('服务器配置：并进用户的 OPENCODE_CONFIG_CONTENT，不是 JSON 时原样交出', () => {
@@ -505,7 +520,8 @@ describe('permissions', () => {
 
   it('审批的回复', () => {
     expect(permissionReply('accept')).toEqual({ reply: 'once' });
-    expect(permissionReply('acceptForSession')).toEqual({ reply: 'always' });
+    // 1.x 的 always 对整个项目生效，“本会话不再询问”只答一次。
+    expect(permissionReply('acceptForSession')).toEqual({ reply: 'once' });
     expect(permissionReply('decline')).toEqual({ reply: 'reject', message: DECLINE_FEEDBACK });
     // 拒绝附言（0.144.0）代替固定的反馈。
     expect(permissionReply('decline', 'Use the staging bucket.')).toEqual({
