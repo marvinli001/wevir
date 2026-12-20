@@ -100,6 +100,7 @@ describe('Copilot ACP', () => {
             'session.truncation',
             'assistant.turn_start',
             'assistant.idle',
+            'tool.execution_start',
           ],
         },
       },
@@ -190,6 +191,22 @@ describe('Copilot ACP', () => {
     expect((await events.turn()).find((event) => event.type === 'assistant.message')).toMatchObject(
       { text: JSON.stringify({ action: 'accept', content: { title: 'Broken login' } }) },
     );
+  });
+
+  it('MCP 调用与 glob 搜索按 tool.execution_start 的真实身份展示，不当成读文件', async () => {
+    const { adapter, config } = setup();
+    const { engineSessionId: id } = await adapter.createSession(config);
+    const events = new EventCollector(adapter.subscribe(id));
+    await adapter.send(id, text('tool-identity'));
+    const turn = await events.turn();
+    const started = turn.filter((event) => event.type === 'tool.started');
+    expect(started.find((event) => event.toolCallId === 'mcp-call')).toMatchObject({
+      display: { kind: 'unknown', mcpServer: 'demo-library', summary: 'demo-library/search_books' },
+    });
+    expect(started.find((event) => event.toolCallId === 'glob-call')).toMatchObject({
+      display: { kind: 'search', query: '*.ts', summary: '*.ts' },
+    });
+    expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
   });
 
   it('请求批准：选项原样交出，拒绝和取消不会变成批准', async () => {

@@ -550,7 +550,8 @@ packages/adapter-devin/src/launch.ts 与 packages/adapter-devin/src/devin-adapte
 
 GitHub Copilot 适配器经 Devin 的同一套启动器与 ACP / 历史工具接法改写，订阅 assistant.usage 事件的
 clientCapabilities 写法参照 T3 Code 的 copilotAcp.ts，T3 的署名同样覆盖
-packages/adapter-copilot/src/launch.ts 与 packages/adapter-copilot/src/copilot-adapter.ts。
+packages/adapter-copilot/src/launch.ts、packages/adapter-copilot/src/copilot-adapter.ts、
+packages/adapter-copilot/src/engine.ts 与 packages/adapter-copilot/src/tool-display.ts。
 其余 Copilot 实现及合成夹具为 Wevir 新写，不包含 GitHub 的 CLI 源码。
 
 Kiro 适配器经 GitHub Copilot 的同一套启动器与 ACP / 历史工具接法改写，T3 的署名同样覆盖

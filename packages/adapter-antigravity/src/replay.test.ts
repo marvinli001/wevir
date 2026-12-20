@@ -351,6 +351,20 @@ describe('Antigravity 样本回放', () => {
       summary: 'https://example.com',
       url: 'https://example.com',
     });
+    // 审批请求的工具调用不带 locations：读、改类的路径回退到原生输入里的字段。
+    expect(
+      antigravityToolDisplay('Read file', { AbsolutePath: '/w/a.ts' }, { kind: 'read' }),
+    ).toEqual({ kind: 'read', paths: ['/w/a.ts'], summary: '/w/a.ts' });
+    expect(
+      antigravityToolDisplay('Edit file', { TargetFile: '/w/b.ts' }, { kind: 'edit' }),
+    ).toEqual({ kind: 'edit', paths: ['/w/b.ts'], summary: '/w/b.ts' });
+    expect(
+      antigravityToolDisplay(
+        'Edit file',
+        { TargetFile: '/w/b.ts' },
+        { kind: 'edit', locations: [{ path: '/shown/c.ts' }] },
+      ),
+    ).toEqual({ kind: 'edit', paths: ['/shown/c.ts'], summary: '/shown/c.ts' });
   });
 
   it('错误归类：要登录、订阅与额度、找不到的会话', () => {

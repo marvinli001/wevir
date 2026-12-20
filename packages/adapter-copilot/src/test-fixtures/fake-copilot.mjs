@@ -369,6 +369,46 @@ function serve() {
           emit('read');
           emit('readFinished');
         }
+        if (text === 'tool-identity') {
+          const event = (type, data) =>
+            send({ method: 'github.com/copilot/sessionEvent', params: { sessionId, type, data } });
+          event('tool.execution_start', {
+            toolCallId: 'mcp-call',
+            mcpServerName: 'demo-library',
+            mcpToolName: 'search_books',
+          });
+          update(sessionId, {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'mcp-call',
+            title: 'demo-library-search_books',
+            kind: 'read',
+            status: 'pending',
+            rawInput: { arguments: { query: 'paper airplanes' }, limit: 2 },
+          });
+          update(sessionId, {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 'mcp-call',
+            status: 'completed',
+          });
+          event('tool.execution_start', {
+            toolCallId: 'glob-call',
+            toolName: 'glob',
+            arguments: { pattern: '*.ts' },
+          });
+          update(sessionId, {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'glob-call',
+            title: 'Finding files matching *.ts',
+            kind: 'read',
+            status: 'pending',
+            rawInput: { pattern: '*.ts' },
+          });
+          update(sessionId, {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 'glob-call',
+            status: 'completed',
+          });
+        }
         if (text.startsWith('compact')) {
           // 原始会话事件里的压缩（形状取自 1.0.105 随包的 copilot-sdk session-events.d.ts）：`compact` 成功一次，
           // `compact:failed` 失败，`compact:truncate` 只截掉旧消息。

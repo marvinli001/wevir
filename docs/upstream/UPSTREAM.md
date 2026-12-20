@@ -478,7 +478,10 @@ iOS 模拟器的 helper（2026-10-24）移植自 facebook/idb，MIT，`Copyright
 | `packages/adapter-antigravity/src/session-meta.ts` | T3 Code `apps/server/src/provider/acp/AntigravityAcpSupport.ts`（`antigravityAppendsSystemPrompt`、`antigravitySessionMeta`） | `6b7027b1f43eebc4c7edf5304236a0775b2d8928` | MIT | 改写：按 `initialize` 声明的能力决定是否附加 `systemPrompt.append`，保留 1.4.5 旧运行体兼容。`run_workflow` 的文件副作用修正只用于受影响的旧版 |
 | `packages/adapter-antigravity/src/profile.ts` | T3 Code `apps/server/src/provider/antigravityAuthSupport.ts` | `78289b253a1248d57201ef14d4927acb95bb7f76`（#55951、#59029） | MIT | 改写（2026-12-20）：接口环境强制文件凭据存储（`AGY_CLI_FORCE_FILE_TOKEN_STORAGE` 与 `SSH_CONNECTION`）；已有软链与自定义的上级软链不动，只清理自己建的悬空链接 |
 | `packages/adapter-antigravity/src/protocol.ts` | T3 Code `packages/provider-acp/src/server/adapter.ts`（`textFromUnknown`） | `78289b253a1248d57201ef14d4927acb95bb7f76`（#58095） | MIT | 改写（2026-12-20）：`rawOutput` 把 stdout 与 stderr 分开报时两段都留下 |
+| `packages/adapter-antigravity/src/protocol.ts` | T3 Code `apps/server/src/provider/acp/AntigravityProtocol.ts`（`antigravityApprovalPresentation` 的原生路径字段） | `af6f625d28ba7857ba7535cd65c33e3400d9ee48`（#49833） | MIT | 改写（2026-12-20）：读、改类工具没有 `locations` 时，从原生输入的路径字段取路径，审批卡片不再只有通用摘要 |
+| `packages/adapter-antigravity/src/antigravity-adapter.ts` | T3 Code `apps/server/src/provider/AntigravityProvider.ts`（`rememberThinkingLevels`） | `dde7b49df1639f54178498c957967540ef361811`（#51384） | MIT | 改写（2026-12-20）：会话里选过非默认模型后，把它报的思考档位记进模型列表，不必再逐个探测 |
 | `packages/adapter-copilot/src/tool-display.ts` | T3 Code `packages/provider-acp-registry/src/server/copilotAcp.ts`（搜索工具表） | `78289b253a1248d57201ef14d4927acb95bb7f76`（#38512） | MIT | 改写（2026-12-20）：`rg` 也归为文件搜索 |
+| `packages/adapter-copilot/src/copilot-adapter.ts`、`engine.ts`、`tool-display.ts` | T3 Code `packages/provider-acp-registry/src/server/copilotAcp.ts`（`tool.execution_start` 身份表） | `73e62fcecc5e07de840e2b03a8efd9c45cbe52cf`（#38349） | MIT | 改写（2026-12-20）：订阅 `tool.execution_start`，MCP 调用按 server/tool 展示，glob/grep 归为文件搜索 |
 
 ### 4.1 其他第三方来源的文件
 

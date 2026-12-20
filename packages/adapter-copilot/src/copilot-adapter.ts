@@ -3,6 +3,7 @@
 // packages/provider-grok/src/server/adapter.ts，提交 ec1313c8f8333292506f05a355bb72d308a455d8。
 // 回合以 `assistant.idle` 结束参考 pingdotgg/t3code packages/provider-acp-registry/src/server/copilotAcp.ts 与
 // packages/provider-acp/src/server/adapter.ts（`reportForegroundWork`），提交 7903b487badeba1e53ba0cc5dc8be76a6c3ae0f4。
+// MCP 调用与 glob/grep 的身份照 73e62fcecc5e07de840e2b03a8efd9c45cbe52cf（copilotAcp.ts）。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：经 Wevir 的 Devin 适配器改写；Copilot 的完全访问由 Wevir 自动批准它的权限请求，恢复用 session/load 并丢掉它回放的
 // 历史，额度来自它的原始会话事件。
@@ -46,6 +47,48 @@ const LIVE_DURING_LOAD = new Set(['config_option_update', 'current_mode_update']
 /** 完全访问时替用户选的批准项：先选只批这一次的（Copilot 不接受工作流权限的“总是允许”）。 */
 const AUTO_APPROVE_KINDS = ['allow_once', 'allow_always'];
 
+/** Copilot 的 `tool_call` 把 MCP 调用与 glob/grep 都报成 `read`，真正的身份在 `tool.execution_start` 里。 */
+type CopilotToolIdentity =
+  | { kind: 'mcp'; server: string; tool: string }
+  | { kind: 'search' };
+
+const COPILOT_SEARCH_TOOLS = new Set(['glob', 'grep']);
+
+function copilotToolIdentity(data: Record<string, unknown>): CopilotToolIdentity | undefined {
+  const server = typeof data.mcpServerName === 'string' ? data.mcpServerName.trim() : '';
+  const tool = typeof data.mcpToolName === 'string' ? data.mcpToolName.trim() : '';
+  if (server.length > 0 && tool.length > 0) return { kind: 'mcp', server, tool };
+  return typeof data.toolName === 'string' && COPILOT_SEARCH_TOOLS.has(data.toolName)
+    ? { kind: 'search' }
+    : undefined;
+}
+
+function toolIdentityKey(sessionId: string, toolCallId: string): string {
+  return `${sessionId}\u0000${toolCallId}`;
+}
+
+/** 按 `tool.execution_start` 记下的身份改写 `tool_call` / `tool_call_update`；没有身份时返回 undefined。 */
+function withCopilotToolIdentity(
+  sessionId: string,
+  update: Record<string, unknown>,
+  identities: Map<string, CopilotToolIdentity>,
+): Record<string, unknown> | undefined {
+  if (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') {
+    return undefined;
+  }
+  if (typeof update.toolCallId !== 'string') return undefined;
+  const key = toolIdentityKey(sessionId, update.toolCallId);
+  const identity = identities.get(key);
+  if (identity === undefined) return undefined;
+  if (update.status === 'completed' || update.status === 'failed') identities.delete(key);
+  return identity.kind === 'search'
+    ? { ...update, kind: 'search' }
+    : {
+        ...update,
+        _meta: { ...(record(update._meta) ?? {}), serverId: identity.server, toolName: identity.tool },
+      };
+}
+
 export interface CopilotAdapterOptions {
   home: string;
   env?: NodeJS.ProcessEnv;
@@ -77,6 +120,7 @@ export class CopilotAdapter extends AcpAdapter {
   #compactions = 0;
   /** 本回合报过 `assistant.turn_start` 的会话：只有它们的 `assistant.idle` 结束回合（上一个回合迟到的 idle 不算）。 */
   readonly #foreground = new Set<string>();
+  readonly #toolIdentities: Map<string, CopilotToolIdentity>;
   readonly accounts: CopilotAccounts;
   readonly historyTool: boolean;
   /** 请求批准：Copilot 问的每一项都交给用户；完全访问：Wevir 替用户批准（同 CLI 的 `--allow-all`）。 */
@@ -110,6 +154,7 @@ export class CopilotAdapter extends AcpAdapter {
     });
     const settings = new Map<string, Settings>();
     const loading = new Set<string>();
+    const toolIdentities = new Map<string, CopilotToolIdentity>();
     let processVersion: string | undefined;
     const engine = {
       ...COPILOT_ENGINE,
@@ -150,7 +195,15 @@ export class CopilotAdapter extends AcpAdapter {
             ) {
               return;
             }
-            hooks.onSessionUpdate(params);
+            const normalized =
+              sessionId !== undefined && update !== undefined
+                ? withCopilotToolIdentity(sessionId, update, toolIdentities)
+                : undefined;
+            hooks.onSessionUpdate(
+              normalized === undefined || fields === undefined
+                ? params
+                : { ...fields, update: normalized },
+            );
           },
           onRequestPermission: hooks.onRequestPermission,
           onElicitation: hooks.onElicitation,
@@ -164,6 +217,7 @@ export class CopilotAdapter extends AcpAdapter {
       },
     });
     this.accounts = accounts;
+    this.#toolIdentities = toolIdentities;
     this.watchRuntime(accounts);
     this.#settings = settings;
     this.#loading = loading;
@@ -326,6 +380,13 @@ export class CopilotAdapter extends AcpAdapter {
             `copilot-truncation-${++this.#compactions}`,
             'compacted',
           );
+        }
+        return;
+      }
+      case 'tool.execution_start': {
+        const identity = copilotToolIdentity(data);
+        if (identity !== undefined && typeof data.toolCallId === 'string') {
+          this.#toolIdentities.set(toolIdentityKey(sessionId, data.toolCallId), identity);
         }
         return;
       }

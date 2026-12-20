@@ -4,6 +4,7 @@
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；思考档位照 4432fbef71817c279290f86549be660af25005f2
 // 会话元信息与回合错误照 ab8e488e10d883fa880b0ddcf01917b51839ab07（AntigravityAcpSupport.ts、AntigravityTurnOutcome.ts）；
 // 没有动静的回合超时照 3f905cac2e4dd968684298673546aacca3323b1d（AntigravityAdapterV2.ts 的 `promptInactivityTimeout`）
+// 会话中观察到非默认模型的思考档位照 dde7b49df1639f54178498c957967540ef361811（AntigravityProvider.ts）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：建在 Wevir 的通用 ACP 适配器（AcpAdapter）上，一个进程承载全部会话。原生 CLI 固定为 default。
 // Wevir 的推理档位对到运行体的 `thinking_level`；会话中换模型、档位与模式记下、
@@ -251,6 +252,8 @@ export class AntigravityAdapter extends AcpAdapter {
       settings.configOptions = this.sessionConfigOptions(engineSessionId);
       await this.#applyThinking(engineSessionId, settings, pending.reasoningEffort);
       await this.#applyMode(engineSessionId, settings, pending.permissionMode);
+      // 会话里选过非默认模型：记下它报的思考档位，模型列表下次刷新时不必再逐个探测。
+      this.accounts.noteSessionModels(settings.configOptions);
       if (settings.pending === pending) settings.pending = undefined;
     }
     const rules = settings?.promptRules;

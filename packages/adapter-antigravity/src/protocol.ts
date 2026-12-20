@@ -3,6 +3,7 @@
 // start_subagent / invoke_subagent 的识别）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；invoke_subagent 照 4432fbef71817c279290f86549be660af25005f2；
 // stdout/stderr 分开报时的合并照 78289b253a1248d57201ef14d4927acb95bb7f76（#58095）
+// 审批卡片的原生路径回退照 af6f625d28ba7857ba7535cd65c33e3400d9ee48（#49833）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect Schema 改写成手写检查；提问报成 Wevir 的 UserQuestion（回答是选项的 label，重名的 label 后面带选项 ID 以便
 // 区分）；工具调用换成 Wevir 的 ToolDisplay；T3 的“允许一次 / 本会话 / 拒绝”取舍与安全提示不移植（Wevir 原样转交引擎给的
@@ -17,6 +18,20 @@ import type { ToolDisplay, UserQuestion } from '@wevir/runtime-adapter';
 const TOOL_TEXT_LIMIT = 8_000;
 const TOOL_TEXT_TRUNCATED = '[Earlier output truncated]\n\n';
 const QUESTION_LABEL_LIMIT = 512;
+const ANTIGRAVITY_EDIT_PATH_KEYS = [
+  'TargetFile',
+  'target_file',
+  'AbsolutePath',
+  'absolute_path',
+  'Path',
+] as const;
+const ANTIGRAVITY_READ_PATH_KEYS = [
+  'AbsolutePath',
+  'absolute_path',
+  'Path',
+  'File',
+  'DirectoryPath',
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -260,6 +275,16 @@ export function antigravityCommand(rawInput: unknown, rawOutput?: unknown): stri
   return command === undefined ? undefined : boundText(command);
 }
 
+/** 原生输入里的路径字段（不同版本的名字不一样，空串跳过）。 */
+function nativePath(rawInput: unknown, keys: readonly string[]): string | undefined {
+  if (!isRecord(rawInput)) return undefined;
+  for (const key of keys) {
+    const value = str(rawInput[key]);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
 /**
  * 工具的名字：运行体给的标题是 `Running wevir_models`、`Run start_subagent?` 这类句子（`run_command` 等原生工具只有名字），
  * 摘要里只写工具名。
@@ -320,11 +345,19 @@ export function antigravityToolDisplay(
   rawInput: unknown,
   update: Record<string, unknown>,
 ): ToolDisplay {
-  const paths = Array.isArray(update.locations)
+  const located = Array.isArray(update.locations)
     ? update.locations.flatMap((location) =>
         isRecord(location) && typeof location.path === 'string' ? [location.path] : [],
       )
     : [];
+  // 审批请求的工具调用可能不带 locations：回退到原生输入里的路径字段。
+  const fallback =
+    update.kind === 'read'
+      ? nativePath(rawInput, ANTIGRAVITY_READ_PATH_KEYS)
+      : update.kind === 'edit' || update.kind === 'delete' || update.kind === 'move'
+        ? nativePath(rawInput, ANTIGRAVITY_EDIT_PATH_KEYS)
+        : undefined;
+  const paths = located.length > 0 ? located : fallback === undefined ? [] : [fallback];
   const withPaths = paths.length > 0 ? { paths, summary: paths.join(', ') } : {};
   const command = antigravityCommand(rawInput, update.rawOutput);
   const name = antigravityToolName(toolName);

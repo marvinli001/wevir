@@ -166,6 +166,24 @@ describe('工具展示', () => {
       mcpServer: 'github',
       summary: 'mcp__github__search',
     });
+    // tool.execution_start 带来的 MCP 身份（_meta.serverId / _meta.toolName）。
+    expect(
+      copilotToolDisplay(
+        'demo-library-search_books',
+        {},
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 't',
+          title: 'x',
+          kind: 'read',
+          _meta: { serverId: 'demo-library', toolName: 'search_books' },
+        },
+      ),
+    ).toEqual({
+      kind: 'unknown',
+      mcpServer: 'demo-library',
+      summary: 'demo-library/search_books',
+    });
   });
 });
 

@@ -329,6 +329,13 @@ describe.skipIf(!posix)('AntigravityAdapter', () => {
     expect(replyText(await turn(adapter, session, events, 'mode?'))).toBe(
       'mode=default model=gemini-pro-agent',
     );
+    // 会话里选过的非默认模型报过的思考档位记进模型列表（不必再逐个探测）。
+    const saved = JSON.parse(
+      readFileSync(path.join(home, 'engines', 'antigravity', 'models.json'), 'utf8'),
+    ) as { models: Array<{ id: string; reasoningEfforts?: string[] }> };
+    const efforts = (id: string) => saved.models.find((model) => model.id === id)?.reasoningEfforts;
+    expect(efforts('gemini-3.1-pro')).toEqual(['low', 'high', 'xhigh']);
+    expect(efforts('claude-sonnet-4-6')).toEqual(['low', 'high']);
   });
 
   it('1.3 存下的带档位的模型 ID：照样交给运行体，会话落在对应的家族与档位上', async () => {
