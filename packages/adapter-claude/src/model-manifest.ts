@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/provider/model-manifest.json
-// 来源提交 e5b6c96a46a6c3d1bb5e249d5a40fcb533bd5e6a（此前 ec1313c8f8333292506f05a355bb72d308a455d8）
+// 来源提交 e5b6c96a46a6c3d1bb5e249d5a40fcb533bd5e6a（此前 ec1313c8f8333292506f05a355bb72d308a455d8）；
+// fable-5-2 的 fastMode 照 76bd3bb0981cebcbfbf3263a5a72605932c613e2（#33588）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：只取 `providers.claudeAgent` 与 `compatibility` 里 claudeAgent 的条目，原样转成 TS 常量；T3 运行时还会从 GitHub 重新拉这份清单，Wevir 只用随包的（不联网）。升级时从新的 T3 提交重新复制（docs/upstream/UPSTREAM.md）。
 //
@@ -8,7 +9,7 @@
 // 是能用它的最低 `claude` 版本。
 
 export const CLAUDE_MODEL_MANIFEST = {
-  updatedAt: '2026-11-14T15:58:47Z',
+  updatedAt: '2026-11-20T23:50:00Z',
   compatibility: [
     {
       driver: 'claudeAgent',
@@ -34,6 +35,64 @@ export const CLAUDE_MODEL_MANIFEST = {
     chat: 'claude-opus-5-5',
   },
   profiles: {
+    'fable-5-2': {
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: 'effort',
+            label: 'Reasoning',
+            type: 'select',
+            options: [
+              {
+                id: 'low',
+                label: 'Low',
+              },
+              {
+                id: 'medium',
+                label: 'Medium',
+                isDefault: true,
+              },
+              {
+                id: 'high',
+                label: 'High',
+              },
+              {
+                id: 'xhigh',
+                label: 'Extra High',
+              },
+              {
+                id: 'max',
+                label: 'Max',
+              },
+              {
+                id: 'ultracode',
+                label: 'Ultracode',
+                description: 'xhigh effort plus multi-agent workflow orchestration',
+              },
+              {
+                id: 'ultrathink',
+                label: 'Ultrathink',
+              },
+            ],
+            promptInjectedValues: ['ultrathink'],
+          },
+          {
+            id: 'fastMode',
+            label: 'Fast Mode',
+            type: 'boolean',
+          },
+        ],
+      },
+      adapter: {
+        claudeCode: {
+          effortMap: {
+            ultracode: 'xhigh',
+            ultrathink: null,
+          },
+          fixedContextWindowTokens: 1000000,
+        },
+      },
+    },
     'fable-5': {
       capabilities: {
         optionDescriptors: [
@@ -693,7 +752,7 @@ export const CLAUDE_MODEL_MANIFEST = {
       name: 'Claude Fable 5.2',
       aliases: ['fable', 'fable-5.2', 'claude-fable-5.2'],
       status: 'current',
-      profile: 'fable-5',
+      profile: 'fable-5-2',
       adapter: {
         claudeCode: {
           minVersion: '2.1.321',

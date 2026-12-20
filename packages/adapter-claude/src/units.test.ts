@@ -116,6 +116,50 @@ describe('找 claude', () => {
         files([winget]),
       ),
     ).toBe(winget);
+    // 第三方包装器的 npm cmd-shim：按脚本里写的入口走，不回退到同目录下官方的 Claude Code。
+    const npmShim = (target: string) => `@ECHO off\r\n"%_prog%"  "%dp0%\\${target}" %*`;
+    const wrapperShim = 'C:\\npm\\claude-wrapper.cmd';
+    const wrapperEntry = 'C:\\npm\\node_modules\\acme-claude\\bin\\claude.js';
+    const stockEntry = 'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js';
+    const readShim = (contents: string) => (filePath: string) =>
+      filePath === wrapperShim ? contents : undefined;
+    expect(
+      resolveWindowsShim(
+        wrapperShim,
+        files([wrapperEntry, stockEntry]),
+        readShim(npmShim('node_modules\\acme-claude\\bin\\claude.js')),
+      ),
+    ).toBe(wrapperEntry);
+    // 包装器的入口不存在：不回退到官方的 cli.js（全局 npm 的包都在同一目录）。
+    expect(
+      resolveWindowsShim(
+        wrapperShim,
+        files([stockEntry]),
+        readShim(npmShim('node_modules\\acme-claude\\bin\\claude.js')),
+      ),
+    ).toBe(wrapperShim);
+    // 名字是 claude.cmd 的官方启动脚本：目标存在就用它，读不出目标或目标不存在时照旧回退到官方入口。
+    const stockShim = 'C:\\npm\\claude.cmd';
+    const otherEntry = 'C:\\npm\\other\\index.js';
+    const readStock = (contents: string) => (filePath: string) =>
+      filePath === stockShim ? contents : undefined;
+    expect(
+      resolveWindowsShim(
+        stockShim,
+        files([otherEntry, stockEntry]),
+        readStock('@ECHO off\r\n"%_prog%"  "%dp0%\\other\\index.js" %*'),
+      ),
+    ).toBe(otherEntry);
+    expect(
+      resolveWindowsShim(
+        stockShim,
+        files([stockEntry]),
+        readStock('@ECHO off\r\n"%_prog%"  "%dp0%\\other\\index.js" %*'),
+      ),
+    ).toBe(stockEntry);
+    expect(resolveWindowsShim(stockShim, files([stockEntry]), () => 'rbind stuff')).toBe(
+      stockEntry,
+    );
     expect(
       findClaude({
         home: 'C:\\Users\\me',
@@ -410,12 +454,20 @@ describe('模型目录（T3 的随包清单）', () => {
     );
   });
 
-  it('快速模式（0.148.0）：清单里有 fastMode 开关的模型（Opus）supportsFast，别的没有', () => {
+  it('快速模式（0.148.0）：清单里有 fastMode 开关的模型（Opus、Fable 5.2）supportsFast，别的没有', () => {
     const fast = claudeModels('2.1.300')
       .models.filter((model) => model.supportsFast === true)
       .map((model) => model.id);
     expect(fast).toContain('claude-opus-5-5');
     expect(fast).toContain('claude-opus-4-6');
+    expect(
+      claudeModels('2.1.321').models.find((model) => model.id === 'claude-fable-5-2')?.supportsFast,
+    ).toBe(true);
+    expect(
+      claudeModels('2.1.321')
+        .models.filter((model) => model.supportsFast === true)
+        .map((model) => model.id),
+    ).toContain('claude-fable-5-2');
     expect(fast.every((id) => id.startsWith('claude-opus-'))).toBe(true);
   });
 
@@ -566,6 +618,12 @@ describe('回合结果（录音里的真实结果）', () => {
         `API Error: 400 ${'x'.repeat(440)} {"token":"${'synthetic-secret'.repeat(100)}"} ${'y'.repeat(100)}`,
       ),
     ).toBe(`${`API Error: 400 ${'x'.repeat(440)} {"token":"[REDACTED]"} `.padEnd(499, 'y')}…`);
+    // 截断不切开字素簇：旗帜、带零宽连接符的 emoji、组合字符都整段保留或整段丢弃。
+    const head = 'API Error: 400 ';
+    for (const cluster of ['\u{1F1E9}\u{1F1EA}', '\u{1F469}\u200D\u{1F4BB}', 'e\u0301']) {
+      const kept = `${head}${'x'.repeat(499 - head.length - cluster.length + 1)}`;
+      expect(apiError(`${kept}${cluster} tail`)).toBe(`${kept}…`);
+    }
     expect(apiError('API Error: 401 see https://user:pw@example.com/x?key=abc now')).toBe(
       'API Error: 401 see https://example.com/x now',
     );

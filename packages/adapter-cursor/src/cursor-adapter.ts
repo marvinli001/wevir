@@ -9,7 +9,8 @@
 // listRuns 的每一页；跟进 T3 d3ef7e8e52：没选的模型参数带上目录里的默认值；跟进 c165587702：回合结束时从检查点报上下文用量；跟进
 // d313b2aff3 与 0b308312d5 的检查点判断：在第一个检查点之前取消的 run 被 Cursor 丢掉，下一条消息带上它的请求；跟进 cc97303381：
 // mcp.json 里用了 `${workspaceFolder}` 等变量的服务展开后随每次 send 交出（workspace-mcp.ts）。
-// 手动压缩照 c8a601c0dfa5c7626e51e06d727076f6b840a005（CursorAgentSdk.ts、adapter.ts）的 summarize()。
+// 手动压缩照 c8a601c0dfa5c7626e51e06d727076f6b840a005（CursorAgentSdk.ts、adapter.ts）的 summarize()；回合后的恢复失败包含
+// 连接反复失败照 b9c310971001a4b0ca3010ddb13af4d028c60acc（#41176）。
 //
 // Cursor 引擎（订阅来源 `cursor`，ADR-0005 补记 14，docs/architecture/cursor-event-mapping.md）：经官方 `@cursor/sdk` 在 Host
 // 进程里跑本地 agent。一个 Wevir 会话是一个 Cursor agent（引擎会话 ID = agentId），一个回合是一次 `agent.send` 开出的 run。
@@ -1116,10 +1117,12 @@ async function checkCwd(cwd: string): Promise<void> {
 /** run 以 error 结束时的归类：认证类是 missing_credentials，其余算模型服务（Cursor）那边的错。 */
 /**
  * 回合结束后，可重试的流错误会让 SDK 在同一个 run 里从较早的检查点恢复；恢复一直没有进展时，它用这条错误结束 run，而回答早已
- * 交付（T3 be1d066732）。
+ * 交付（T3 be1d066732）；连接一直失败的重试用另一条原文（T3 b9c310971）。
  */
-const RESUME_NO_PROGRESS_MESSAGE =
-  'Agent turn stopped after repeated resume attempts made no progress';
+const POST_TURN_RETRY_ERRORS = new Set([
+  'Agent turn stopped after repeated resume attempts made no progress',
+  'Connection failed repeatedly',
+]);
 
 function isResumeFailureAfterTurnEnded(
   mapper: CursorTurnMapper,
@@ -1128,7 +1131,7 @@ function isResumeFailureAfterTurnEnded(
   return (
     mapper.turnEnded &&
     result.status === 'error' &&
-    result.error?.message === RESUME_NO_PROGRESS_MESSAGE
+    POST_TURN_RETRY_ERRORS.has(result.error?.message ?? '')
   );
 }
 

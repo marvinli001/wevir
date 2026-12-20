@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts（`CLAUDE_KNOWN_TOOL_CLASSIFICATIONS`、`classifyClaudeNativeTool`、`summarizeClaudeToolRequest`）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8
+// PowerShell 归为命令照 2939698ab1fe4a122f517e2a9533035da86e1cd4（#56556）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：工具分类改成 Wevir 的 `ToolDisplay`（展示类型、路径、命令、查询词、网址、MCP 服务器）。
 //
@@ -18,6 +19,7 @@ const KINDS: Readonly<Record<string, ToolDisplayKind>> = {
   sendmessage: 'sub_agent',
   taskstop: 'sub_agent',
   bash: 'shell',
+  powershell: 'shell',
   monitor: 'shell',
   bashoutput: 'shell',
   killshell: 'shell',

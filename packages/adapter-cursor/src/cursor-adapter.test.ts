@@ -549,6 +549,10 @@ describe('CursorAdapter', () => {
         updates: [{ type: 'turn-ended' }],
         result: { ...resumeFailure, result: 'A regenerated closing.' },
       },
+      connection: {
+        updates: [{ type: 'text-delta', text: 'The answer.' }, { type: 'turn-ended' }],
+        result: { status: 'error', error: { message: 'Connection failed repeatedly' } },
+      },
       commentary: {
         updates: [
           { type: 'text-delta', text: 'Checking the build first.' },
@@ -596,6 +600,10 @@ describe('CursorAdapter', () => {
     const silent = await terminal('silent');
     expect(silent.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
     expect(answers(silent)).toEqual([]);
+    // 连接一直失败的重试也有相同的结局：回答已经交付，回合照常完成。
+    const connection = await terminal('connection');
+    expect(connection.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+    expect(answers(connection)).toEqual(['The answer.']);
     expect((await terminal('commentary')).at(-1)).toEqual({
       type: 'turn.failed',
       engineSessionId,

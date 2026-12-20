@@ -1900,6 +1900,77 @@ describe('清单与提问', () => {
     ]);
   });
 
+  it('WebFetch 显示结构化结果里的摘要，不是整段 JSON', async () => {
+    const script = (prompt: string) =>
+      prompt === 'fetch'
+        ? {
+            steps: [
+              {
+                kind: 'message' as const,
+                message: {
+                  type: 'assistant',
+                  message: {
+                    id: 'msg_f',
+                    model: 'claude-haiku-4-5',
+                    content: [
+                      {
+                        type: 'tool_use',
+                        id: 'toolu_fetch',
+                        name: 'WebFetch',
+                        input: { url: 'https://example.com', prompt: 'summary' },
+                      },
+                    ],
+                  },
+                  parent_tool_use_id: null,
+                  uuid: 'a1',
+                },
+              },
+              {
+                kind: 'message' as const,
+                message: {
+                  type: 'user',
+                  message: {
+                    role: 'user',
+                    content: [
+                      {
+                        type: 'tool_result',
+                        tool_use_id: 'toolu_fetch',
+                        content: '{"bytes":123,"result":"Fetched summary"}',
+                      },
+                    ],
+                  },
+                  tool_use_result: { bytes: 123, code: 200, result: 'Fetched summary' },
+                  parent_tool_use_id: null,
+                  uuid: 'u1',
+                },
+              },
+              {
+                kind: 'message' as const,
+                message: {
+                  type: 'result',
+                  subtype: 'success',
+                  is_error: false,
+                  result: '',
+                  stop_reason: 'end_turn',
+                  modelUsage: {},
+                  user_message_uuids: ['<prompt>'],
+                },
+              },
+            ],
+          }
+        : undefined;
+    const { adapter } = harness({ script });
+    const { engineSessionId } = await adapter.createSession(CONFIG);
+    const log = collect(adapter, engineSessionId);
+    await adapter.send(engineSessionId, text('fetch'));
+    await log.until(isTurnTerminal);
+    expect(log.events.find((event) => event.type === 'tool.finished')).toMatchObject({
+      toolCallId: 'toolu_fetch',
+      status: 'completed',
+      output: 'Fetched summary',
+    });
+  });
+
   it('AskUserQuestion：question.requested，回答作为工具的输入交回', async () => {
     const { adapter, sdk } = harness();
     const { engineSessionId } = await adapter.createSession(CONFIG);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code packages/provider-cursor/src/server/workspaceMcpServers.ts（cursorWorkspaceMcpServers）
 // 来源提交 cc973033818e630dec3c5cc14dc924bfbec7277d
+// 项目根只去掉结尾换行照 2b74a1bfb183d2b10f5517092901ea0882264790（#45688）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect 与 Schema 改写成普通 TS；JSONC 不用 jsonc-parser，自己去掉注释与尾逗号；SDK 1.2.0 的 McpServerConfig 没有
 // `startupTimeoutSec`，不带；读不了的 mcp-disabled.json 照样报错，由适配器告警后不带覆盖。
@@ -94,7 +95,8 @@ function gitTopLevel(cwd: string): Promise<string | undefined> {
       ['rev-parse', '--show-toplevel'],
       { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true },
       (error, stdout) => {
-        const root = error === null ? stdout.trim() : '';
+        // 只去掉 git 加的结尾换行：工作区路径本身可以以空白结尾。
+        const root = error === null ? stdout.replace(/\n$/, '') : '';
         done(root === '' ? undefined : root);
       },
     );

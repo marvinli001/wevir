@@ -2,7 +2,7 @@
 // 移植自 pingdotgg/t3code apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts（`resultUserFacingError`、`terminalResultError`、`isOverloadedResult`、`terminalStatusFromResult`、`providerFailureFromResult`）
 // 与 packages/provider-core/src/server/failure.ts（`redactUrl`、`replaceUnsafeControlCharacters`、`redactProviderFailureText`、`boundedText`）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；上下文满与用量上限的区分取自 fb9af9e57dcfcf2a8cf74ba0a52031a65eb02dc9，
-// `API Error:` 原文与脱敏取自 55a8fe9a938c61ef6e6bce718c58647ebdb4c88d
+// `API Error:` 原文与脱敏取自 55a8fe9a938c61ef6e6bce718c58647ebdb4c88d；按字素簇截断照 cc8599f901b4e3d6a22c9931a6b15b4f12a08ea7
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：输出 Wevir 的 `turn.settled` / `turn.failed`（错误归成 missing_credentials / provider / unknown），去掉 T3 的失败对象与网关限流的特判。
 //
@@ -71,14 +71,19 @@ function redactFailureText(value: string): string {
     .trim();
 }
 
-/** 脱敏后截到 `maxLength`（截断处加省略号，不切开代理对；T3 的 `boundedText`）。 */
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** 脱敏后截到 `maxLength`（截断处加省略号，不切开字素簇；T3 的 `boundedText`）。 */
 function boundedFailureText(value: string, maxLength: number): string {
   const redacted = redactFailureText(value);
   if (redacted.length <= maxLength) return redacted;
-  let end = Math.max(0, maxLength - 1);
-  const finalCodeUnit = redacted.charCodeAt(end - 1);
-  if (finalCodeUnit >= 0xd800 && finalCodeUnit <= 0xdbff) end -= 1;
-  return `${redacted.slice(0, end)}…`;
+  const limit = Math.max(0, maxLength - 1);
+  let prefix = '';
+  for (const { segment } of graphemeSegmenter.segment(redacted)) {
+    if (prefix.length + segment.length > limit) break;
+    prefix += segment;
+  }
+  return `${prefix}…`;
 }
 
 /** 给人看的第一条错误（T3：`[ede_diagnostic]` 是 CLI 内部的遥测，不当错误显示）。 */

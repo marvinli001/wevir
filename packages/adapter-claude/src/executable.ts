@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/provider/Drivers/ClaudeExecutable.ts（Windows npm 启动脚本 → 包入口）、apps/server/src/provider/ClaudeProvider.ts（`claude --version`）、apps/web/src/onboarding/providerReadiness.logic.ts（安装命令）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；WinGet 的启动脚本照 5ee4fd4f25a5fa009ccf173191eaed507e42e9f6（#32138）
+// 读取 npm / pnpm 启动脚本的目标照 dbb52db1be1174c802d208b1e6442d4704054c51、f3c1efc84a6150e0d875650e03b7674b16da435b（#57357、#57911）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：改写成不依赖 `effect` 的普通 TS；T3 的桌面端读登录 shell 的环境，Wevir 改为在 PATH 之外再找常见的安装位置，并补进交给 claude 的 PATH。
 //
@@ -14,7 +15,7 @@
 // 账号检测报“需要 Git for Windows”（account.ts），不把 `claude` 的原始报错甩给用户。
 
 import { execFile } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { NpmPackageSpec } from '@wevir/runtime-adapter/npm-package';
@@ -131,15 +132,56 @@ export function isWindowsLauncherShim(filePath: string): boolean {
   return ['.cmd', '.bat', '.ps1'].includes(path.win32.extname(filePath).toLowerCase());
 }
 
+const PNPM_LAUNCHER_TARGET = /^@"%~dp0\\([^"%\r\n]+)"[ \t]+%\*[ \t]*\r?$/m;
+const CLAUDE_PACKAGE_EXECUTABLE_SUFFIX =
+  '\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
+/**
+ * npm 给由 node 跑的包 bin 写的 cmd-shim 以 `"%_prog%"  "%dp0%\node_modules\<pkg>\<bin>.js" %*` 结尾：第三方 Claude 包装器
+ * 这样安装，SDK 会用 node 跑这种脚本入口。
+ */
+const NPM_NODE_LAUNCHER_TARGET = /"%_prog%"[ \t]+"%dp0%\\([^"%\r\n]+\.m?js)"[ \t]+%\*/;
+
+function readTextFile(filePath: string): string | undefined {
+  try {
+    return readFileSync(filePath, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function readLauncherTarget(
+  shimPath: string,
+  read: (filePath: string) => string | undefined,
+): string | undefined {
+  const contents = read(shimPath);
+  if (contents === undefined) return undefined;
+  const shimDirectory = path.win32.dirname(shimPath);
+  const pnpmTarget = PNPM_LAUNCHER_TARGET.exec(contents)?.[1];
+  if (pnpmTarget !== undefined) {
+    const executable = path.win32.join(shimDirectory, pnpmTarget);
+    return executable.toLowerCase().endsWith(CLAUDE_PACKAGE_EXECUTABLE_SUFFIX)
+      ? executable
+      : undefined;
+  }
+  const scriptTarget = NPM_NODE_LAUNCHER_TARGET.exec(contents)?.[1];
+  return scriptTarget === undefined ? undefined : path.win32.join(shimDirectory, scriptTarget);
+}
+
 /**
  * 启动脚本对应的包入口（T3 的 `resolveClaudeSdkExecutablePath`）：npm 的新版本带原生的 `bin/claude.exe`，旧版本只有 `cli.js`
- * （SDK 用 JS 运行时跑它）；WinGet 的 `Links\claude.cmd` 转给 `..\Packages` 下包里的原生程序。找不到时原样返回。
+ * （SDK 用 JS 运行时跑它）；WinGet 的 `Links\claude.cmd` 转给 `..\Packages` 下包里的原生程序。第三方包装器的启动脚本指向
+ * 它自己的入口。同目录下的官方入口只给 claude 自己的启动脚本用（全局 npm 把包都放在一起），找不到时原样返回。
  */
 export function resolveWindowsShim(
   shimPath: string,
   exists: (filePath: string) => boolean = isFile,
+  read: (filePath: string) => string | undefined = readTextFile,
 ): string {
   const dir = path.win32.dirname(shimPath);
+  const launcherTarget = readLauncherTarget(shimPath, read);
+  if (launcherTarget !== undefined && exists(launcherTarget)) return launcherTarget;
+  const extension = path.win32.extname(shimPath).toLowerCase();
+  if (path.win32.basename(shimPath).toLowerCase() !== `claude${extension}`) return shimPath;
   for (const entry of [
     ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'],
     ['node_modules', '@anthropic-ai', 'claude-code', 'cli.js'],

@@ -205,6 +205,7 @@ import { pastedContent, relayContent } from './relay.js';
 import {
   RETRY_BUDGET_MS,
   RETRY_RECOVERY_EVENTS,
+  rateLimitExhausted,
   retryExpiredMessage,
   retryRateLimited,
 } from './retry-budget.js';
@@ -6875,12 +6876,17 @@ ${JSON.stringify({ reviewId, action })}`;
 
   /**
    * 引擎在重试（retry-budget.ts）：回合里第一条 `turn.retrying` 排上时限，之后的只记下原因、不延长时限，到时 `#retryExpired`。
-   * 模型重新有输出时 `#handle` 清掉它。
+   * Claude 例外：每次 `api_retry` 都是新的一次尝试，时限从它重新算。模型重新有输出时 `#handle` 清掉它。
    */
   #retrying(runtime: SessionRuntime, turn: TurnRuntime, reason: string | undefined): void {
     if (turn.retry !== undefined) {
       turn.retry.reason = reason;
-      return;
+      if (
+        this.#storage.providers.get(this.#snapshot(runtime).session.providerId)?.kind !== 'claude'
+      ) {
+        return;
+      }
+      clearTimeout(turn.retry.timer);
     }
     const timer = setTimeout(() => {
       this.#retryExpired(runtime, turn).catch(this.#onError);
@@ -6891,8 +6897,8 @@ ${JSON.stringify({ reviewId, action })}`;
 
   /**
    * 回合停在重试里超过时限：引擎不会自己停，Host 停下它（同用户按停止），结算时记为失败（`#turnEnded`）。最后一次重试是请求太多
-   * （429）、来源又是订阅账号时按用量上限记（`usageLimit`，重置时刻从账号的用量里补，找不到就先重读一次），否则是模型服务的错误。
-   * 用户已经按了停止的不管，照常是取消。
+   * （429）、来源又是订阅账号、而且账号的用量确实有用完的窗口时按用量上限记（`usageLimit`，重置时刻从账号的用量里补，先重读一次），
+   * 否则是模型服务的错误。用户已经按了停止的不管，照常是取消。
    */
   async #retryExpired(runtime: SessionRuntime, turn: TurnRuntime): Promise<void> {
     const retry = turn.retry;
@@ -6908,11 +6914,14 @@ ${JSON.stringify({ reviewId, action })}`;
     const account = this.#autoContinue?.account;
     let usageLimit: UsageLimit | undefined;
     if (retryRateLimited(retry.reason) && account?.(providerId) !== undefined) {
-      usageLimit = completeUsageLimit({}, account(providerId));
-      if (usageLimit.resetsAt === undefined && this.#autoContinue?.refreshUsage !== undefined) {
+      if (rateLimitExhausted(account(providerId))) {
+        usageLimit = completeUsageLimit({}, account(providerId));
+      } else if (this.#autoContinue?.refreshUsage !== undefined) {
         await this.#refreshUsage(providerId);
         if (!running()) return;
-        usageLimit = completeUsageLimit({}, account(providerId));
+        if (rateLimitExhausted(account(providerId))) {
+          usageLimit = completeUsageLimit({}, account(providerId));
+        }
       }
     }
     turn.retryExpired = {

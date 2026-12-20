@@ -7,7 +7,8 @@
 // 25dde99a5199b89641ea0b5aef556033ea9201fb（#24254，服务端工具结果与错误）、159a914d6b99e6844f2796da44a6dee101f35d59（#22654，压缩预留 33,000 token）；
 // 4aead9e6d99243c4f000df07222308c62022bb6f（#33575，显示不了的 elicitation 回 cancel）、ff599f0bef9c09398e6a08f03073426825c33e64（#34821）与
 // 72ddc3ee32e55fddc170a811b6e0199cd4968f6e（#37355，子 agent 结果去掉 Claude Code 给父模型的包装）、9e716b694ae38c0598251baee553704bdb38e9c0（#34822，恢复的会话等 MCP 服务连上）、
-// 729f6757d91d9c45614150da297ea7d919bbe81d（#20276，子 agent 同一请求的快照取各项的最大值）
+// 729f6757d91d9c45614150da297ea7d919bbe81d（#20276，子 agent 同一请求的快照取各项的最大值）、
+// 580601b9f02b370625421c38e88b830f21e63cb8（#58077，WebFetch 结果显示抓取摘要）
 // Copyright (c) 2026 T3 Tools Inc.
 // 缓存到期计算参考同文件 a03648901640216a154d387cfb2cdec268e6527e（MIT，#21682）。
 // 修改：改写成不依赖 `effect` 的普通 TS，实现 Wevir 的 `AgentRuntimeAdapter`；插话用 priority next（T3 用 now）；关掉后台任务；不移植 T3 编排专用的部分（唤醒回合、prompt 回声的门控、后台任务名单、goal、回滚、编排用的 MCP 工具）。
@@ -112,7 +113,7 @@ import {
   type TaskList,
   todoWriteItems,
 } from './todos.js';
-import { claudeToolDisplay, isSubagentTool } from './tool-display.js';
+import { claudeToolDisplay, isSubagentTool, normalizeToolName } from './tool-display.js';
 import {
   isAbortedResult,
   resultFailure,
@@ -2828,7 +2829,17 @@ export class ClaudeAdapter implements AgentRuntimeAdapter {
         (fields.type === 'tool_result' ? undefined : JSON.stringify(fields.content));
       const child = session.children.get(toolCallId);
       // 子 agent 的结果只显示报告（父会话的工具输出与子会话补的回答都是）。
-      const text = child !== undefined && raw !== undefined ? subagentReport(raw) : raw;
+      let text = child !== undefined && raw !== undefined ? subagentReport(raw) : raw;
+      const tool = owner.tools.get(toolCallId);
+      // WebFetch 的结构化结果在 `result` 字段里带抓取摘要，旁边是 HTTP 元数据；显示摘要而不是整个 JSON（T3 #58077）。
+      if (
+        child === undefined &&
+        tool !== undefined &&
+        normalizeToolName(tool.name) === 'webfetch'
+      ) {
+        const summary = record(structured).result;
+        if (typeof summary === 'string') text = summary;
+      }
       const resultType = record(fields.content).type;
       const failed =
         fields.is_error === true ||
@@ -2853,7 +2864,6 @@ export class ClaudeAdapter implements AgentRuntimeAdapter {
         ...(text !== undefined && boundedToolOutput(text)),
         ...(images !== undefined && { images }),
       });
-      const tool = owner.tools.get(toolCallId);
       if (tool !== undefined && status === 'completed' && TASK_TOOLS.has(tool.name)) {
         const tasks = applyTaskTool(owner.tasks, tool.name, tool.input, structured);
         if (tasks !== undefined) {

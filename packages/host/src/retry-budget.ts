@@ -1,9 +1,14 @@
+import { type AccountState, rateLimitWindows } from '@wevir/protocol';
 import type { AgentEvent } from '@wevir/runtime-adapter';
 
 // 重试的时限（照 T3 Code 362ac8d、66a40c7、00766e2，#33130、#29208、#33152）：引擎报 `turn.retrying` 之后可能再也不恢复——Codex
 // 等网络时不计次数一直等，Claude 一次挂住的请求就能等好几分钟——回合一直停在“正在重新连接”。Host 替所有引擎管一个时限：从回合
 // 里第一条 `turn.retrying` 算起，之后的重试都算在同一个时限里，模型重新有输出时清掉；到时停下回合、记为失败。会话这边（计时、
 // 停下、结算）在 session-manager.ts。
+//
+// Claude 例外（T3 Code 5dea97de4，#48013）：它的 CLI 自己按 `max_retries` 限制连续失败，一次挂住的请求可以等好几分钟，所以时限按
+// 最后一次 `api_retry` 重新算，不是从第一条算起；其余引擎（Codex 等）仍从第一条重试算起。429 重试只在账号用量确实耗尽时才算
+// 用量上限（T3 Code 374996a84，#54416）。
 
 /** 回合停在重试里最多多久（T3 的 `PROVIDER_RETRY_BUDGET_MS`）。恢复了的重试一般在 75 秒内重新有输出。 */
 export const RETRY_BUDGET_MS = 10 * 60_000;
@@ -34,6 +39,20 @@ export function retryRateLimited(reason: string | undefined): boolean {
       reason,
     )
   );
+}
+
+/**
+ * 账号最近的用量里有没有用完的窗口（`usedPercent` 到 100，且没到重置时刻或不知道重置时刻）。429 重试到时停下的回合只有这时才
+ * 按用量上限记（T3 Code 374996a84，#54416）：限流与额度用完是两回事。
+ */
+export function rateLimitExhausted(account: AccountState | undefined, now = Date.now()): boolean {
+  for (const window of rateLimitWindows(account)) {
+    if (window.usedPercent < 100) continue;
+    if (window.resetsAt === undefined) return true;
+    const at = Date.parse(window.resetsAt);
+    if (Number.isNaN(at) || at > now) return true;
+  }
+  return false;
 }
 
 /** 停下回合时 `engine.error` 的说明，带最后一次重试的原因。 */

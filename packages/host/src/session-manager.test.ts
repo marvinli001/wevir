@@ -3229,6 +3229,66 @@ describe('SessionManager：重连进度与额度恢复后自动继续（0.119.0�
     expect(snapshot(h, id).session.autoContinue).toEqual({ turnId, resumeAt: expect.any(String) });
   });
 
+  it('429 重试到时、账号的用量没有用完的窗口：记为模型服务错误，不按用量上限、不排自动继续', async () => {
+    const account: AccountState = {
+      kind: 'chatgpt',
+      status: 'signed_in',
+      rateLimits: { primary: { usedPercent: 40, windowMinutes: 300 } },
+    };
+    const refreshUsage = vi.fn(async () => {});
+    const { h, id, retrying } = await waitingTurn({
+      retryBudgetMs: 50,
+      autoContinue: { account: () => account, refreshUsage },
+    });
+    retrying('rate_limit (HTTP 429)');
+    await waitForState(h, id, 'idle');
+    expect(refreshUsage).toHaveBeenCalledWith('deepseek-official');
+    expect(ofType(h, id, 'turn.finished')[0]?.payload.outcome).toBe('failed');
+    const error = ofType(h, id, 'engine.error')[0]?.payload;
+    expect(error).toMatchObject({ category: 'provider' });
+    expect(error).not.toHaveProperty('usageLimit');
+    expect(snapshot(h, id).session.autoContinue).toBeUndefined();
+  });
+
+  it('Claude 的重试：每次 turn.retrying 重新计时，连续重试超过时限也不停', async () => {
+    const h = setup({ manager: { retryBudgetMs: 120 } });
+    h.storage.providers.insert({
+      id: 'claude',
+      kind: 'claude',
+      displayName: 'Claude',
+      models: [],
+      defaultModelId: 'claude-opus-5-5',
+      createdAt: T0,
+      updatedAt: T0,
+    });
+    const injected = new EventHub<AgentEvent>();
+    const subscribe = h.adapter.subscribe.bind(h.adapter);
+    vi.spyOn(h.adapter, 'subscribe').mockImplementation((engineSessionId) =>
+      withInjected(subscribe(engineSessionId), injected, engineSessionId),
+    );
+    const id = (await h.manager.create({ workspaceId: 'ws_1', providerId: 'claude' })).id;
+    const engineSessionId = h.storage.sessions.get(id)?.engineSessionId as string;
+    await send(h, id, 'ask');
+    await vi.waitFor(() => expect(ofType(h, id, 'question.requested')).toHaveLength(1));
+    const retrying = (attempt: number) =>
+      injected.emit({
+        type: 'turn.retrying',
+        engineSessionId,
+        attempt,
+        maxAttempts: 5,
+        reason: 'server_error (HTTP 503)',
+      });
+    retrying(1);
+    await delay(80);
+    retrying(2);
+    await delay(80);
+    // 从第一条算已经过了 160 ms，超过 120 ms 的时限。
+    expect(state(h, id)).toBe('running');
+    await waitForState(h, id, 'idle');
+    expect(ofType(h, id, 'turn.finished')[0]?.payload.outcome).toBe('failed');
+    expect(ofType(h, id, 'engine.error')[0]?.payload.message).toContain('HTTP 503');
+  });
+
   it('用量上限的失败找不到重置时刻：先重读账号的用量再记下，之后的事件排在它后面', async () => {
     const resetsAt = new Date(Date.now() + 60 * 60_000).toISOString();
     let account: AccountState = { kind: 'chatgpt', status: 'signed_in' };
