@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/web/src/components/diffs/DiffCommentAnnotation.tsx、commentSubmitShortcut.ts
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8
+// Shift / Alt 组合键不提交照 93fe0b6f6c4544437916a8a9c025bf601ca6a4d4（#49976）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：文案走 Wevir 的 i18n；去掉 secondaryAction 与外部受控的草稿；保存中禁用按钮；已存的批注加位置状态（已移动、已过期）的
 // 角标；外形是 Wevir 的卡片（行号、状态、正文），组件与颜色换成 Wevir 的。
@@ -20,12 +21,17 @@ import { IS_MAC } from '@/lib/shortcuts';
 
 /** ⌘/Ctrl+Enter 提交（T3 isCommentSubmitShortcut）。 */
 export function isCommentSubmitShortcut(
-  event: { key: string; metaKey: boolean; ctrlKey: boolean },
+  event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
   value: string,
   pending: boolean,
 ): boolean {
   return (
-    !pending && (event.metaKey || event.ctrlKey) && event.key === 'Enter' && value.trim().length > 0
+    !pending &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key === 'Enter' &&
+    value.trim().length > 0
   );
 }
 

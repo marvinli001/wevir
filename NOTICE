@@ -320,6 +320,7 @@ Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf0
       <- apps/server/src/vcs/GitVcsDriverCore.ts
          apps/server/src/checkpointing/Diffs.ts
          apps/server/src/vcs/GitVcsDriver.ts
+         （未跟踪文件中途消失照 005df83e01c895a4b33aafed0c564bfccd0a897d，#55967）
   packages/host/src/checkpoints.ts
       <- apps/server/src/vcs/GitVcsDriver.ts
          apps/server/src/orchestration-v2/CheckpointService.ts
@@ -328,6 +329,9 @@ Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf0
          （落盘设置，来源提交 55ba1baa559ee73b9db177da07f56000774371f2）
   apps/desktop/src/renderer/src/layout/panes/changes-pane.tsx
       <- apps/web/src/components/DiffPanel.tsx
+  apps/desktop/src/renderer/src/changes/diff-comment.tsx
+      <- apps/web/src/components/diffs/DiffCommentAnnotation.tsx
+         apps/web/src/components/diffs/commentSubmitShortcut.ts
   apps/desktop/src/renderer/src/changes/styled-code-view.tsx
       <- apps/web/src/components/diffs/StyledDiffCodeView.tsx
   apps/desktop/src/renderer/src/changes/diff-worker-pool.tsx
@@ -393,6 +397,8 @@ Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf0
          apps/server/src/orchestration-v2/ContextHandoffDelivery.ts
          packages/provider-core/src/server/handoffBudget.ts
          docs/internals/context-handoffs.md
+         （/compact、最后一条文件改动与斜杠命令照 5d530b31062d40515fc6a6fc6c23fe221f037874、
+         4c2519d0d4aa6bcb2bd04cd21ab380a11f2a7ec7、a42329e46c73b29c096d71fecf3b01113ada87c2）
   packages/host/src/app-tools.ts、app-mcp.ts（做法）
       <- apps/server/src/mcp/toolkits/orchestrator/tools.ts
          apps/server/src/mcp/OrchestratorMcpService.ts
@@ -465,6 +471,9 @@ Claude Agent 引擎（packages/adapter-claude）移植的文件（左边是 Wevi
   packages/adapter-claude/src/permissions.ts、tool-display.ts、todos.ts、turn-result.ts
       <- apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
          packages/provider-core/src/server/failure.ts（turn-result.ts 的报错脱敏）
+  packages/host/src/retry-budget.ts、session-manager.ts（重试时限、429 用量上限）
+      <- apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts、CodexAdapterV2.ts
+         （5dea97de40d63e89da137e3132775167d78557e4、374996a84ba6f15bb03e6a89dd4401ad5b1900f7）
 
 2026-11-03 的补充移植：Claude 服务端工具结果与压缩预留取自 T3 Code
 25dde99a5199b89641ea0b5aef556033ea9201fb / 159a914d6b99e6844f2796da44a6dee101f35d59

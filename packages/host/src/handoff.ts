@@ -2,7 +2,8 @@
 // 改写自 pingdotgg/t3code apps/server/src/orchestration-v2/ContextHandoffService.ts、packages/provider-core/src/server/handoffBudget.ts、
 // apps/server/src/orchestration-v2/ContextHandoffDelivery.ts 与 docs/internals/context-handoffs.md
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；开头说明列出省掉的条目照 9f1e97de60e4757a091898dd112fa282f1ed7611；原生命令照 packages/provider-acp/src/server/adapter.ts
-// bd438fb315ffae6cb42e03d24291983ebe4e75bb
+// bd438fb315ffae6cb42e03d24291983ebe4e75bb；只发 /compact 不算用户指令照 5d530b31062d40515fc6a6fc6c23fe221f037874（#58638），
+// 挤满时保留最后一条文件改动照 4c2519d0d4aa6bcb2bd04cd21ab380a11f2a7ec7（#54975），历史里的斜杠命令加词连接符照 a42329e46c73b29c096d71fecf3b01113ada87c2（#49005）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：从 Wevir 的事件库整理历史（用户消息、助手回答、命令、改动的文件、回合错误、清单、之前的接力），不用 Effect；预算
 // （16 000 字节）、条目的取舍顺序（最近的用户消息、最近的回答、第一条用户消息，再从新到旧）与两种方式照 T3；每条文本照 T3
@@ -54,6 +55,19 @@ export interface HistoryItem {
   role: 'user' | 'assistant';
   kind: HistoryItemKind;
   text: string;
+  /** 只是 `/compact` 的本地压缩命令，不算用户的新指令。 */
+  compactionCommand?: true;
+}
+
+const COMPACT_COMMAND = '/compact';
+
+/** 只请求旧引擎压缩上下文的 `/compact`（没有附件）；带文件或图片时是普通消息。 */
+function isBareCompactCommand(content: readonly UserContentPart[]): boolean {
+  return (
+    content.length > 0 &&
+    content.every((part) => part.type === 'text' && part.pasted !== true) &&
+    contentText(content).toLowerCase() === COMPACT_COMMAND
+  );
 }
 
 /**
@@ -95,6 +109,9 @@ export function historyItems(
             role: 'user',
             kind: 'user_message',
             text,
+            ...(isBareCompactCommand(event.payload.content) && {
+              compactionCommand: true as const,
+            }),
           });
         }
         break;
@@ -244,7 +261,13 @@ export function compactText(text: string, max = HANDOFF_ITEM_CHARS): string {
 /** 摘要里的一条。 */
 function renderItem(item: HistoryItem): string {
   const turn = item.turnId === undefined ? '' : `; turn=${item.turnId}`;
-  return `[${item.role}; ${item.kind}; item=${item.itemId}${turn}]\n${compactText(item.text)}`;
+  return `[${item.role}; ${item.kind}; item=${item.itemId}${turn}]\n${quoteSlashCommands(compactText(item.text))}`;
+}
+
+// Antigravity 的 agy 会执行提示词里任意位置认得的斜杠命令，词连接符让历史里的命令失效。
+const QUOTED_SLASH_COMMAND = /(?<=^|\s)\/(?=[^\s/]+(?:\s|$))/gu;
+function quoteSlashCommands(text: string): string {
+  return text.replace(QUOTED_SLASH_COMMAND, '/\u2060');
 }
 
 /** 用户为这次接力选入的一条记忆笔记（0.59.0），整条放进材料。 */
@@ -414,12 +437,20 @@ function assembleSections(
           text: renderItem(item),
           source: { kind: 'history', sessionId: input.sessionId, itemId: item.itemId },
         })),
-        select: () => [
-          items.findLastIndex((item) => item.kind === 'user_message'),
-          items.findLastIndex((item) => item.kind === 'assistant_message'),
-          items.findIndex((item) => item.kind === 'user_message'),
-          ...items.map((_, index) => items.length - 1 - index),
-        ],
+        select: () => {
+          const isInstruction = (item: HistoryItem) =>
+            item.kind === 'user_message' && item.compactionCommand !== true;
+          return [
+            items.findLastIndex(isInstruction),
+            items.findLastIndex((item) => item.kind === 'assistant_message'),
+            items.findIndex(isInstruction),
+            items.findLastIndex(
+              (item) => item.kind !== 'user_message' && item.kind !== 'assistant_message',
+            ),
+            items.findLastIndex((item) => item.kind === 'file_change'),
+            ...items.map((_, index) => items.length - 1 - index),
+          ];
+        },
       },
     ],
   });

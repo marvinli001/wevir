@@ -103,6 +103,28 @@ describe('historyItems', () => {
     ]);
     expect(items[0]).toMatchObject({ itemId: 'e2', seq: 2, turnId, role: 'user' });
   });
+
+  it('不带附件的 /compact 标成压缩命令，带图片的照常是用户指令', () => {
+    seq = 0;
+    const message = (content: unknown[]) =>
+      event('user.message', { turnId: 'trn_1', content, sentBy: identity });
+    const items = historyItems([
+      message([{ type: 'text', text: '  /Compact ' }]),
+      message([
+        { type: 'text', text: '/compact' },
+        { type: 'image', attachmentId: 'a1' },
+      ]),
+      message([{ type: 'text', text: '/compact', pasted: true }]),
+    ]);
+    expect(items[0]).toMatchObject({
+      kind: 'user_message',
+      text: '/Compact',
+      compactionCommand: true,
+    });
+    expect(items[1]).toMatchObject({ kind: 'user_message' });
+    expect(items[1]?.compactionCommand).toBeUndefined();
+    expect(items[2]?.compactionCommand).toBeUndefined();
+  });
 });
 
 describe('compactText', () => {
@@ -478,6 +500,69 @@ describe('assembleHandoff', () => {
     expect(delta.context).toContain(
       'Nothing new happened in the conversation since you last saw it.',
     );
+  });
+
+  it('不带附件的 /compact 不算用户指令，不会挤掉真正的最新指令', () => {
+    const instruction = item(2, 'user_message', '问'.repeat(HANDOFF_ITEM_CHARS));
+    const compact: HistoryItem = {
+      ...item(4, 'user_message', '/compact'),
+      compactionCommand: true,
+    };
+    const single = material(
+      assembleHandoff({
+        ...base,
+        strategy: FULL_THREAD_SUMMARY,
+        items: [instruction],
+        historyTool: false,
+      }),
+    );
+    const result = material(
+      assembleHandoff({
+        ...base,
+        strategy: FULL_THREAD_SUMMARY,
+        items: [instruction, compact],
+        historyTool: false,
+        budget: single.bytes,
+      }),
+    );
+    expect(result.context).toContain('item=e2');
+    expect(result.context).not.toContain('item=e4');
+  });
+
+  it('预算挤满时保留最后一条文件改动', () => {
+    const items = [
+      item(1, 'file_change', 'File change: src/a.ts'),
+      ...Array.from({ length: 30 }, (_, index) =>
+        item(
+          index + 2,
+          index % 2 === 0 ? 'user_message' : 'assistant_message',
+          `第 ${index + 1} 条 ${'字'.repeat(200)}`,
+        ),
+      ),
+    ];
+    const result = material(
+      assembleHandoff({
+        ...base,
+        strategy: FULL_THREAD_SUMMARY,
+        items,
+        historyTool: false,
+        budget: 9000,
+      }),
+    );
+    expect(result.omittedItems).toBeGreaterThan(0);
+    expect(result.context).toContain('[assistant; file_change; item=e1]');
+  });
+
+  it('历史里的斜杠命令加词连接符，路径不受影响', () => {
+    const result = material(
+      assembleHandoff({
+        ...base,
+        strategy: FULL_THREAD_SUMMARY,
+        items: [item(2, 'user_message', '执行 /deploy 再看 /usr/local/bin 和 https://x/y')],
+        historyTool: false,
+      }),
+    );
+    expect(result.context).toContain('执行 /\u2060deploy 再看 /usr/local/bin 和 https://x/y');
   });
 });
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/vcs/GitVcsDriverCore.ts、apps/server/src/checkpointing/Diffs.ts、apps/server/src/vcs/GitVcsDriver.ts
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8
+// 未跟踪文件在读取中途消失照 005df83e01c895a4b33aafed0c564bfccd0a897d（#55967）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：改写成 Wevir 的协议（0.20.0）与 Node 的 child_process。取自 GitVcsDriverCore.ts 的 prepareReviewIndex /
 // prepareUntrackedReviewIndex（复制索引、intent-to-add 未跟踪文件，让对一个提交的 diff 把它们算作新文件）、
@@ -13,7 +14,7 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
-import { copyFile, mkdtemp, readFile, realpath, rm, stat, utimes } from 'node:fs/promises';
+import { copyFile, lstat, mkdtemp, readFile, realpath, rm, stat, utimes } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
@@ -651,6 +652,17 @@ async function prepareReviewIndex(repo: RepoInfo): Promise<ReviewIndex> {
   }
   const toAdd = paths.filter((path) => !stagedDeletions.has(path));
   if (toAdd.length === 0) return none;
+  // ls-files 之后被删掉的文件会让整条 git add 失败（整个 diff 跟着变成“不是仓库”）：只加还在的。
+  const existing = async (candidates: readonly string[]) => {
+    const checked = await Promise.all(
+      candidates.map(async (path) =>
+        (await lstat(join(repo.cwd, path)).catch(() => undefined)) === undefined ? undefined : path,
+      ),
+    );
+    return checked.filter((path): path is string => path !== undefined);
+  };
+  const live = await existing(toAdd);
+  if (live.length === 0) return none;
 
   const dir = await mkdtemp(join(tmpdir(), 'wevir-diff-'));
   const cleanup = () => rm(dir, { recursive: true, force: true });
@@ -671,19 +683,35 @@ async function prepareReviewIndex(repo: RepoInfo): Promise<ReviewIndex> {
       await git(repo, ['read-tree', '--empty'], { env });
     }
     await git(repo, [...tempIndex, 'update-index', '--no-split-index'], { env });
-    await git(
-      repo,
-      [
-        ...tempIndex,
-        '--literal-pathspecs',
-        'add',
-        '--intent-to-add',
-        '--pathspec-from-file=-',
-        '--pathspec-file-nul',
-      ],
-      { env, stdin: `${toAdd.join('\0')}\0` },
-    );
-    return { env, untracked: new Set(toAdd), skipped: [], cleanup };
+    let pending = live;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await git(
+          repo,
+          [
+            ...tempIndex,
+            '--literal-pathspecs',
+            'add',
+            '--intent-to-add',
+            '--pathspec-from-file=-',
+            '--pathspec-file-nul',
+          ],
+          { env, stdin: `${pending.join('\0')}\0` },
+        );
+        return { env, untracked: new Set(pending), skipped: [], cleanup };
+      } catch {
+        if (attempt >= 1) {
+          // 路径刚被忽略或删掉时 git add 整条失败：不要未跟踪文件，已跟踪的 diff 照常给。
+          await cleanup();
+          return none;
+        }
+        pending = await existing(pending);
+        if (pending.length === 0) {
+          await cleanup();
+          return none;
+        }
+      }
+    }
   } catch (error) {
     await cleanup();
     throw error;
