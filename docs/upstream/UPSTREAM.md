@@ -24,7 +24,7 @@ Zuv 品牌标志于 2026-11-15 按 `wevir-zuv` 提交 `55105bd935b13931713c4df6b
 | `openwork` | https://github.com/different-ai/openwork | `dev` | `ad22cdc2217370f28f24f0f8758016c2921e3c73` | 2026-10-11 | 2026-10-12 | **`ee/` 之外 MIT；`ee/` 为 OpenWork EE License（非开源）** |
 | `paseo` | https://github.com/getpaseo/paseo | `main` | `dc7bc8db124e837ba909ffd3b4b20e16adaebe24` | 2026-10-12 | 2026-10-12 | **Apache-2.0**（少数第三方组件 MIT） |
 | `codex`（OpenAI Codex） | https://github.com/openai/codex | tag `rust-v0.167.1` | `0a94398fa60c4fac0e7659e4213a0a36e613dd46` | 2026-11-10 | 2026-11-12 | **Apache-2.0**，带 `NOTICE`（见 §2.4） |
-| `t3code`（T3 Code） | https://github.com/pingdotgg/t3code | `main` | `6b7027b1f43eebc4c7edf5304236a0775b2d8928` | 2026-11-16 | 2026-11-16 | **MIT**（见 §2.5） |
+| `t3code`（T3 Code） | https://github.com/pingdotgg/t3code | `main` | `78289b253a1248d57201ef14d4927acb95bb7f76` | 2026-12-20 | 2026-12-20 | **MIT**（见 §2.5） |
 | `opencode` | https://github.com/sst/opencode（现为 anomalyco/opencode） | tag `v1.19.3` | `e3c4eb242585dcd77be1a867391b7c25fd47ce52` | 2026-10-16 | 2026-10-17 | **MIT**（见 §2.6） |
 | `idb`（facebook/idb） | https://github.com/facebook/idb | `main` | `14baeffc8f681380527c400a8184512b746ee918` | 2026-10-23 | 2026-10-24 | **MIT**（见 §2.7） |
 
