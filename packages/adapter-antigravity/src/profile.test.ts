@@ -89,6 +89,8 @@ describe('antigravityEnvironment', () => {
       HOME: '/home/me',
       GEMINI_HOME: profile.geminiHome,
       AGY_ACP_FORCE_FILE_STORAGE: '1',
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      SSH_CONNECTION: '127.0.0.1 0 127.0.0.1 0',
       BROWSER: profile.browserCommand,
       PYTHONUNBUFFERED: '1',
       ELECTRON_RUN_AS_NODE: '1',
@@ -189,9 +191,15 @@ describe.skipIf(process.platform === 'win32')('prepareAntigravityProfile', () =>
     rmSync(cliLink);
     symlinkSync(path.join(dir, 'elsewhere'), cliLink, 'dir');
     await prepare(warnings);
-    expect(readlinkSync(cliLink)).toBe(cliSkills);
+    // 用户自己建的软链（指向别处）不动，用户目录消失时也不删。
+    expect(readlinkSync(cliLink)).toBe(path.join(dir, 'elsewhere'));
 
     rmSync(cliSkills, { recursive: true });
+    await prepare(warnings);
+    expect(readlinkSync(cliLink)).toBe(path.join(dir, 'elsewhere'));
+
+    rmSync(cliLink);
+    symlinkSync(cliSkills, cliLink, 'dir');
     await prepare(warnings);
     expect(() => lstatSync(cliLink)).toThrow();
     expect(warnings).toEqual([]);

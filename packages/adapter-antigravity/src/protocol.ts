@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/provider/acp/AntigravityProtocol.ts（interaction_* 提问、工具负载的截断、原生命令字段、
 // start_subagent / invoke_subagent 的识别）
-// 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；invoke_subagent 照 4432fbef71817c279290f86549be660af25005f2
+// 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；invoke_subagent 照 4432fbef71817c279290f86549be660af25005f2；
+// stdout/stderr 分开报时的合并照 78289b253a1248d57201ef14d4927acb95bb7f76（#58095）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect Schema 改写成手写检查；提问报成 Wevir 的 UserQuestion（回答是选项的 label，重名的 label 后面带选项 ID 以便
 // 区分）；工具调用换成 Wevir 的 ToolDisplay；T3 的“允许一次 / 本会话 / 拒绝”取舍与安全提示不移植（Wevir 原样转交引擎给的
@@ -223,6 +224,15 @@ function nativeOutput(rawOutput: unknown): string | undefined {
   if (!isRecord(rawOutput)) return undefined;
   const command = rawOutput.combinedOutput ?? rawOutput.combined_output;
   if (typeof command === 'string') return boundText(command);
+  // 有的运行体把 stdout 与 stderr 分开报：两段都留下。
+  if (typeof rawOutput.stdout === 'string' && rawOutput.stdout.length > 0) {
+    const stderr = typeof rawOutput.stderr === 'string' ? rawOutput.stderr : '';
+    return boundText(
+      stderr.length > 0
+        ? `${rawOutput.stdout}${rawOutput.stdout.endsWith('\n') ? '' : '\n'}${stderr}`
+        : rawOutput.stdout,
+    );
+  }
   for (const field of RAW_OUTPUT_TEXT_FIELDS) {
     const value = rawOutput[field];
     const text =

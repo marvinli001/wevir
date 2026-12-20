@@ -156,6 +156,11 @@ describe('工具展示', () => {
     expect(
       copilotToolDisplay('Execute shell command', { command: 'pnpm test' }, update('execute')),
     ).toMatchObject({ kind: 'shell', command: 'pnpm test' });
+    expect(copilotToolDisplay('rg', { pattern: 'needle' }, update('read'))).toEqual({
+      kind: 'search',
+      query: 'needle',
+      summary: 'needle',
+    });
     expect(copilotToolDisplay('mcp__github__search', {}, update('other'))).toEqual({
       kind: 'unknown',
       mcpServer: 'github',

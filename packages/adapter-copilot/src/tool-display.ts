@@ -20,6 +20,7 @@ const KINDS: Readonly<Record<string, ToolDisplayKind>> = {
   applypatch: 'edit',
   grep: 'search',
   glob: 'search',
+  rg: 'search',
   websearch: 'search',
   webfetch: 'fetch',
   fetch: 'fetch',

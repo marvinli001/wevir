@@ -4,6 +4,8 @@
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；之后的修复取自 a6e2236c4d4ed2f655c42e1766b8c79214ff4075（skills 目录不在时
 // 不留悬空链接，运行体留下的空占位目录换成链接）、385851d7fedc645d3ecf6363135c3c8c35c32b2d（钩子核对放宽到 30 s）、
 // 12085f0b0c1229198bbcbf47c63135f4931936f6（不传 CHROME_CRASHPAD_PIPE_NAME）
+// 78289b253a1248d57201ef14d4927acb95bb7f76：e70183848（#55951，强制文件凭据存储与 SSH_CONNECTION）、
+// 65d12d5dd（#59029，保留用户自己的软链）
 // 原生 CLI 的私有 app-data-dir 参数参考 6b7027b1f43eebc4c7edf5304236a0775b2d8928（antigravityAuthSupport.ts）。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect 改写成普通 TS；只保留个人 Google 账号登录（oauth-personal），不做 T3 的 API Key、Gemini Enterprise 与
@@ -65,6 +67,7 @@ const REMOVED_ENVIRONMENT_KEYS = new Set([
   'AGY_ACP_ENABLE_OAUTH',
   'GEMINI_HOME',
   'AGY_ACP_FORCE_FILE_STORAGE',
+  'AGY_CLI_FORCE_FILE_TOKEN_STORAGE',
   'AGY_CLI_DISABLE_AUTO_UPDATE',
   'ANTIGRAVITY_HARNESS_PATH',
   'BROWSER',
@@ -137,6 +140,9 @@ export function antigravityEnvironment(
     ...antigravityBaseEnvironment(baseEnv),
     GEMINI_HOME: profile.geminiHome,
     AGY_ACP_FORCE_FILE_STORAGE: '1',
+    // 1.5.30+ 的 CLI 在终端会话里拒绝 `--login`：强制凭据存到 profile 里的文件，登录、聊天与登出都用同一份。
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    SSH_CONNECTION: baseEnv.SSH_CONNECTION || '127.0.0.1 0 127.0.0.1 0',
     BROWSER: profile.browserCommand,
     PYTHONUNBUFFERED: '1',
     // BROWSER 钩子用的是 Host 自己的可执行文件：Electron 里要以 Node 运行。
@@ -286,22 +292,26 @@ async function linkUserSkills(
   for (const [index, link] of links.entries()) {
     const target = targets[index] as string;
     try {
+      const parent = path.dirname(link);
+      const isSymlink = (candidate: string) =>
+        fsp.lstat(candidate).then(
+          (stats) => stats.isSymbolicLink(),
+          () => false,
+        );
+      // 用户自己把上级目录换成了软链：不动，免得把链接建到别处或删掉用户的链接。
+      if ((await isSymlink(parent)) && parent !== geminiHome) continue;
       const present = await fsp.stat(target).then(
         (stats) => stats.isDirectory(),
         () => false,
       );
-      // 运行体自己会建这两个目录，而 mkdir 遇到悬空的链接会失败。
+      // 运行体自己会建这两个目录，而 mkdir 遇到悬空的链接会失败；只删我们自己建的绝对链接，用户的软链留着。
       if (!present) {
-        const linked = await fsp.readlink(link).then(
-          () => true,
-          () => false,
-        );
-        if (linked) await fsp.rm(link, { force: true });
+        const previous = await fsp.readlink(link).catch(() => undefined);
+        if (previous === target) await fsp.rm(link, { force: true });
         continue;
       }
       const existing = await fsp
         .readlink(link)
-        .then((value): string | undefined => path.resolve(path.dirname(link), value))
         .catch(async (error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') return undefined;
           // 空目录是运行体在没有链接时启动留下的占位；rmdir 不删非空目录，期间加进去的内容不会丢。
@@ -310,9 +320,9 @@ async function linkUserSkills(
           });
           return undefined;
         });
-      if (existing === target) continue;
-      if (existing !== undefined) await fsp.rm(link, { force: true });
-      await fsp.mkdir(path.dirname(link), { recursive: true });
+      // 已有链接（指向用户的 skills，或是我们建的）就留着；只有空占位目录会走到这里。
+      if (existing !== undefined) continue;
+      await fsp.mkdir(parent, { recursive: true });
       await fsp.symlink(target, link, platform === 'win32' ? 'junction' : 'dir');
     } catch (error) {
       warn?.('Antigravity 用户 skills 没有链进 profile', {

@@ -476,6 +476,9 @@ iOS 模拟器的 helper（2026-10-24）移植自 facebook/idb，MIT，`Copyright
 | `packages/adapter-antigravity/src/installation.ts` | T3 Code `apps/server/src/provider/AntigravityInstallation.ts` | `c55db3e9c7`（#30189） | MIT | 改写（2026-11-17）：darwin-x64 解包后、校验前用 `codesign --force --sign -` 重签运行体与 harness，`.install-complete.json` 记重签后的大小；签名失败时安装失败、不启用 |
 | `packages/adapter-antigravity/src/profile.ts` | T3 Code `apps/server/src/provider/antigravityAuthSupport.ts`（`buildAntigravityAcpSpawnInput`） | `6b7027b1f43eebc4c7edf5304236a0775b2d8928` | MIT | 改写：原生 CLI 通过 `agy acp --gemini-dir <profile> --app-data-dir antigravity-acp` 复用旧版的个人 Google 登录与会话目录 |
 | `packages/adapter-antigravity/src/session-meta.ts` | T3 Code `apps/server/src/provider/acp/AntigravityAcpSupport.ts`（`antigravityAppendsSystemPrompt`、`antigravitySessionMeta`） | `6b7027b1f43eebc4c7edf5304236a0775b2d8928` | MIT | 改写：按 `initialize` 声明的能力决定是否附加 `systemPrompt.append`，保留 1.4.5 旧运行体兼容。`run_workflow` 的文件副作用修正只用于受影响的旧版 |
+| `packages/adapter-antigravity/src/profile.ts` | T3 Code `apps/server/src/provider/antigravityAuthSupport.ts` | `78289b253a1248d57201ef14d4927acb95bb7f76`（#55951、#59029） | MIT | 改写（2026-12-20）：接口环境强制文件凭据存储（`AGY_CLI_FORCE_FILE_TOKEN_STORAGE` 与 `SSH_CONNECTION`）；已有软链与自定义的上级软链不动，只清理自己建的悬空链接 |
+| `packages/adapter-antigravity/src/protocol.ts` | T3 Code `packages/provider-acp/src/server/adapter.ts`（`textFromUnknown`） | `78289b253a1248d57201ef14d4927acb95bb7f76`（#58095） | MIT | 改写（2026-12-20）：`rawOutput` 把 stdout 与 stderr 分开报时两段都留下 |
+| `packages/adapter-copilot/src/tool-display.ts` | T3 Code `packages/provider-acp-registry/src/server/copilotAcp.ts`（搜索工具表） | `78289b253a1248d57201ef14d4927acb95bb7f76`（#38512） | MIT | 改写（2026-12-20）：`rg` 也归为文件搜索 |
 
 ### 4.1 其他第三方来源的文件
 
