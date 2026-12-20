@@ -215,7 +215,10 @@ export function UserMessageEditor({
   };
 
   return (
-    <div className="w-full max-w-[85%] rounded-xl border border-border bg-card p-2" data-editing>
+    <div
+      className="w-full max-w-[85%] rounded-xl border border-border bg-card p-2 focus-within:border-input"
+      data-editing
+    >
       <EditContent
         content={content}
         editor={{

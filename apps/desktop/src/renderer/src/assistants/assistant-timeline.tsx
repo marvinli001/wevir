@@ -799,7 +799,7 @@ function ThreadCard({
         {thread.status === 'working' ? (
           <LoaderCircle
             aria-hidden
-            className="size-4 shrink-0 animate-spin text-running motion-reduce:animate-none"
+            className="size-4 shrink-0 animate-spin text-icon-running motion-reduce:animate-none"
           />
         ) : resolved ? (
           <CircleCheck aria-hidden className="size-4 shrink-0" />
@@ -835,7 +835,10 @@ function ThreadCard({
         data-action="open-thread"
       >
         {thread.status === 'working' ? (
-          <LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-running" />
+          <LoaderCircle
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 animate-spin text-icon-running"
+          />
         ) : (
           <GitBranch
             aria-hidden

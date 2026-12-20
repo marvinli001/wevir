@@ -1,4 +1,3 @@
-import { Button } from '@/components/ui/button';
 // 消息流的章节目录（0.82.0，`wevir_mark_chapter`）：会话有两章以上时，消息流右上角浮着一个小按钮，写正在读的那一章；点开列出
 // 全部章节，点一项滚到它的分隔线（transcript-view.tsx 的 `onJump`）。
 
@@ -8,6 +7,7 @@ import { ListTree } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
 import { Hint } from '@/components/hint';
 import { ScrollFade } from '@/components/scroll-fade';
+import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/i18n';
 import { currentChapter } from './chapter-model';
@@ -35,9 +35,9 @@ export function ChapterNav({
   const title = chapters[current]?.title;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Hint label={label}>
+      <Hint label={label}>
+        <PopoverTrigger
+          render={
             <Button
               size="sm"
               variant="outline"
@@ -49,9 +49,9 @@ export function ChapterNav({
               <ListTree aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{title ?? label}</span>
             </Button>
-          </Hint>
-        }
-      />
+          }
+        />
+      </Hint>
       <PopoverContent align="end" className="w-72 gap-0 overflow-hidden p-0" data-chapter-nav>
         <ScrollFade className="max-h-80 overflow-y-auto p-1.5 [--scroll-fade-size:16px]">
           <ol className="flex flex-col">
@@ -66,10 +66,16 @@ export function ChapterNav({
                   aria-current={index === current ? 'location' : undefined}
                   data-chapter={chapter.key}
                   className={cn(
-                    'flex w-full min-w-0 gap-2 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent',
+                    'relative flex w-full min-w-0 gap-2 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:focus-ring',
                     index === current && 'text-foreground',
                   )}
                 >
+                  {index === current && (
+                    <span
+                      aria-hidden
+                      className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary"
+                    />
+                  )}
                   <span
                     aria-hidden
                     className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums"

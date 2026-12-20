@@ -9,6 +9,7 @@ import {
 import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
 import { Switch } from '@/components/switch';
 import { Button } from '@/components/ui/button';
@@ -457,10 +458,11 @@ function LiveEpisodeSources({ episode, session }: { episode: Episode; session: S
     ...episode.memories,
   ];
   return (
-    <details className="text-xs">
-      <summary className="outline-none focus-visible:focus-ring cursor-pointer text-muted-foreground">
-        {t('episodes.sources')}
-      </summary>
+    <Disclosure
+      className="text-xs"
+      summary={t('episodes.sources')}
+      summaryClassName="text-xs text-muted-foreground"
+    >
       <div className="mt-2 grid gap-1">
         {items.map((item) => {
           const target = retroTarget(item.ref);
@@ -477,6 +479,6 @@ function LiveEpisodeSources({ episode, session }: { episode: Episode; session: S
           );
         })}
       </div>
-    </details>
+    </Disclosure>
   );
 }

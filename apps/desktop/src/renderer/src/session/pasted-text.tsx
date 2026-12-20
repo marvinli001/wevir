@@ -14,10 +14,12 @@ import { CopyButton } from './copy-button';
 /** 附件右上角的移除键（图片缩略图与粘贴卡片共用），照 Codex 一直显示。 */
 export function RemoveAttachmentButton({
   label,
+  name,
   onClick,
   action,
 }: {
   label: string;
+  name?: string | undefined;
   onClick: () => void;
   action: string;
 }) {
@@ -26,9 +28,9 @@ export function RemoveAttachmentButton({
       size="icon-xs"
       type="button"
       onClick={onClick}
-      aria-label={label}
+      aria-label={name ? `${label} · ${name}` : label}
       data-action={action}
-      className="absolute -top-1.5 -right-1.5 size-5 rounded-full shadow-xs after:absolute after:-inset-1.5"
+      className="absolute -top-1.5 -right-1.5 rounded-full shadow-xs"
     >
       <X aria-hidden className="size-3" strokeWidth={2.5} />
     </Button>
@@ -40,9 +42,23 @@ export function RemoveAttachmentButton({
  */
 export function AttachmentStrip({ count, children }: { count: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 附件个数变化时重新挂监听并量一次渐隐。
   useEffect(() => {
     const strip = ref.current;
     if (!strip) return;
+    const updateFade = () => {
+      const left = strip.scrollLeft > 1;
+      const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+      setFade((current) =>
+        current.left === left && current.right === right ? current : { left, right },
+      );
+    };
+    updateFade();
+    strip.addEventListener('scroll', updateFade, { passive: true });
+    const resize = new ResizeObserver(updateFade);
+    resize.observe(strip);
+    for (const child of strip.children) resize.observe(child);
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || strip.scrollWidth <= strip.clientWidth) return;
       // 触控板的横向滑动浏览器自己处理。
@@ -52,8 +68,12 @@ export function AttachmentStrip({ count, children }: { count: number; children: 
         event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
     };
     strip.addEventListener('wheel', onWheel, { passive: false });
-    return () => strip.removeEventListener('wheel', onWheel);
-  }, []);
+    return () => {
+      strip.removeEventListener('scroll', updateFade);
+      strip.removeEventListener('wheel', onWheel);
+      resize.disconnect();
+    };
+  }, [count]);
   const previous = useRef(count);
   useEffect(() => {
     const strip = ref.current;
@@ -68,6 +88,18 @@ export function AttachmentStrip({ count, children }: { count: number; children: 
       ref={ref}
       // 上与右留出移除键探出去的位置（滚动容器会裁掉溢出）。
       className="flex gap-2 overflow-x-auto overscroll-x-contain px-3.5 pt-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={
+        fade.left && fade.right
+          ? {
+              maskImage:
+                'linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent)',
+            }
+          : fade.left
+            ? { maskImage: 'linear-gradient(to right, transparent, black 16px)' }
+            : fade.right
+              ? { maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent)' }
+              : undefined
+      }
       data-testid="composer-attachments"
     >
       {children}

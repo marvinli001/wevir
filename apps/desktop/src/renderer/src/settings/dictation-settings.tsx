@@ -103,7 +103,8 @@ export function DictationSettings() {
             data-setting="speech-transcriber"
             control={
               <Select
-                className="w-56"
+                className="w-auto min-w-40 max-w-64"
+                showValueTitle
                 aria-label={t('settings.dictation.transcriber')}
                 value={transcriberValue(settings.speechTranscriber)}
                 onValueChange={(value) =>

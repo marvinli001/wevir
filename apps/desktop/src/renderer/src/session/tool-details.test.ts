@@ -40,6 +40,10 @@ describe('ToolDetails', () => {
       }),
     );
     expect(html).toContain('退出码 2');
+    expect(html).toContain('data-shell-exit="2"');
+    expect(html).toContain('lucide-circle-alert');
+    expect(html).toMatch(/<pre[^>]*tabindex="0"/i);
+    expect(html.match(/data-action="copy-message"/g)).toHaveLength(2);
     expect(html).toContain('present:1:match');
     expect(html).toContain('No such file or directory');
     expect(html).toContain('/tmp');
@@ -54,9 +58,29 @@ describe('ToolDetails', () => {
     );
     expect(success).toContain('退出码 0');
     expect(success).toContain('无输出');
+    expect(success.match(/data-action="copy-message"/g)).toHaveLength(1);
     const historical = renderToStaticMarkup(createElement(ToolDetails, { part: command() }));
     expect(historical).not.toContain('退出码');
     expect(historical).not.toContain('inProgress');
+  });
+
+  it('命令摘要不能代替多行命令，归类为搜索的命令仍保留退出码', () => {
+    const shell = renderToStaticMarkup(
+      createElement(ToolDetails, {
+        part: command({
+          display: { kind: 'shell', summary: 'run checks' },
+          input: { cwd: '/project', command: 'pwd\nls' },
+        }),
+      }),
+    );
+    expect(shell).toContain('pwd\nls');
+    expect(shell).toContain('/project');
+    const search = renderToStaticMarkup(
+      createElement(ToolDetails, {
+        part: command({ display: { kind: 'search', query: 'match' }, exitCode: 1 }),
+      }),
+    );
+    expect(search).toContain('退出码 1');
   });
 
   it('Codex 托管的网页搜索没有结果时不写“无输出”，有结果时照常展示', () => {

@@ -57,8 +57,8 @@ const RUN_META: Record<
   AutomationRunStatus,
   { label: PlainMessageKey; icon: typeof Play; tone: string }
 > = {
-  checking: { label: 'automations.run.checking', icon: LoaderCircle, tone: 'text-running' },
-  running: { label: 'automations.run.running', icon: LoaderCircle, tone: 'text-running' },
+  checking: { label: 'automations.run.checking', icon: LoaderCircle, tone: 'text-icon-running' },
+  running: { label: 'automations.run.running', icon: LoaderCircle, tone: 'text-icon-running' },
   waiting: { label: 'automations.run.waiting', icon: Hand, tone: 'text-icon-warning' },
   completed: { label: 'automations.run.completed', icon: CircleCheck, tone: 'text-icon-success' },
   failed: { label: 'automations.run.failed', icon: CircleX, tone: 'text-icon-danger' },

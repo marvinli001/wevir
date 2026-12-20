@@ -154,7 +154,7 @@ export function RoutingSettingsPage() {
                           next > 0 &&
                             index <= next &&
                             nodes.slice(0, index).some((node) => node.reason === 'exhausted') &&
-                            'text-running',
+                            'text-foreground',
                         )}
                         data-next-hop={index === next || undefined}
                       >

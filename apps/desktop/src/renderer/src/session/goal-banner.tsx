@@ -30,7 +30,7 @@ export function GoalBanner({
       aria-label={t('command.goal')}
       data-testid="goal-banner"
       data-status={goal.status}
-      className="mb-2 rounded-xl border border-border bg-background px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="mb-2 rounded-xl border border-border bg-card px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
       <div className="flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground">
         <GoalIcon aria-hidden className="size-3.5 shrink-0" />

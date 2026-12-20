@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { ErrorNote } from '@/components/error-note';
+import { Hint } from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { describe } from '@/host/host-connection';
@@ -309,6 +310,7 @@ function DraftStrip({
 }) {
   const [paste, setPaste] = useState<string>();
   const [preview, setPreview] = useState<{ src: string; name?: string }>();
+  const [filePreview, setFilePreview] = useState<DraftAttachment>();
   const [error, setError] = useState<string>();
   const count = draft.attachments.length + draft.pastes.length;
   if (!count) return null;
@@ -326,22 +328,24 @@ function DraftStrip({
         {draft.attachments.map((item) =>
           item.failure ? (
             <div key={item.key} className="relative h-14 max-w-56 shrink-0">
-              <Button
-                size="sm"
-                variant="outline"
-                type="button"
-                data-action="retry-attachment"
-                title={item.failure}
-                onClick={() => onRetry(item.key)}
-                className="h-full gap-2 px-3"
-              >
-                <RotateCcw aria-hidden className="size-4 shrink-0 text-icon-danger" />
-                <span className="truncate">{item.name ?? t('composer.attachImages')}</span>
-                <span className="text-xs">{t('files.retry')}</span>
-              </Button>
+              <Hint label={item.failure}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  data-action="retry-attachment"
+                  onClick={() => onRetry(item.key)}
+                  className="h-full max-w-full gap-2 px-3"
+                >
+                  <RotateCcw aria-hidden className="size-4 shrink-0 text-icon-danger" />
+                  <span className="truncate">{item.name ?? t('composer.attachImages')}</span>
+                  <span className="text-xs">{t('files.retry')}</span>
+                </Button>
+              </Hint>
               <RemoveAttachmentButton
                 action="remove-failed"
                 label={t('composer.removeAttachment')}
+                name={item.name}
                 onClick={() => onRemove(item.key)}
               />
             </div>
@@ -356,14 +360,23 @@ function DraftStrip({
           ) : (
             <div
               key={item.key}
-              className="relative flex h-14 max-w-52 shrink-0 items-center gap-2 rounded-xl border border-border bg-muted/50 px-3 text-sm"
+              className="relative h-14 max-w-52 shrink-0"
               data-testid="composer-file"
             >
-              <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{item.name}</span>
+              <Hint label={item.name ?? t('composer.attachFiles')}>
+                <button
+                  type="button"
+                  onClick={() => setFilePreview(item)}
+                  className="flex size-full items-center gap-2 rounded-xl border border-border bg-muted/50 px-3 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:focus-ring"
+                >
+                  <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{item.name ?? t('composer.attachFiles')}</span>
+                </button>
+              </Hint>
               <RemoveAttachmentButton
                 action="remove-file"
                 label={t('composer.removeAttachment')}
+                name={item.name}
                 onClick={() => onRemove(item.key)}
               />
             </div>
@@ -376,10 +389,81 @@ function DraftStrip({
         {...(preview?.name && { name: preview.name })}
         onClose={() => setPreview(undefined)}
       />
+      {filePreview && (
+        <DraftFilePreview item={filePreview} onClose={() => setFilePreview(undefined)} />
+      )}
       <PastedTextPreview text={paste} onClose={() => setPaste(undefined)} />
     </>
   );
 }
+
+const PREVIEW_BYTES = 64 * 1024;
+
+/** 草稿附件的预览：文本文件显示开头一段，其他文件只写类型。 */
+function DraftFilePreview({ item, onClose }: { item: DraftAttachment; onClose: () => void }) {
+  const [text, setText] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [binary, setBinary] = useState(false);
+  useEffect(() => {
+    if (!item.blob) return;
+    let live = true;
+    void item.blob
+      .slice(0, PREVIEW_BYTES)
+      .arrayBuffer()
+      .then(
+        (bytes) => {
+          if (!live) return;
+          // 按内容识别无后缀的文本。预览边界可能正好截在 UTF-8 字符中间。
+          try {
+            const value = new TextDecoder('utf-8', { fatal: true }).decode(bytes, {
+              stream: item.size > PREVIEW_BYTES,
+            });
+            if (value.includes('\0')) setBinary(true);
+            else setText(value);
+          } catch {
+            setBinary(true);
+          }
+        },
+        (reason) => live && setError(describe(reason)),
+      );
+    return () => {
+      live = false;
+    };
+  }, [item]);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="flex max-h-[85dvh] flex-col gap-3 overflow-hidden sm:max-w-2xl"
+        data-testid="draft-file-preview"
+      >
+        <DialogTitle className="min-w-0 truncate text-sm">
+          {item.name ?? t('composer.attachFiles')}
+        </DialogTitle>
+        {!item.blob ? (
+          <ErrorNote className="text-xs">
+            {t('composer.fileUnavailable', { name: item.name ?? t('composer.attachFiles') })}
+          </ErrorNote>
+        ) : error ? (
+          <ErrorNote className="text-xs">{error}</ErrorNote>
+        ) : text !== undefined ? (
+          <pre
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-border bg-muted/40 px-3 py-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap outline-none focus-visible:focus-field"
+          >
+            {text}
+          </pre>
+        ) : binary ? (
+          <p className="text-xs text-muted-foreground">{t('files.binary')}</p>
+        ) : null}
+        {text !== undefined && item.size > PREVIEW_BYTES && (
+          <p className="text-xs text-muted-foreground">{t('sync.truncatedFile')}</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function DraftImage({
   item,
   onOpen,

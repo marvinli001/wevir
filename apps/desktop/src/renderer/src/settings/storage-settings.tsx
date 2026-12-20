@@ -22,7 +22,7 @@ import {
 } from '../../../shared/storage.js';
 import { LocalModelAction, useSpeechStatus } from './dictation-settings';
 import { localStatusText } from './dictation-settings-model';
-import { LIST_CARD, NoticeBanner, SettingsRow, SettingsSection } from './settings-ui';
+import { LIST_CARD, type Notice, NoticeBanner, SettingsRow, SettingsSection } from './settings-ui';
 import { SessionStorageCard } from './storage-sessions';
 
 /** 占用条与图例的颜色：每类一种图表色（tokens.css 的 --chart-*，照 Codex 桌面端的存储页）。 */
@@ -55,7 +55,7 @@ export function StorageSettings() {
   const [usage, setUsage] = useState<StorageUsage>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<Notice>();
   const [cleaning, setCleaning] = useState<CleanableCategory>();
   const [confirming, setConfirming] = useState(false);
   const [hovered, setHovered] = useState<StorageCategory>();
@@ -96,7 +96,10 @@ export function StorageSettings() {
     const before = usage?.total ?? 0;
     const next = await platformApi().cleanStorage([category]);
     setUsage(next);
-    setNotice(t('settings.storage.cleaned', { size: size(Math.max(0, before - next.total)) }));
+    setNotice({
+      tone: 'success',
+      text: t('settings.storage.cleaned', { size: size(Math.max(0, before - next.total)) }),
+    });
   };
 
   const segments =
@@ -200,7 +203,7 @@ export function StorageSettings() {
       </SettingsSection>
 
       <section className="mb-9 space-y-3 last:mb-0">
-        {notice && <NoticeBanner notice={{ tone: 'success', text: notice }} />}
+        <NoticeBanner notice={notice} />
         <div className={LIST_CARD}>
           {CLEANABLE_CATEGORIES.map((id) => (
             <SettingsRow

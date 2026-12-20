@@ -17,6 +17,7 @@ export function Switch({
   ...rest
 }: {
   checked: boolean;
+  id?: string;
   label: string;
   disabled?: boolean;
   onChange: (checked: boolean) => void;

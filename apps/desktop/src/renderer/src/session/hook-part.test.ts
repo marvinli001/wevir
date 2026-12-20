@@ -36,7 +36,7 @@ describe('钩子结果', () => {
     expect(changed).toContain('lucide-replace');
     expect(changed).toContain('text-icon-warning');
     expect(context).toContain('lucide-message-square-plus');
-    expect(context).toContain('text-running');
+    expect(context).toContain('text-icon-running');
     for (const html of [blocked, changed, context]) {
       expect(html).toContain('aria-expanded="false"');
       expect(html).not.toContain('<pre');
@@ -60,5 +60,8 @@ describe('钩子结果', () => {
     const html = render('allowed', { command: undefined, reason: undefined });
     expect(html).toContain('disabled');
     expect(html).not.toContain('aria-expanded');
+    const target = render('allowed', { tool: 'Read', command: undefined, reason: undefined });
+    expect(target).toContain('aria-disabled="true"');
+    expect(target).not.toMatch(/<button[^>]*\sdisabled=/);
   });
 });

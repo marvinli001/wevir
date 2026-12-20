@@ -1068,7 +1068,7 @@ const SessionRow = memo(function SessionRow({
                   ) : goal ? (
                     <span
                       data-goal
-                      className="shrink-0 rounded-sm bg-running/10 px-1.5 text-xs leading-5 font-medium text-running"
+                      className="shrink-0 rounded-sm bg-muted px-1.5 text-xs leading-5 font-medium text-foreground"
                     >
                       {t('session.marker.goal')}
                     </span>

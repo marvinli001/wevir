@@ -1,7 +1,7 @@
 import { isRpcError, type WevirClient } from '@wevir/client-sdk';
 import { inferredReasoningEfforts, ProviderReasoningLevelSchema } from '@wevir/protocol';
 import { cn } from 'cn';
-import { ArrowLeft, ChevronDown, CircleAlert, ExternalLink, Plus, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, Plus, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
@@ -159,11 +159,11 @@ export function ProviderEditor({
         <IconButton label={t('provider.form.back')} onClick={onCancel} disabled={saving}>
           <ArrowLeft />
         </IconButton>
-        <h2 className="text-base font-semibold">
+        <h3 className="text-sm font-semibold">
           {form.editing
             ? t('provider.form.titleEdit', { name })
             : t('provider.form.titleNew', { name })}
-        </h2>
+        </h3>
       </div>
 
       {!vertex && form.preset && (form.preset.note || form.preset.docsURL || keyURL) && (
@@ -320,10 +320,9 @@ export function ProviderEditor({
       {!keyFirst && keyField}
 
       {failure && (
-        <div role="alert" className="flex gap-1.5 text-sm text-soft-foreground">
-          <CircleAlert aria-hidden className="mt-[0.2em] size-[1.1em] shrink-0 text-icon-danger" />
-          <div className="min-w-0 break-words">
-            <p>{failure.title}</p>
+        <ErrorNote className="text-sm">
+          <span className="block min-w-0 break-words">
+            <span className="block">{failure.title}</span>
             {failure.items.length > 0 && (
               <ul className="mt-1 list-disc pl-5">
                 {failure.items.map((item) => (
@@ -331,8 +330,8 @@ export function ProviderEditor({
                 ))}
               </ul>
             )}
-          </div>
-        </div>
+          </span>
+        </ErrorNote>
       )}
 
       <div className="flex justify-end gap-2 border-t border-border pt-4">
@@ -541,7 +540,8 @@ export function ModelsField({
                   <Collapse open={open} id={panelId}>
                     <div className="mt-1.5 ml-10 flex flex-wrap items-center gap-3">
                       <Select
-                        className="w-36"
+                        className="w-auto min-w-28 max-w-48"
+                        showValueTitle
                         aria-label={t('provider.form.reasoning')}
                         value={
                           efforts === undefined ? 'auto' : efforts.length === 0 ? 'fixed' : 'custom'

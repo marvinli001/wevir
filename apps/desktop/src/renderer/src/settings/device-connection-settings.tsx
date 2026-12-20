@@ -132,7 +132,8 @@ export function ConnectionMethods({
             control={
               webSupported ? (
                 <Select<RelayChoice>
-                  className="w-44"
+                  className="w-auto min-w-36 max-w-56"
+                  showValueTitle
                   aria-label={t('settings.devices.relay')}
                   value={relayChoice(remote)}
                   disabled={saving}

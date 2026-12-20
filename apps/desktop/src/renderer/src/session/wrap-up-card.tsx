@@ -27,7 +27,7 @@ export function WrapUpCard({ turnId, wrapUp }: { turnId: TurnId; wrapUp: Transcr
     <section
       aria-label={t('wrapUp.title')}
       data-testid="wrap-up-card"
-      className="relative mt-3 rounded-xl border border-border bg-background p-3 text-sm"
+      className="relative mt-3 rounded-xl border border-border bg-card p-3 text-sm shadow-xs"
     >
       <IconButton
         label={t('common.close')}

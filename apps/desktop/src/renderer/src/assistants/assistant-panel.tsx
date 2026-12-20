@@ -12,13 +12,13 @@ import { ScheduleCard } from '@/automations/automation-dialog';
 import { draftOfSchedule, isRunActive, scheduleOfDraft } from '@/automations/automations-model';
 import { useAutomations } from '@/automations/use-automations';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
 import { Switch } from '@/components/switch';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
-import { Disclosure } from '@/session/disclosure';
 import { formatRelativeTime } from '@/session/subagent-model';
 import { Segmented } from '@/settings/settings-ui';
 import { AssistantAvatar } from './assistant-avatar';
@@ -140,7 +140,7 @@ export function AssistantPanel({
             >
               <LoaderCircle
                 aria-hidden
-                className="size-4 shrink-0 animate-spin text-running motion-reduce:animate-none"
+                className="size-4 shrink-0 animate-spin text-icon-running motion-reduce:animate-none"
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm">{thread.title}</span>

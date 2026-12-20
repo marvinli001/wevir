@@ -139,7 +139,7 @@ export function ModelPicker({
         <AccountBadge label={account?.label} size="sm" />
         <span className="truncate">{name}</span>
         {(efforts.length > 0 || effectiveEffort !== undefined) && (
-          <EffortChipLabel efforts={efforts} value={effectiveEffort} />
+          <EffortChipLabel efforts={efforts} value={effectiveEffort} locked={open} />
         )}
         {trailing}
       </span>
@@ -428,18 +428,27 @@ export function ModelList({
 }
 
 /**
- * 模型胶囊里的思考力度：所有档位（含默认）叠在同一格里、只显示当前那档，宽度按最长的一档留，
- * 换档时胶囊不变宽窄，以它为锚的浮窗也就不跟着挪。
+ * 模型胶囊里的思考力度：弹层打开时所有档位（含默认）叠在同一格里、只显示当前那档，宽度按最长的一档留，
+ * 换档时胶囊不变宽窄，以它为锚的浮窗也就不跟着挪；收起时只画当前档，胶囊紧凑。
  */
 function EffortChipLabel({
   efforts,
   value,
+  locked,
 }: {
   efforts: readonly string[];
   value: string | undefined;
+  locked: boolean;
 }) {
   const options: (string | undefined)[] = [undefined, ...efforts];
   if (value !== undefined && !efforts.includes(value)) options.push(value);
+  if (!locked) {
+    return (
+      <span className={cn('shrink-0 text-muted-foreground', value === 'ultra' && 'effort-ultra')}>
+        {effortLabel(value)}
+      </span>
+    );
+  }
   return (
     <span className="grid shrink-0 text-muted-foreground">
       {options.map((effort) => (

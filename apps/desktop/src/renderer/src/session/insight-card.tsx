@@ -4,6 +4,7 @@
 import type { SessionId, SessionInsight } from '@wevir/protocol';
 import { CircleAlert, Lightbulb, X } from 'lucide-react';
 import { useState } from 'react';
+import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,7 @@ export function InsightCard({
       aria-label={t('insight.title')}
       data-testid="session-insight"
       data-insight-tag={insight.tag}
-      className="mb-2 rounded-xl border border-border bg-background py-2 pr-1.5 pl-3 text-sm animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="mb-2 rounded-xl border border-border bg-card px-3 py-2 text-sm animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
       <div className="flex items-start gap-2">
         <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
@@ -53,16 +54,15 @@ export function InsightCard({
           <p className="font-medium text-muted-foreground text-xs">
             {t(insight.tag === 'heads_up' ? 'insight.tag.heads_up' : 'insight.tag.should_know')}
           </p>
-          {expanded ? (
+          {!expanded && <p className="mt-0.5 break-words text-foreground">{insight.summary}</p>}
+          <Collapse open={expanded}>
             <div className="mt-1 min-w-0">
               <p className="font-medium text-foreground">{insight.title}</p>
               <div className="mt-1 min-w-0">
                 <MarkdownView text={insight.detail} streaming={false} />
               </div>
             </div>
-          ) : (
-            <p className="mt-0.5 break-words text-foreground">{insight.summary}</p>
-          )}
+          </Collapse>
         </div>
         <IconButton
           label={t('insight.dismiss')}

@@ -106,7 +106,7 @@ function EntryIcon({ entry }: { entry: UpdateEntry }) {
   if (entry.kind === 'installing')
     return <LoaderCircle className={cn(icon, 'animate-spin text-muted-foreground')} aria-hidden />;
   if (entry.kind === 'restart')
-    return <RotateCw className={cn(icon, 'text-running')} aria-hidden />;
+    return <RotateCw className={cn(icon, 'text-icon-running')} aria-hidden />;
   if (entry.kind === 'failed') return <RotateCw className={icon} aria-hidden />;
   return <ArrowDownToLine className={cn(icon, 'text-primary')} aria-hidden />;
 }

@@ -18,7 +18,7 @@ export function UndoBanner({
     <section
       aria-label={t('command.undo')}
       data-testid="undo-banner"
-      className="mb-2 flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-1 text-xs text-muted-foreground animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="mb-2 flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
       <Undo2 aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate font-medium text-foreground">

@@ -282,6 +282,7 @@ export function TranscriptView({
     return () => observer.disconnect();
   }, [hasLater, start, end]);
 
+  const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
     <div className="relative min-h-0 flex-1">
       <section
@@ -297,7 +298,11 @@ export function TranscriptView({
           ref={contentRef}
           data-render-start={firstRendered}
           data-render-end={messages[end - 1]?.id}
-          className={cn('mx-auto w-full max-w-content pt-6 pb-4', compact ? 'px-4' : 'px-6')}
+          className={cn(
+            'mx-auto w-full max-w-content pb-4',
+            showChapters ? 'pt-12' : 'pt-6',
+            compact ? 'px-4' : 'px-6',
+          )}
         >
           {hidden > 0 && (
             <div ref={sentinelRef} className="flex justify-center pb-2">
@@ -365,7 +370,7 @@ export function TranscriptView({
       {quote && (
         <SelectionToolbar containerRef={containerRef} sessionId={sessionId} actions={quote} />
       )}
-      {transcript.chapters.length >= CHAPTER_NAV_MIN && (
+      {showChapters && (
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-end px-3">
           <ChapterNav
             chapters={transcript.chapters}

@@ -180,6 +180,7 @@ export function ComposerThumb({
       )}
       <RemoveAttachmentButton
         label={t('composer.removeImage')}
+        {...(name && { name })}
         action="remove-image"
         onClick={onRemove}
       />

@@ -155,7 +155,7 @@ export function PendingArea({
   return (
     <section
       aria-label={t('pending.label')}
-      className="mb-2 space-y-2 rounded-xl border border-border bg-muted/40 px-3 py-2 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
+      className="mb-2 space-y-2 rounded-xl border border-border bg-card px-3 py-2 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
       data-testid="pending-area"
     >
       {groups.notices.length > 0 && (
@@ -337,7 +337,10 @@ function PendingEditor({
     }
   };
   return (
-    <li className="rounded-lg bg-background px-2.5 py-1.5" data-pending-id={message.id}>
+    <li
+      className="rounded-lg border border-transparent bg-background px-2.5 py-1.5 focus-within:border-input"
+      data-pending-id={message.id}
+    >
       <EditContent
         content={content}
         editor={{

@@ -2,6 +2,7 @@ import type { WevirClient } from '@wevir/client-sdk';
 import type { AccountState, AccountUpstream } from '@wevir/protocol';
 import { Check, Copy, ExternalLink, LoaderCircle, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ErrorNote } from '@/components/error-note';
 import { StatusDot } from '@/components/status-dot';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,6 +45,7 @@ export function UpstreamList({
   const [secret, setSecret] = useState('');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const stamp = upstreamsStamp(account);
   // 0.104.0：上游的接上与否按账号（添加的账号带 ID）。
   const ref = accountRef(account);
@@ -63,7 +65,7 @@ export function UpstreamList({
     return () => {
       alive = false;
     };
-  }, [client, ref.kind, ref.id, stamp]);
+  }, [client, ref.kind, ref.id, stamp, attempt]);
 
   const prompt = loginPrompt(account.login);
   const login = async (upstream: AccountUpstream, option: string, apiKey?: string) => {
@@ -85,17 +87,28 @@ export function UpstreamList({
       client.request('account.logout', { ...ref, upstream: upstream.id }),
     );
 
+  if (loadError !== undefined) {
+    return (
+      <div className="flex items-start gap-3">
+        <ErrorNote className="min-w-0 flex-1 text-sm">{loadError}</ErrorNote>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLoadError(undefined);
+            setUpstreams(undefined);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          {t('connection.retry')}
+        </Button>
+      </div>
+    );
+  }
   if (upstreams === undefined) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        {loadError === undefined ? (
-          <>
-            <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-            {t('common.loading')}
-          </>
-        ) : (
-          loadError
-        )}
+        <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+        {t('common.loading')}
       </p>
     );
   }
@@ -265,14 +278,10 @@ function UpstreamRow({
                   onChange={(event) => onSecret(event.target.value)}
                   placeholder={t('source.upstream.apiKey')}
                   aria-label={`${upstream.name} ${t('source.upstream.apiKey')}`}
-                  className="h-8 font-mono text-xs"
+                  className="font-mono text-xs"
                   data-upstream-key
                 />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={busy !== undefined || secret.trim() === ''}
-                >
+                <Button type="submit" disabled={busy !== undefined || secret.trim() === ''}>
                   {t('source.upstream.save')}
                 </Button>
               </form>

@@ -56,10 +56,10 @@ export function WebSettingsPage() {
     ) : (
       <>
         <SettingsSection>
-          <SettingsPlaceholder className="min-h-[7.1875rem]" />
+          <SettingsPlaceholder rows={3} className="min-h-[7.1875rem]" />
         </SettingsSection>
         <SettingsSection>
-          <SettingsPlaceholder />
+          <SettingsPlaceholder rows={1} />
         </SettingsSection>
       </>
     );
@@ -175,7 +175,6 @@ export function WebSettingsPage() {
                 />
                 <Button
                   type="submit"
-                  size="sm"
                   disabled={busy !== undefined || apiKey.trim() === ''}
                   data-action="web-save"
                 >
@@ -183,7 +182,6 @@ export function WebSettingsPage() {
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
                   variant="outline"
                   disabled={busy !== undefined || (!hasKey && apiKey.trim() === '')}
                   onClick={() => void test()}
@@ -194,7 +192,6 @@ export function WebSettingsPage() {
                 {hasKey && (
                   <Button
                     type="button"
-                    size="sm"
                     variant="ghost"
                     disabled={busy !== undefined}
                     onClick={() =>

@@ -1,6 +1,7 @@
 import type { HostSettings, MarketMirror, MarketMirrorPreference } from '@wevir/protocol';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
+import { ErrorNote } from '@/components/error-note';
 import { Select } from '@/components/ui/select';
 import { useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
@@ -16,10 +17,12 @@ const MIRROR_NAMES: Record<MarketMirror, string> = { github: 'GitHub', cnb: 'CNB
 export function MarketMirrorRow({
   settings,
   disabled,
+  error,
   save,
 }: {
   settings: HostSettings;
   disabled: boolean;
+  error?: string;
   save: (patch: Partial<HostSettings>) => void;
 }) {
   const { client } = useHostConnection();
@@ -59,10 +62,12 @@ export function MarketMirrorRow({
   return (
     <SettingsRow
       title={t('settings.market.mirror')}
+      description={error ? <ErrorNote className="text-xs">{error}</ErrorNote> : undefined}
       data-setting="market-mirror"
       control={
         <Select
-          className="w-48"
+          className="w-auto min-w-32 max-w-56"
+          showValueTitle
           aria-label={t('settings.market.mirror')}
           value={preference}
           disabled={disabled}

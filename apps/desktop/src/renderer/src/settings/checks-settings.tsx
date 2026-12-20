@@ -13,6 +13,7 @@ import type {
 import { CHECK_COMMAND_MAX_LENGTH, CHECK_NAME_MAX_LENGTH } from '@wevir/protocol';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
+import { Collapse } from '@/components/collapse';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
@@ -52,6 +53,7 @@ import {
   type Notice,
   NoticeBanner,
   Segmented,
+  SettingsPlaceholder,
   SettingsRow,
   SettingsSection,
 } from './settings-ui';
@@ -135,7 +137,8 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
             {projects.length > 1 && (
               <Select
                 aria-label={t('settings.checks.projectPicker')}
-                className="w-48"
+                className="w-auto min-w-36 max-w-56"
+                showValueTitle
                 value={workspaceId}
                 onValueChange={setPicked}
                 options={projects.map((entry) => ({
@@ -162,7 +165,7 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
         <div className="space-y-3">
           <NoticeBanner notice={notice} />
           {checks === undefined ? (
-            <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+            !notice && <SettingsPlaceholder rows={3} />
           ) : checks.length === 0 ? (
             <EmptyList>{t('settings.checks.empty')}</EmptyList>
           ) : (
@@ -225,13 +228,14 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
               }
             />
             {repair.enabled && (
-              <>
+              <Collapse open={repair.enabled} motion="height">
                 <SettingsRow
                   title={t('settings.checks.repair.attempts')}
                   control={
                     <Select
                       aria-label={t('settings.checks.repair.attempts')}
-                      className="w-36"
+                      className="w-auto min-w-28 max-w-48"
+                      showValueTitle
                       value={String(repair.maxAttempts)}
                       onValueChange={(value) => void updateRepair({ maxAttempts: Number(value) })}
                       options={REPAIR_ATTEMPT_OPTIONS.map((n) => ({
@@ -246,7 +250,8 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
                   control={
                     <Select
                       aria-label={t('settings.checks.repair.duration')}
-                      className="w-36"
+                      className="w-auto min-w-28 max-w-48"
+                      showValueTitle
                       value={String(repair.maxDurationMs / 60_000)}
                       onValueChange={(value) =>
                         void updateRepair({ maxDurationMs: Number(value) * 60_000 })
@@ -266,7 +271,8 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
                   control={
                     <Select
                       aria-label={t('settings.checks.repair.tokens')}
-                      className="w-36"
+                      className="w-auto min-w-28 max-w-48"
+                      showValueTitle
                       value={String(repair.maxTokens)}
                       onValueChange={(value) => void updateRepair({ maxTokens: Number(value) })}
                       options={withCurrent(REPAIR_TOKEN_OPTIONS, repair.maxTokens).map((n) => ({
@@ -278,7 +284,7 @@ export function ChecksSettings({ projects }: { projects: readonly WorkspaceEntry
                     />
                   }
                 />
-              </>
+              </Collapse>
             )}
           </div>
         </SettingsSection>
@@ -447,7 +453,8 @@ function CheckEditor({
             {field(ids.kind, t('settings.checks.field.kind'))}
             <Select
               id={ids.kind}
-              className="w-40"
+              className="w-auto min-w-32 max-w-48"
+              showValueTitle
               value={draft.kind}
               onValueChange={(kind: CheckKind) => set({ kind })}
               options={Object.entries(KIND_LABELS).map(([value, label]) => ({

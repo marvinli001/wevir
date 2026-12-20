@@ -57,6 +57,8 @@ import { SharedFilesCard } from './shared-files-card';
 import { SubagentRow } from './subagent-marker';
 import { formatRelativeTime } from './subagent-model';
 import { SuggestedTasksCard, TaskReportMarker } from './suggested-tasks';
+import { TodoItemRow } from './todo-card';
+import { todoStatus } from './todo-model';
 import { groupWork, isImageTool, type StreamItem } from './tool-model';
 import { RetryRow, UsageLimitCard } from './usage-limit-card';
 import { useNow } from './use-now';
@@ -206,6 +208,8 @@ export function PendingSteerMessage({ message }: { message: PendingMessage }) {
 const USER_FOLD_PX = 300;
 /** 只比收起高度多出这么一点的不收：收起省不了多少，反倒多一次点击。 */
 const USER_FOLD_SLACK_PX = 96;
+const FOLD_TOGGLE =
+  'mt-1 h-6 rounded-md px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring';
 
 /** 用户消息的气泡：很长时收起到 300 px，底部渐隐，下面是“展开 / 收起”，展开收起有高度过渡。 */
 function UserBubble({ text }: { text: string }) {
@@ -245,7 +249,7 @@ function UserBubble({ text }: { text: string }) {
           type="button"
           aria-expanded={!folded}
           onClick={() => setExpanded(!expanded)}
-          className="mt-1 rounded-md px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+          className={FOLD_TOGGLE}
         >
           {t(folded ? 'message.expand' : 'message.collapse')}
         </button>
@@ -268,7 +272,14 @@ function MessageTime({ ts }: { ts: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<time dateTime={ts} className="mr-1 text-xs text-muted-foreground tabular-nums" />}
+        render={
+          <time
+            dateTime={ts}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: 悬停提示要能用键盘聚焦。
+            tabIndex={0}
+            className="mr-1 rounded-sm text-xs text-muted-foreground tabular-nums outline-none focus-visible:focus-ring"
+          />
+        }
       >
         {label}
       </TooltipTrigger>
@@ -289,7 +300,12 @@ export function RelativeTime({ ts, className }: { ts: string; className?: string
         render={
           <time
             dateTime={ts}
-            className={cn('px-1 text-xs text-muted-foreground tabular-nums', className)}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: 悬停提示要能用键盘聚焦。
+            tabIndex={0}
+            className={cn(
+              'rounded-sm px-1 text-xs text-muted-foreground tabular-nums outline-none focus-visible:focus-ring',
+              className,
+            )}
             data-answer-time=""
           />
         }
@@ -321,7 +337,7 @@ function RelayedMessage({ message }: { message: UserChatMessage }) {
   const Icon = report ? Reply : MessagesSquare;
   return (
     <div
-      className="my-2 max-w-[85%] rounded-xl border border-border bg-card"
+      className="my-2 max-w-[85%] overflow-hidden rounded-xl border border-border bg-card"
       data-message-role="user"
       data-relayed={from.kind}
       {...(report
@@ -408,7 +424,7 @@ function FoldedMarkdown({ text }: { text: string }) {
           type="button"
           aria-expanded={!folded}
           onClick={() => setExpanded(!expanded)}
-          className="mt-1 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+          className={FOLD_TOGGLE}
         >
           {t(folded ? 'message.showMore' : 'message.collapse')}
         </button>
@@ -429,7 +445,11 @@ function RepairReport({ message }: { message: UserChatMessage }) {
   return (
     <div className="my-2 flex" data-message-role="user" data-repair-report={repair.repairId}>
       <Hint label={text}>
-        <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground">
+        <span
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: 悬停提示要能用键盘聚焦。
+          tabIndex={0}
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground outline-none focus-visible:focus-ring"
+        >
           <Wrench aria-hidden className="size-4 shrink-0" />
           <span className="truncate">
             {t('transcript.repair', { attempt: repair.attempt, max: repair.maxAttempts })}
@@ -454,7 +474,11 @@ function ProcessReport({ message }: { message: UserChatMessage }) {
   return (
     <div className="my-2 flex" data-message-role="user" data-process-report={process.id}>
       <Hint label={text}>
-        <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground">
+        <span
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: 悬停提示要能用键盘聚焦。
+          tabIndex={0}
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground outline-none focus-visible:focus-ring"
+        >
           <SquareTerminal aria-hidden className="size-4 shrink-0" />
           <span className="truncate">{label}</span>
         </span>
@@ -704,7 +728,11 @@ function CompactionPart({ part }: { part: ChatPartOf<'compaction'> }) {
 function ChapterDivider({ part }: { part: ChatPartOf<'chapter'> }) {
   return (
     <Hint label={part.summary}>
-      <div className="mt-6 mb-3 flex scroll-mt-4 items-center gap-3" data-chapter-anchor={part.key}>
+      <div
+        tabIndex={part.summary ? 0 : undefined}
+        className="mt-6 mb-3 flex scroll-mt-4 items-center gap-3 rounded-lg outline-none focus-visible:focus-ring"
+        data-chapter-anchor={part.key}
+      >
         <h3 className="min-w-0 shrink truncate text-sm font-medium text-foreground">
           {part.title}
         </h3>
@@ -714,24 +742,19 @@ function ChapterDivider({ part }: { part: ChatPartOf<'chapter'> }) {
   );
 }
 
-const TODO_MARKS: Record<string, string> = { completed: '☑', in_progress: '◐' };
-
 function TodoList({ part }: { part: ChatPartOf<'todo'> }) {
   return (
-    <div className="my-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+    <div className="my-2 overflow-hidden rounded-xl border border-border bg-card px-3 py-2 text-sm">
       <h4 className="mb-1 text-xs font-medium text-muted-foreground">{t('todo.title')}</h4>
       <ul className="space-y-0.5">
         {part.items.map((item, index) => (
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: 待办列表整体替换，没有稳定 ID。
             key={index}
-            className={cn(
-              'flex gap-2',
-              item.status === 'completed' && 'text-muted-foreground line-through',
-            )}
+            data-todo-status={todoStatus(item)}
+            className="text-sm"
           >
-            <span aria-hidden>{TODO_MARKS[item.status] ?? '☐'}</span>
-            {item.content}
+            <TodoItemRow state={todoStatus(item)} content={item.content} />
           </li>
         ))}
       </ul>

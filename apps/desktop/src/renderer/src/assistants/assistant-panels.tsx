@@ -20,6 +20,7 @@ import { Circle, CircleCheck, LoaderCircle, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { scheduleText } from '@/automations/automations-model';
 import { useAutomations } from '@/automations/use-automations';
+import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
 import { Switch } from '@/components/switch';
@@ -27,7 +28,6 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { describe } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
-import { Disclosure } from '@/session/disclosure';
 import { EmptyList, LIST_CARD } from '@/settings/settings-ui';
 import { CATEGORY_LABEL, groupTasks } from './assistants-model';
 
@@ -91,7 +91,7 @@ export function TasksPanel({
             {task.subject}
           </p>
           {task.status === 'in_progress' && (
-            <p className="text-xs text-running">{t('assistants.tasks.inProgress')}</p>
+            <p className="text-xs text-foreground">{t('assistants.tasks.inProgress')}</p>
           )}
         </div>
       </li>

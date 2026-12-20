@@ -114,7 +114,7 @@ export function ChatgptAccountSection({
           <UsageCards windows={[]} />
           <div className={SUBSCRIPTION_SETTING_ROW} aria-hidden>
             <span className="text-muted-foreground">{t('provider.defaultModel')}</span>
-            <div className="h-8 rounded-md bg-muted" />
+            <div className="h-8 rounded-lg bg-muted" />
           </div>
         </>
       )}

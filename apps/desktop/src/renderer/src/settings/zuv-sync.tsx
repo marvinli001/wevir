@@ -6,6 +6,7 @@ import type {
   SyncStatus,
   WorkspaceId,
 } from '@wevir/protocol';
+import { cn } from 'cn';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ import { syncErrorText } from '@/host/error-text';
 import { describe } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
 import { everyWhileVisible } from '@/lib/visible-interval';
-import { NoticeBanner } from './settings-ui';
+import { LIST_CARD, NoticeBanner, SettingsRow } from './settings-ui';
 import { useSyncPresentation } from './sync-presentation';
 import { ZuvBundles } from './zuv-bundles';
 import { ZuvMemoryConflicts } from './zuv-memory-conflicts';
@@ -196,272 +197,275 @@ export function ZuvSyncSection({
   return (
     <div className="space-y-3 border-t border-border pt-3" data-zuv-sync>
       <ZuvRecoverySection client={client} account={account} onChanged={refresh} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium">{t('sync.title')}</span>
-        <span className="text-xs text-muted-foreground" role="status">
-          {status && t(STATES[status.state ?? 'disabled'])}
-        </span>
-      </div>
-      {status?.pending ? (
-        <p className="text-xs text-muted-foreground">
-          {t('sync.pendingCount', { count: status.pending })}
-        </p>
-      ) : null}
-      {error && <NoticeBanner notice={{ tone: 'error', text: error }} />}
-      {status?.errorCode && !error && (
-        <NoticeBanner notice={{ tone: 'error', text: syncErrorText(status.errorCode) }} />
-      )}
-      {status?.fileIssues?.map((issue) => (
-        <NoticeBanner
-          key={issue.path}
-          notice={{ tone: 'error', text: `${issue.path} · ${syncErrorText(issue.code)}` }}
-        />
-      ))}
-      {editing ? (
-        <div className="space-y-3">
-          <fieldset disabled={busy} className="space-y-2">
-            <legend className="mb-2 text-xs text-muted-foreground">{t('sync.categories')}</legend>
-            {GROUPS.map((group) => (
-              <label key={group.label} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={group.categories.every((value) => categories.includes(value))}
-                  onCheckedChange={(checked) =>
-                    setCategories((current) =>
-                      checked
-                        ? [...new Set([...current, ...group.categories])]
-                        : current.filter((value) => !group.categories.includes(value)),
+      <div className={cn(LIST_CARD, 'space-y-3 p-4')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium">{t('sync.title')}</span>
+          <span className="text-xs text-muted-foreground" role="status">
+            {status && t(STATES[status.state ?? 'disabled'])}
+          </span>
+        </div>
+        {status?.pending ? (
+          <p className="text-xs text-muted-foreground">
+            {t('sync.pendingCount', { count: status.pending })}
+          </p>
+        ) : null}
+        {error && <NoticeBanner notice={{ tone: 'error', text: error }} />}
+        {status?.errorCode && !error && (
+          <NoticeBanner notice={{ tone: 'error', text: syncErrorText(status.errorCode) }} />
+        )}
+        {status?.fileIssues?.map((issue) => (
+          <NoticeBanner
+            key={issue.path}
+            notice={{ tone: 'error', text: `${issue.path} · ${syncErrorText(issue.code)}` }}
+          />
+        ))}
+        {editing ? (
+          <div className="space-y-3">
+            <fieldset disabled={busy} className="space-y-2">
+              <legend className="mb-2 text-xs text-muted-foreground">{t('sync.categories')}</legend>
+              {GROUPS.map((group) => (
+                <label key={group.label} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={group.categories.every((value) => categories.includes(value))}
+                    onCheckedChange={(checked) =>
+                      setCategories((current) =>
+                        checked
+                          ? [...new Set([...current, ...group.categories])]
+                          : current.filter((value) => !group.categories.includes(value)),
+                      )
+                    }
+                  />
+                  {t(group.label)}
+                </label>
+              ))}
+            </fieldset>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">{t('sync.projects')}</span>
+              {client.supports('sync_project_catalog') && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !active || !projectScope}
+                  onClick={() => void readClouds()}
+                >
+                  {t('sync.cloudProjects')}
+                </Button>
+              )}
+            </div>
+            <fieldset
+              disabled={busy}
+              className="max-h-48 space-y-3 overflow-y-auto"
+              aria-label={t('sync.projects')}
+            >
+              {workspaces.map((workspace) => {
+                const bound = status?.projects?.find((value) => value.workspaceId === workspace.id);
+                const cloud =
+                  bound && clouds?.find((project) => project.projectId === bound.projectId);
+                const choice = projectChoices[workspace.id] ?? '';
+                const options = [
+                  { value: '', label: t('sync.newProject') },
+                  ...(clouds ?? [])
+                    .filter(
+                      (project) =>
+                        project.projectId === choice ||
+                        (!Object.entries(projectChoices).some(
+                          ([key, value]) => key !== workspace.id && value === project.projectId,
+                        ) &&
+                          !status?.projects?.some(
+                            (value) =>
+                              value.workspaceId &&
+                              value.workspaceId !== workspace.id &&
+                              value.projectId === project.projectId,
+                          )),
                     )
-                  }
-                />
-                {t(group.label)}
-              </label>
-            ))}
-          </fieldset>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">{t('sync.projects')}</span>
-            {client.supports('sync_project_catalog') && (
+                    .map((project, index) => ({
+                      value: project.projectId,
+                      label:
+                        project.versions.length === 1
+                          ? project.versions[0]?.displayName ||
+                            projectText(project.projectId, index)
+                          : `${projectText(project.projectId, index)} · ${t('sync.projectVersions', { count: project.versions.length })}`,
+                    })),
+                ];
+                if (bound && !options.some((value) => value.value === bound.projectId))
+                  options.push({ value: bound.projectId, label: bound.displayName });
+                return (
+                  <div key={workspace.id} className="space-y-1.5">
+                    <label className="flex min-w-0 items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={projects.includes(workspace.id)}
+                        onCheckedChange={(checked) =>
+                          setProjects((current) =>
+                            checked
+                              ? [...current, workspace.id]
+                              : current.filter((value) => value !== workspace.id),
+                          )
+                        }
+                      />
+                      <span className="truncate">{workspace.displayName}</span>
+                    </label>
+                    {projects.includes(workspace.id) && (clouds || bound) && (
+                      <Select
+                        value={choice}
+                        options={options}
+                        disabled={busy || bound !== undefined}
+                        aria-label={`${workspace.displayName} · ${t('sync.cloudProjects')}`}
+                        className="w-full min-w-0"
+                        onValueChange={(value) =>
+                          setProjectChoices((current) => ({ ...current, [workspace.id]: value }))
+                        }
+                      />
+                    )}
+                    {projects.includes(workspace.id) &&
+                      cloud &&
+                      cloud.versions.length > 1 &&
+                      client.supports('sync_project_conflicts') && (
+                        <div className="space-y-2 rounded-lg border border-border p-2">
+                          {cloud.versions
+                            .filter((version) => version.deleted)
+                            .map((version, index) => (
+                              <p key={version.opId} className="text-xs text-muted-foreground">
+                                {t('rail.outputs.kind.deleted')} ·{' '}
+                                {versionText(version, undefined, index)}
+                              </p>
+                            ))}
+                          <Select
+                            value={versionChoices[cloud.projectId] ?? ''}
+                            options={[
+                              { value: '', label: t('sync.selectVersion') },
+                              ...cloud.versions
+                                .filter((version) => !version.deleted)
+                                .map((version, index) => ({
+                                  value: version.opId,
+                                  label: `${version.displayName || projectText(cloud.projectId)} · ${versionText(version, undefined, index)}`,
+                                })),
+                            ]}
+                            disabled={busy || !active}
+                            aria-label={`${workspace.displayName} · ${t('sync.selectVersion')}`}
+                            onValueChange={(value) =>
+                              setVersionChoices((current) => ({
+                                ...current,
+                                [cloud.projectId]: value,
+                              }))
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy || !active || !versionChoices[cloud.projectId]}
+                            onClick={() =>
+                              void run(async () => {
+                                await client.request('sync.resolveProject', {
+                                  projectId: cloud.projectId,
+                                  expectedHeads: cloud.versions.map((version) => version.opId),
+                                  selectedOpId: versionChoices[cloud.projectId] as string,
+                                });
+                                setClouds(undefined);
+                                setVersionChoices({});
+                                await refresh();
+                              })
+                            }
+                          >
+                            {t('sync.useVersion')}
+                          </Button>
+                        </div>
+                      )}
+                  </div>
+                );
+              })}
+            </fieldset>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={history} disabled={busy} onCheckedChange={setHistory} />
+              {t('sync.includeHistory')}
+            </label>
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                variant="outline"
-                disabled={busy || !active || !projectScope}
-                onClick={() => void readClouds()}
+                disabled={busy || !active || (!categories.length && !projects.length)}
+                onClick={() => void save()}
               >
-                {t('sync.cloudProjects')}
+                {t('sync.saveScope')}
               </Button>
-            )}
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
           </div>
-          <fieldset
-            disabled={busy}
-            className="max-h-48 space-y-3 overflow-y-auto"
-            aria-label={t('sync.projects')}
-          >
-            {workspaces.map((workspace) => {
-              const bound = status?.projects?.find((value) => value.workspaceId === workspace.id);
-              const cloud =
-                bound && clouds?.find((project) => project.projectId === bound.projectId);
-              const choice = projectChoices[workspace.id] ?? '';
-              const options = [
-                { value: '', label: t('sync.newProject') },
-                ...(clouds ?? [])
-                  .filter(
-                    (project) =>
-                      project.projectId === choice ||
-                      (!Object.entries(projectChoices).some(
-                        ([key, value]) => key !== workspace.id && value === project.projectId,
-                      ) &&
-                        !status?.projects?.some(
-                          (value) =>
-                            value.workspaceId &&
-                            value.workspaceId !== workspace.id &&
-                            value.projectId === project.projectId,
-                        )),
-                  )
-                  .map((project, index) => ({
-                    value: project.projectId,
-                    label:
-                      project.versions.length === 1
-                        ? project.versions[0]?.displayName || projectText(project.projectId, index)
-                        : `${projectText(project.projectId, index)} · ${t('sync.projectVersions', { count: project.versions.length })}`,
-                  })),
-              ];
-              if (bound && !options.some((value) => value.value === bound.projectId))
-                options.push({ value: bound.projectId, label: bound.displayName });
-              return (
-                <div key={workspace.id} className="space-y-1.5">
-                  <label className="flex min-w-0 items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={projects.includes(workspace.id)}
-                      onCheckedChange={(checked) =>
-                        setProjects((current) =>
-                          checked
-                            ? [...current, workspace.id]
-                            : current.filter((value) => value !== workspace.id),
-                        )
-                      }
-                    />
-                    <span className="truncate">{workspace.displayName}</span>
-                  </label>
-                  {projects.includes(workspace.id) && (clouds || bound) && (
-                    <Select
-                      value={choice}
-                      options={options}
-                      disabled={busy || bound !== undefined}
-                      aria-label={`${workspace.displayName} · ${t('sync.cloudProjects')}`}
-                      className="w-full min-w-0"
-                      onValueChange={(value) =>
-                        setProjectChoices((current) => ({ ...current, [workspace.id]: value }))
-                      }
-                    />
-                  )}
-                  {projects.includes(workspace.id) &&
-                    cloud &&
-                    cloud.versions.length > 1 &&
-                    client.supports('sync_project_conflicts') && (
-                      <div className="space-y-2 rounded-lg border border-border p-2">
-                        {cloud.versions
-                          .filter((version) => version.deleted)
-                          .map((version, index) => (
-                            <p key={version.opId} className="text-xs text-muted-foreground">
-                              {t('rail.outputs.kind.deleted')} ·{' '}
-                              {versionText(version, undefined, index)}
-                            </p>
-                          ))}
-                        <Select
-                          value={versionChoices[cloud.projectId] ?? ''}
-                          options={[
-                            { value: '', label: t('sync.selectVersion') },
-                            ...cloud.versions
-                              .filter((version) => !version.deleted)
-                              .map((version, index) => ({
-                                value: version.opId,
-                                label: `${version.displayName || projectText(cloud.projectId)} · ${versionText(version, undefined, index)}`,
-                              })),
-                          ]}
-                          disabled={busy || !active}
-                          aria-label={`${workspace.displayName} · ${t('sync.selectVersion')}`}
-                          onValueChange={(value) =>
-                            setVersionChoices((current) => ({
-                              ...current,
-                              [cloud.projectId]: value,
-                            }))
-                          }
-                        />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy || !active || !versionChoices[cloud.projectId]}
-                          onClick={() =>
-                            void run(async () => {
-                              await client.request('sync.resolveProject', {
-                                projectId: cloud.projectId,
-                                expectedHeads: cloud.versions.map((version) => version.opId),
-                                selectedOpId: versionChoices[cloud.projectId] as string,
-                              });
-                              setClouds(undefined);
-                              setVersionChoices({});
-                              await refresh();
-                            })
-                          }
-                        >
-                          {t('sync.useVersion')}
-                        </Button>
-                      </div>
-                    )}
-                </div>
-              );
-            })}
-          </fieldset>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={history} disabled={busy} onCheckedChange={setHistory} />
-            {t('sync.includeHistory')}
-          </label>
+        ) : (
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={busy || !active || (!categories.length && !projects.length)}
-              onClick={() => void save()}
+              variant="outline"
+              disabled={busy || !!reset || resetBusy || !active || !status}
+              onClick={edit}
             >
-              {t('sync.saveScope')}
+              {t('sync.scope')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
-              {t('common.cancel')}
-            </Button>
+            {status?.binding?.enabled && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || resetBusy}
+                onClick={() =>
+                  void run(async () => {
+                    setStatus(
+                      await client.request('sync.configure', {
+                        enabled: false,
+                        categories: [],
+                        projects: [],
+                      }),
+                    );
+                  })
+                }
+              >
+                {t('sync.disable')}
+              </Button>
+            )}
+            {status?.binding && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || resetBusy || !!reset}
+                  onClick={() =>
+                    void run(async () => {
+                      setStatus(await client.request('sync.retry', {}));
+                    })
+                  }
+                >
+                  {t('source.recheck')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const own = generation.current;
+                      const result = await client.request('sync.devices', {});
+                      if (own === generation.current) setDevices(result.devices);
+                    })
+                  }
+                >
+                  {t('sync.devices')}
+                </Button>
+              </>
+            )}
+            {client.supports('sync_reset') && active && status?.binding?.enabled && !reset && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || resetBusy}
+                onClick={() => setResetConfirm('prepare')}
+              >
+                {t('sync.rebuild')}
+              </Button>
+            )}
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !!reset || resetBusy || !active || !status}
-            onClick={edit}
-          >
-            {t('sync.scope')}
-          </Button>
-          {status?.binding?.enabled && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy || resetBusy}
-              onClick={() =>
-                void run(async () => {
-                  setStatus(
-                    await client.request('sync.configure', {
-                      enabled: false,
-                      categories: [],
-                      projects: [],
-                    }),
-                  );
-                })
-              }
-            >
-              {t('sync.disable')}
-            </Button>
-          )}
-          {status?.binding && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || resetBusy || !!reset}
-                onClick={() =>
-                  void run(async () => {
-                    setStatus(await client.request('sync.retry', {}));
-                  })
-                }
-              >
-                {t('source.recheck')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const own = generation.current;
-                    const result = await client.request('sync.devices', {});
-                    if (own === generation.current) setDevices(result.devices);
-                  })
-                }
-              >
-                {t('sync.devices')}
-              </Button>
-            </>
-          )}
-          {client.supports('sync_reset') && active && status?.binding?.enabled && !reset && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy || resetBusy}
-              onClick={() => setResetConfirm('prepare')}
-            >
-              {t('sync.rebuild')}
-            </Button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
       {reset && (
-        <div className="space-y-2 border-t border-border pt-2">
+        <div className={cn(LIST_CARD, 'space-y-2 p-4')}>
           <p className="text-xs text-muted-foreground" role="status">
             {t('sync.resetStaged', { done: reset.staged, total: reset.selected })}
             {' · '}
@@ -611,28 +615,25 @@ export function ZuvSyncSection({
           />
         )}
       {devices && (
-        <ul className="space-y-2 border-t border-border pt-2">
+        <ul className={LIST_CARD}>
           {devices.map((device) => (
-            <li
-              key={device.deviceId}
-              className="flex min-w-0 items-center justify-between gap-2 text-sm"
-            >
-              <span className="min-w-0">
-                <span className="block truncate">{device.name}</span>
-                <span className="block break-all font-mono text-xs text-muted-foreground">
-                  {device.thumbprint}
-                </span>
-              </span>
-              {device.revokedAt ? (
-                <span className="text-xs">{t('source.zuv.revoked')}</span>
-              ) : device.keyThroughEpoch === '0' &&
-                device.deviceId !== status?.binding?.deviceId ? (
-                <Button size="sm" variant="outline" onClick={() => setApproving(device)}>
-                  {t('sync.approve')}
-                </Button>
-              ) : (
-                <span className="text-xs">{t('sync.trusted')}</span>
-              )}
+            <li key={device.deviceId} className="min-w-0">
+              <SettingsRow
+                title={device.name}
+                description={<span className="font-mono break-all">{device.thumbprint}</span>}
+                control={
+                  device.revokedAt ? (
+                    <span className="text-xs">{t('source.zuv.revoked')}</span>
+                  ) : device.keyThroughEpoch === '0' &&
+                    device.deviceId !== status?.binding?.deviceId ? (
+                    <Button size="sm" variant="outline" onClick={() => setApproving(device)}>
+                      {t('sync.approve')}
+                    </Button>
+                  ) : (
+                    <span className="text-xs">{t('sync.trusted')}</span>
+                  )
+                }
+              />
             </li>
           ))}
         </ul>

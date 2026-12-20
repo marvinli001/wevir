@@ -29,7 +29,7 @@ export function SuggestedTasksCard({ part }: { part: ChatPartOf<'tasks'> }) {
     <section
       aria-label={t('suggest.title', { count: part.tasks.length })}
       data-testid="suggested-tasks"
-      className="my-3 rounded-xl border border-border bg-background"
+      className="my-3 overflow-hidden rounded-xl border border-border bg-card"
     >
       <p className="flex h-8 items-center gap-1 px-3 text-xs text-muted-foreground">
         <span className="font-medium">{t('suggest.title', { count: part.tasks.length })}</span>

@@ -7,6 +7,7 @@ import {
   CircleX,
   LoaderCircle,
   Pencil,
+  Plug,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -376,7 +377,9 @@ function ProviderCard({
         className={cn('min-w-0 flex-1 transition-opacity duration-150', !enabled && 'opacity-60')}
       >
         <div className="flex items-center gap-2">
-          <h3 className="truncate text-sm font-medium">{provider.displayName}</h3>
+          <h3 className="truncate text-sm font-medium" title={provider.displayName}>
+            {provider.displayName}
+          </h3>
           <span
             className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
             data-key-status
@@ -389,17 +392,21 @@ function ProviderCard({
                 : t('provider.key.unset')}
           </span>
         </div>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-          <span className="font-mono">{provider.defaultModelId}</span>
-          {provider.models.length > 1 &&
-            ` · ${t('provider.modelCount', { count: provider.models.length })}`}
-          {` · ${host}`}
+        <p className="mt-0.5 flex min-w-0 gap-1 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate">
+            <span className="font-mono">{provider.defaultModelId}</span>
+            {provider.models.length > 1 &&
+              ` · ${t('provider.modelCount', { count: provider.models.length })}`}
+          </span>
+          <span className="max-w-full shrink-0 truncate" title={host}>
+            {` · ${host}`}
+          </span>
         </p>
       </div>
     </>
   );
   return (
-    <div className="group/provider" data-provider-id={provider.id}>
+    <div className="group/provider @container" data-provider-id={provider.id}>
       <div
         className={cn(
           'relative flex items-center gap-3.5 px-4 py-3',
@@ -419,11 +426,17 @@ function ProviderCard({
             data-action="expand-provider"
           />
         ) : null}
-        <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3.5">
+        <div
+          className={cn(
+            'relative flex min-w-0 flex-1 items-center gap-3.5',
+            expandable && 'pointer-events-none',
+          )}
+        >
           {summary}
         </div>
         <div className="relative flex shrink-0 items-center gap-0.5">
           <Button
+            className="hidden @min-[28rem]:inline-flex"
             variant="ghost"
             size="sm"
             onClick={onTest}
@@ -433,6 +446,15 @@ function ProviderCard({
             {running && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
             {running ? t('provider.testing') : t('provider.test')}
           </Button>
+          <IconButton
+            className="@min-[28rem]:hidden"
+            label={running ? t('provider.testing') : t('provider.test')}
+            onClick={onTest}
+            disabled={disabled || running}
+            data-action="test-provider-compact"
+          >
+            {running ? <LoaderCircle className="animate-spin" /> : <Plug />}
+          </IconButton>
           {expandable ? (
             <IconButton
               label={t(expanded ? 'message.collapse' : 'message.expand')}
@@ -505,7 +527,7 @@ function TestResultView({ result }: { result: TestPresentation }) {
     <div
       role="status"
       data-test-result={result.ok ? 'ok' : 'failed'}
-      className="ml-12.5 flex gap-2 text-sm"
+      className="grid grid-cols-[auto_1fr] items-start gap-2 px-4 text-sm"
     >
       <Icon
         className={cn(

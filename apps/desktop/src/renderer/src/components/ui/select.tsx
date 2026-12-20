@@ -23,6 +23,7 @@ export function Select<Value extends string>({
   options,
   onValueChange,
   disabled,
+  showValueTitle,
   className,
   popupClassName,
   'aria-label': ariaLabel,
@@ -33,6 +34,7 @@ export function Select<Value extends string>({
   options: readonly SelectOption<Value>[];
   onValueChange: (value: Value) => void;
   disabled?: boolean;
+  showValueTitle?: boolean;
   /** 触发按钮的额外样式（宽度、字体）。 */
   className?: string;
   popupClassName?: string;
@@ -53,6 +55,7 @@ export function Select<Value extends string>({
       <SelectPrimitive.Trigger
         data-slot="select-trigger"
         aria-label={ariaLabel}
+        title={showValueTitle && typeof selected?.label === 'string' ? selected.label : undefined}
         className={cn(styles.trigger, className)}
         {...rest}
       >

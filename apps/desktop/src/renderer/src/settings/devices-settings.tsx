@@ -54,6 +54,7 @@ import {
 import { PairingDialog, PlatformIcon, WebRelayDialog } from './pairing-dialog';
 import { RemoteAccessCard } from './remote-access-card';
 import {
+  EmptyList,
   LIST_CARD,
   type Notice,
   NoticeBanner,
@@ -230,10 +231,12 @@ export function DevicesSettings() {
             listed === undefined ? (
               <SettingsPlaceholder className="min-h-[5.375rem]" />
             ) : (
-              <p className="flex items-center gap-2.5 px-1 text-sm text-muted-foreground">
-                <MonitorSmartphone aria-hidden className="size-4" />
-                {t('settings.devices.empty')}
-              </p>
+              <EmptyList>
+                <span className="inline-flex items-center gap-2.5">
+                  <MonitorSmartphone aria-hidden className="size-4" />
+                  {t('settings.devices.empty')}
+                </span>
+              </EmptyList>
             )
           }
         >
@@ -392,7 +395,8 @@ export function DevicesSettings() {
                     data-setting="remote-web-idle"
                     control={
                       <Select
-                        className="w-32"
+                        className="w-auto min-w-28 max-w-48"
+                        showValueTitle
                         aria-label={t('settings.devices.idle')}
                         value={String(webDeviceIdleDays(remote))}
                         disabled={saving}
@@ -546,7 +550,7 @@ function OptionRow({
       type="button"
       aria-haspopup="dialog"
       onClick={onClick}
-      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50 focus-visible:focus-field"
+      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:focus-field"
     >
       <span aria-hidden className="shrink-0 text-muted-foreground [&_svg]:size-4">
         {icon}
@@ -598,7 +602,7 @@ function DeviceRow({
         aria-controls={id}
         onClick={onExpand}
         data-action="device-permissions"
-        className="flex min-h-16 w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:focus-field"
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:focus-field"
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-foreground">
           <PlatformIcon platform={device.platform} className="size-4.5" />

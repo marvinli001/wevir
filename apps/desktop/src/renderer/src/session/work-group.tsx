@@ -396,44 +396,42 @@ function WorkLine({
           onToggle={() => setOpen(!open)}
         />
       ) : (
-        <button
-          type="button"
-          aria-expanded={hasDetail ? open : undefined}
-          aria-controls={hasDetail ? id : undefined}
-          disabled={!hasDetail}
-          onClick={() => setOpen(!open)}
-          onContextMenu={onContextMenu}
-          className="group/line flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
-        >
-          <Icon
-            aria-hidden
-            className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
-          />
-          <span className={cn('shrink-0', LINE_TONES[view.tone])}>{view.label}</span>
-          {view.target && (
-            <Hint label={view.targetTitle} whenClipped>
-              <code className="min-w-0 truncate font-mono text-xs">{view.target}</code>
-            </Hint>
-          )}
-          {stats && <DiffStat stats={stats} />}
-          {view.duration && (
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {view.duration}
-            </span>
-          )}
-          {hasDetail && (
-            <ChevronRight
+        <Hint label={view.targetTitle}>
+          <button
+            type="button"
+            aria-expanded={hasDetail ? open : undefined}
+            aria-controls={hasDetail ? id : undefined}
+            disabled={!hasDetail}
+            onClick={() => setOpen(!open)}
+            onContextMenu={onContextMenu}
+            className="group/line flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
+          >
+            <Icon
               aria-hidden
-              className={cn(
-                'size-3 shrink-0 transition-transform duration-200 ease-expand',
-                open
-                  ? 'rotate-90 opacity-70'
-                  : 'opacity-0 group-hover/line:opacity-70 group-focus-visible/line:opacity-70',
-              )}
+              className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
             />
-          )}
-          {thumb && <ToolThumb image={thumb} className="ml-auto" />}
-        </button>
+            <span className={cn('shrink-0', LINE_TONES[view.tone])}>{view.label}</span>
+            {view.target && (
+              <code className="min-w-0 truncate font-mono text-xs">{view.target}</code>
+            )}
+            {stats && <DiffStat stats={stats} />}
+            {view.duration && (
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                {view.duration}
+              </span>
+            )}
+            {hasDetail && (
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'size-3 shrink-0 opacity-70 transition-transform duration-200 ease-expand',
+                  open && 'rotate-90',
+                )}
+              />
+            )}
+            {thumb && <ToolThumb image={thumb} className="ml-auto" />}
+          </button>
+        </Hint>
       )}
       {problem && !open && (
         <p className="ml-5.5 truncate font-mono text-xs text-muted-foreground">{problem}</p>

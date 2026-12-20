@@ -35,40 +35,40 @@ export function GuardrailPart({ part }: { part: ChatPartOf<'guardrail'> }) {
       ? `${blocked.attempt}/${blocked.maxAttempts}`
       : undefined;
   const hasDetail = blocked.reason.trim() !== '';
+  const line = (
+    <button
+      type="button"
+      aria-expanded={hasDetail ? open : undefined}
+      aria-controls={hasDetail ? id : undefined}
+      disabled={!hasDetail && !target}
+      aria-disabled={!hasDetail || undefined}
+      onClick={hasDetail ? () => setOpen(!open) : undefined}
+      className="flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
+    >
+      <ShieldAlert
+        aria-hidden
+        className={cn('size-3.5 shrink-0', ACTION_TONES[blocked.action] ?? 'opacity-85')}
+      />
+      <span className="shrink-0">{action}</span>
+      <span className="shrink-0">{guardrailKindName(blocked.kind)}</span>
+      {target !== undefined && (
+        <code className="min-w-0 truncate font-mono text-xs text-soft-foreground">{target}</code>
+      )}
+      {attempt !== undefined && <span className="shrink-0 text-xs tabular-nums">{attempt}</span>}
+      {hasDetail && (
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'size-3 shrink-0 opacity-70 transition-transform duration-200 ease-expand',
+            open && 'rotate-90',
+          )}
+        />
+      )}
+    </button>
+  );
   return (
     <div data-guardrail-blocked={blocked.action} data-guardrail-kind={blocked.kind}>
-      <button
-        type="button"
-        aria-expanded={hasDetail ? open : undefined}
-        aria-controls={hasDetail ? id : undefined}
-        disabled={!hasDetail}
-        onClick={() => setOpen(!open)}
-        className="flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
-      >
-        <ShieldAlert
-          aria-hidden
-          className={cn('size-3.5 shrink-0', ACTION_TONES[blocked.action] ?? 'opacity-85')}
-        />
-        <span className="shrink-0">{action}</span>
-        <span className="shrink-0">{guardrailKindName(blocked.kind)}</span>
-        {target !== undefined && (
-          <Hint label={target} whenClipped>
-            <code className="min-w-0 truncate font-mono text-xs text-soft-foreground">
-              {target}
-            </code>
-          </Hint>
-        )}
-        {attempt !== undefined && <span className="shrink-0 text-xs tabular-nums">{attempt}</span>}
-        {hasDetail && (
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'size-3 shrink-0 opacity-70 transition-transform duration-200 ease-expand',
-              open && 'rotate-90',
-            )}
-          />
-        )}
-      </button>
+      {target === undefined ? line : <Hint label={target}>{line}</Hint>}
       <Collapse open={open && hasDetail} id={id}>
         <pre className="mt-1 mb-2 ml-5.5 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
           {blocked.reason}

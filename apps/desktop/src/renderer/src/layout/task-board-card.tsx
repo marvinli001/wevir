@@ -65,7 +65,7 @@ function TaskRow({ row, open, onToggle }: { row: BoardRow; open: boolean; onTogg
         aria-hidden
         className={cn(
           'size-4 shrink-0 text-muted-foreground',
-          task.status === 'in_progress' && 'text-running',
+          task.status === 'in_progress' && 'text-icon-running',
           task.status === 'completed' && 'text-icon-success',
         )}
       />

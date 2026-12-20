@@ -78,6 +78,11 @@ const TABS: Record<SettingsTab, TabInfo> = {
     icon: ShieldCheck,
     keywords: [
       'settings.privacy.enabled',
+      'settings.privacy.coverage',
+      'settings.privacy.covered',
+      'settings.privacy.excluded',
+      'settings.privacy.outside',
+      'settings.privacy.exemptValue',
       'settings.privacy.exemptValues',
       'settings.privacy.exemptRules',
     ],
@@ -93,8 +98,25 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'permission.full_access',
       'settings.preventSleep',
       'settings.chat.sendWhileBusy',
+      'settings.chat.suggestions',
+      'settings.chat.recap',
+      'settings.chat.insights',
+      'settings.chat.proactiveSubagents',
+      'settings.chat.ruleFiles',
+      'settings.chat.idleCompaction',
+      'permission.on_request',
+      'permission.auto_review',
       'settings.composer.send',
       'settings.editor',
+      'rail.label',
+      'rail.instructions',
+      'rail.rules',
+      'rail.readiness',
+      'rail.checks',
+      'rail.preview',
+      'rail.lsp',
+      'rail.taskBoard',
+      'rail.retro',
     ],
   },
   appearance: {
@@ -108,7 +130,16 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.appearance.font',
       'settings.appearance.uiFontSize',
       'settings.appearance.codeFontSize',
+      'settings.appearance.contentFont',
+      'settings.appearance.codeFont',
+      'settings.appearance.translucentWindow',
       'settings.appearance.contrast',
+      'settings.appearance.advanced',
+      'settings.appearance.reset',
+      'settings.appearance.import',
+      'settings.appearance.importTheme',
+      'settings.appearance.createTheme',
+      'settings.appearance.foreground',
     ],
   },
   notifications: {
@@ -116,10 +147,19 @@ const TABS: Record<SettingsTab, TabInfo> = {
     icon: Bell,
     keywords: [
       'settings.notify.system',
+      'settings.section.notifyChannels',
+      'settings.section.notifyEvents',
       'settings.notify.inApp',
       'settings.notify.sound',
       'settings.notify.completed',
       'settings.notify.approval',
+      'settings.notify.question',
+      'settings.notify.failed',
+      'settings.notify.automation',
+      'settings.notify.channel',
+      'settings.notify.agent',
+      'settings.notify.badgeDock',
+      'settings.notify.badge',
     ],
   },
   devices: {
@@ -132,6 +172,11 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.devices.addWeb',
       'settings.devices.lan',
       'settings.devices.tailscale',
+      'settings.devices.list',
+      'settings.devices.empty',
+      'settings.devices.preferences',
+      'settings.devices.web',
+      'settings.devices.webUrl',
       'settings.devices.network',
       'settings.pairing.push',
     ],
@@ -139,7 +184,38 @@ const TABS: Record<SettingsTab, TabInfo> = {
   shortcuts: {
     label: 'settings.tab.shortcuts',
     icon: Keyboard,
-    keywords: ['shortcuts.newSession', 'shortcuts.send', 'shortcuts.toggleSidebar'],
+    keywords: [
+      'shortcuts.newSession',
+      'shortcuts.settings',
+      'appMenu.restoreDefaultTheme',
+      'shortcuts.search',
+      'shortcuts.back',
+      'shortcuts.forward',
+      'shortcuts.previousSession',
+      'shortcuts.nextSession',
+      'shortcuts.newline',
+      'shortcuts.sendOther',
+      'shortcuts.stop',
+      'shortcuts.commands',
+      'shortcuts.mention',
+      'shortcuts.send',
+      'shortcuts.toggleSidebar',
+      'shortcuts.toggleAux',
+      'shortcuts.terminal',
+      'shortcuts.browser',
+      'shortcuts.files',
+      'shortcuts.openTabs',
+      'shortcuts.maximize',
+      'shortcuts.splitRight',
+      'shortcuts.nextTab',
+      'shortcuts.previousTab',
+      'shortcuts.nextPane',
+      'shortcuts.previousPane',
+      'shortcuts.lowerEffort',
+      'shortcuts.higherEffort',
+      'shortcuts.dictation',
+      'shortcuts.reset',
+    ],
   },
   storage: {
     label: 'settings.tab.storage',
@@ -149,27 +225,62 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.storage.category.cache',
       'settings.storage.category.logs',
       'settings.storage.category.browser',
+      'settings.storage.category.sessions',
+      'settings.storage.category.worktrees',
+      'settings.storage.category.engines',
+      'settings.storage.category.components',
     ],
   },
   providers: {
     label: 'settings.tab.providers',
     icon: Cpu,
-    keywords: ['provider.section.accounts', 'provider.section.keyed', 'account.chatgpt.title'],
+    keywords: [
+      'provider.section.accounts',
+      'provider.section.subscriptions',
+      'provider.section.keyed',
+      'account.chatgpt.title',
+      'provider.add',
+      'provider.test',
+      'provider.edit',
+      'provider.remove',
+      'provider.defaultModel',
+      'provider.form.apiKey',
+      'provider.form.api',
+      'provider.form.baseURL',
+      'provider.form.reasoning',
+    ],
   },
   routing: {
     label: 'settings.tab.routing',
     icon: Route,
-    keywords: ['routing.chain', 'routing.preferReset'],
+    keywords: [
+      'routing.enabled',
+      'routing.chain',
+      'routing.preferReset',
+      'routing.current',
+      'routing.backup',
+      'routing.add',
+      'routing.model',
+    ],
   },
   personalization: {
     label: 'settings.tab.personalization',
     icon: Sparkles,
-    keywords: ['settings.personalization.outputStyle', 'settings.personalization.instructions'],
+    keywords: [
+      'settings.personalization.outputStyle',
+      'settings.personalization.instructions',
+      'settings.personalization.writingStyle',
+    ],
   },
   web: {
     label: 'settings.tab.web',
     icon: Globe,
-    keywords: ['settings.web.enabled', 'settings.web.service'],
+    keywords: [
+      'settings.web.enabled',
+      'settings.web.service',
+      'settings.web.test',
+      'settings.web.save',
+    ],
   },
   computerUse: {
     label: 'settings.tab.computerUse',
@@ -178,17 +289,30 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.computerUse.enabled',
       'settings.computerUse.screenRecording',
       'settings.computerUse.accessibility',
+      'settings.computerUse.permissions',
     ],
   },
   dictation: {
     label: 'settings.tab.dictation',
     icon: Mic,
-    keywords: ['settings.dictation.transcriber', 'settings.dictation.localModel'],
+    keywords: [
+      'settings.dictation.transcriber',
+      'settings.dictation.polish',
+      'settings.dictation.localModel',
+    ],
   },
   memory: {
     label: 'settings.tab.memory',
     icon: Brain,
-    keywords: ['settings.memory.auto', 'settings.memory.global'],
+    keywords: [
+      'settings.memory.auto',
+      'settings.memory.global',
+      'settings.memory.project',
+      'settings.memory.paths',
+      'settings.memory.empty',
+      'settings.episodes.title',
+      'settings.episodes.auto',
+    ],
   },
   approvalRules: {
     label: 'settings.tab.approvalRules',
@@ -203,19 +327,34 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'import.app.codex',
       'import.app.grok',
       'import.app.antigravity',
+      'settings.import.app',
+      'settings.import.group.memory',
+      'settings.import.group.session',
       'settings.import.group.connector',
       'settings.import.group.skill',
+      'settings.import.global',
     ],
   },
   workspaces: {
     label: 'settings.tab.workspaces',
     icon: Folder,
-    keywords: ['project.create.title'],
+    keywords: [
+      'project.create.title',
+      'workspace.remove',
+      'settings.checks',
+      'settings.checks.add',
+      'settings.checks.candidates',
+      'settings.checks.repair',
+      'settings.checks.repair.enabled',
+      'settings.checks.repair.attempts',
+      'settings.checks.repair.duration',
+      'settings.checks.repair.tokens',
+    ],
   },
   archived: {
     label: 'settings.tab.archived',
     icon: Archive,
-    keywords: ['settings.archived.search', 'session.unarchive'],
+    keywords: ['settings.archived.search', 'settings.archived.empty', 'session.unarchive'],
   },
   about: {
     label: 'settings.tab.about',
@@ -226,6 +365,10 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.about.version',
       'settings.about.channel',
       'settings.about.update',
+      'settings.about.protocolVersion',
+      'settings.about.status',
+      'settings.about.process',
+      'settings.about.hostId',
     ],
   },
 };
@@ -287,10 +430,23 @@ export function SettingsRoute() {
   const [dragWidth, setDragWidth] = useState<number>();
   const dragStart = useRef(0);
   const navWidth = settingsNavWidth(viewportWidth, dragWidth ?? preferredWidth);
+  const navMin = settingsNavWidth(viewportWidth, LAYOUT.sidebarMin);
+  const navMax = settingsNavWidth(viewportWidth, LAYOUT.sidebarMax);
   const commitWidth = (width: number) => {
     setDragWidth(undefined);
     layoutPrefs.set((current) => ({ ...current, sidebarWidth: clampSidebarWidth(width) }));
   };
+  const validTab = isSettingsTab(tab) && visible(tab) ? tab : undefined;
+  // 只保留有草稿的分页。各自的滚动位置随表单保留，其他分页离开时释放订阅。
+  const [draftTabs, setDraftTabs] = useState<SettingsTab[]>([]);
+  const mountedTabs =
+    validTab && !draftTabs.includes(validTab) ? [...draftTabs, validTab] : draftTabs;
+  if (
+    mountedTabs !== draftTabs &&
+    (validTab === 'providers' || validTab === 'privacy' || validTab === 'import')
+  ) {
+    setDraftTabs(mountedTabs);
+  }
 
   const docked = settingsNavDocks(viewportWidth);
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -319,13 +475,17 @@ export function SettingsRoute() {
             orientation="vertical"
             label={t('layout.resizeSidebar')}
             valueNow={navWidth}
-            valueMin={LAYOUT.sidebarMin}
-            valueMax={LAYOUT.sidebarMax}
+            valueMin={navMin}
+            valueMax={navMax}
             onResizeStart={() => {
               dragStart.current = navWidth;
             }}
-            onResize={(delta) => setDragWidth(clampSidebarWidth(dragStart.current + delta))}
-            onResizeEnd={(delta) => commitWidth(dragStart.current + delta)}
+            onResize={(delta) =>
+              setDragWidth(settingsNavWidth(viewportWidth, dragStart.current + delta))
+            }
+            onResizeEnd={(delta) =>
+              commitWidth(settingsNavWidth(viewportWidth, dragStart.current + delta))
+            }
             onResizeCancel={() => setDragWidth(undefined)}
             onReset={() => commitWidth(LAYOUT.sidebarDefault)}
             className="absolute inset-y-0 z-20"
@@ -385,20 +545,22 @@ export function SettingsRoute() {
           data-main-card=""
           className="surface-card mr-2 mb-2 ml-2 flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          {isSettingsTab(tab) && visible(tab) ? (
-            <ScrollArea key={tab} className="min-h-0 flex-1">
+          {mountedTabs.filter(visible).map((id) => (
+            <ScrollArea key={id} hidden={id !== validTab} className="min-h-0 flex-1">
               <div
-                data-settings-page=""
+                data-settings-page={id === validTab ? '' : undefined}
                 className={cn(
                   'mx-auto w-full px-4 pt-6 pb-16 sm:px-10',
-                  tab === 'routing' ? 'max-w-280' : 'max-w-180',
+                  id === 'routing' ? 'max-w-280' : 'max-w-180',
+                  id === validTab && 'animate-in fade-in duration-200 ease-smooth',
                 )}
               >
-                <h2 className="mb-7 text-2xl font-semibold tracking-tight">{t(TABS[tab].label)}</h2>
-                <SettingsTabContent tab={tab} />
+                <h2 className="mb-7 text-2xl font-semibold tracking-tight">{t(TABS[id].label)}</h2>
+                <SettingsTabContent tab={id} />
               </div>
             </ScrollArea>
-          ) : (
+          ))}
+          {validTab === undefined && (
             <NotFound message={t('notFound.settingsTab', { tab: tab ?? '' })} />
           )}
         </div>
@@ -419,28 +581,37 @@ function SettingsNav({
   onQuery: (query: string) => void;
   state: unknown;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    onQuery('');
+    input.current?.focus();
+  };
   return (
     <>
       <div className="app-drag flex h-11 shrink-0 items-center pl-[max(0.5rem,var(--traffic-lights-inset))]">
         {controls}
       </div>
-      <h1 className="px-4 pt-1 pb-3 text-xl font-semibold tracking-tight">{t('settings.title')}</h1>
+      <h1 className="px-4 pt-1 pb-3 text-2xl font-semibold tracking-tight">
+        {t('settings.title')}
+      </h1>
       <div className="px-2.5 pb-2">
         <label className="flex h-9 items-center gap-2 rounded-full bg-sidebar-accent/70 px-3 text-muted-foreground transition-colors focus-within:bg-sidebar-accent focus-within:focus-ring">
           <Search aria-hidden className="size-4 shrink-0" />
           <input
+            ref={input}
+            type="search"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            onKeyDown={(event) => event.key === 'Escape' && onQuery('')}
+            onKeyDown={(event) => event.key === 'Escape' && clear()}
             placeholder={t('settings.search')}
             aria-label={t('settings.search')}
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button
               type="button"
               aria-label={t('settings.searchClear')}
-              onClick={() => onQuery('')}
+              onClick={clear}
               className="-mr-1 flex size-6 items-center justify-center rounded-full outline-none hover:text-foreground focus-visible:focus-ring"
             >
               <X className="size-3.5" />
@@ -482,7 +653,11 @@ function TabList({ query, state }: { query: string; state: unknown }) {
     tabs: group.tabs.filter((tab) => visible(tab) && matches(tab, query)),
   })).filter((group) => group.tabs.length > 0);
   if (groups.length === 0) {
-    return <p className="px-4 py-2 text-sm text-muted-foreground">{t('settings.searchEmpty')}</p>;
+    return (
+      <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+        {t('settings.searchEmpty')}
+      </p>
+    );
   }
   return (
     <div className="px-2.5 pb-4">
@@ -503,13 +678,13 @@ function TabList({ query, state }: { query: string; state: unknown }) {
                     data-settings-tab={id}
                     className={({ isActive }) =>
                       cn(
-                        'flex h-9 items-center gap-2.5 rounded-lg px-2 text-base text-soft-foreground outline-none transition-[background-color] duration-100 ease-smooth hover:bg-sidebar-accent/70 focus-visible:focus-ring',
+                        'flex h-9 items-center gap-2.5 rounded-lg px-2 text-base text-soft-foreground outline-none transition-[background-color] duration-100 ease-smooth hover:bg-sidebar-accent/70 focus-visible:focus-ring [&_svg]:text-muted-foreground',
                         isActive &&
-                          'bg-sidebar-accent/70 text-sidebar-accent-foreground ring-1 ring-selected-border ring-inset hover:bg-sidebar-accent/70',
+                          'bg-sidebar-accent/70 text-sidebar-accent-foreground ring-1 ring-selected-border ring-inset hover:bg-sidebar-accent/70 [&_svg]:text-sidebar-accent-foreground',
                       )
                     }
                   >
-                    <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <Icon aria-hidden className="size-4 shrink-0" />
                     <span className="truncate">{t(label)}</span>
                   </NavLink>
                 </li>

@@ -96,12 +96,6 @@ export function ThemeLibrary() {
     };
   }, [client, readable]);
 
-  useEffect(() => {
-    if (notice?.tone !== 'success') return;
-    const timer = setTimeout(() => setNotice(undefined), 3000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   const run = async (
     action: (current: () => boolean) => Promise<void>,
     fail = (error: string) => setNotice({ tone: 'error', text: error }),

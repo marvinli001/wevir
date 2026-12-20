@@ -10,7 +10,7 @@ import type {
   WorkspaceId,
 } from '@wevir/protocol';
 import { MEMORY_DESCRIPTION_MAX, MEMORY_MAX_PER_SCOPE } from '@wevir/protocol';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { type FormEvent, Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -263,7 +263,8 @@ export function MemorySettings() {
           workspaces.length > 0 &&
           workspaceId !== undefined && (
             <Select
-              className="w-52"
+              className="w-auto min-w-40 max-w-64"
+              showValueTitle
               aria-label={t('settings.memory.projectPicker')}
               value={workspaceId}
               onValueChange={setPicked}
@@ -314,19 +315,23 @@ function MemoryRow({
 }) {
   return (
     <li
-      className="flex min-h-14 items-center gap-3 px-4 py-2.5"
+      className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/30"
       data-memory-note={`${note.scope}/${note.name}`}
       data-enabled={note.enabled}
     >
       <button
         type="button"
         onClick={onEdit}
-        className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:focus-ring"
+        data-action="edit-memory"
+        className="min-w-0 flex-1 cursor-pointer rounded-md text-left outline-none focus-visible:focus-ring"
       >
-        <p className={note.enabled ? 'truncate text-sm' : 'truncate text-sm text-muted-foreground'}>
+        <p
+          title={note.description}
+          className={note.enabled ? 'truncate text-sm' : 'truncate text-sm text-muted-foreground'}
+        >
           {note.description}
         </p>
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <span className="shrink-0 rounded bg-muted px-1.5 py-px">
             {t(MEMORY_TYPE_LABELS[note.type])}
           </span>
@@ -344,7 +349,7 @@ function MemoryRow({
               {t('settings.memory.disabled')}
             </span>
           )}
-          <span className="truncate font-mono">{note.name}</span>
+          <span className="min-w-0 truncate font-mono">{note.name}</span>
           <span className="shrink-0">· {updatedText(note.updatedAt)}</span>
         </p>
       </button>
@@ -356,9 +361,6 @@ function MemoryRow({
           onChange={onToggle}
           data-action="toggle-memory"
         />
-        <IconButton label={t('settings.memory.edit')} onClick={onEdit} data-action="edit-memory">
-          <Pencil />
-        </IconButton>
         <IconButton
           label={t('settings.memory.delete')}
           disabled={busy}
@@ -525,7 +527,8 @@ function MemoryEditor({ target, onClose }: { target: MemoryTarget; onClose: () =
                 </label>
                 <Select
                   id={ids.type}
-                  className="w-40"
+                  className="w-auto min-w-32 max-w-48"
+                  showValueTitle
                   value={draft.type}
                   onValueChange={(type) => setDraft({ ...draft, type })}
                   options={Object.entries(MEMORY_TYPE_LABELS).map(([value, label]) => ({

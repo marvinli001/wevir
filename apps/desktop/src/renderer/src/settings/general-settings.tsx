@@ -1,7 +1,8 @@
 import { hostSupports } from '@wevir/client-sdk';
 import type { HostSettings, PendingDelivery } from '@wevir/protocol';
 import { CornerDownRight, ListPlus } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { ErrorNote } from '@/components/error-note';
 import { Switch } from '@/components/switch';
 import { Select } from '@/components/ui/select';
 import { useHostSettings } from '@/data/host-settings';
@@ -72,8 +73,8 @@ export function GeneralSettings() {
     supported &&
     view.status === 'connected' &&
     hostSupports(view.hello.features, 'proactive_subagents');
-  const [error, setError] = useState<string>();
-  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
   // 0.102.0：Host 有 `prevent_sleep` 时开关存在 Host 设置，旧 Host 上仍只存在本机。
   const preventSleepInHost =
     supported && view.status === 'connected' && hostSupports(view.hello.features, 'prevent_sleep');
@@ -89,32 +90,36 @@ export function GeneralSettings() {
       view.status === 'connected' && hostSupports(view.hello.features, RAIL_CARD_META[id].feature),
   );
 
-  const save = async (patch: Partial<HostSettings>) => {
-    setSaving(true);
-    setError(undefined);
+  const save = async (patch: Partial<HostSettings>, key: string) => {
+    setSaving((current) => ({ ...current, [key]: true }));
+    setErrors(({ [key]: _cleared, ...rest }) => rest);
     try {
       await update(patch);
     } catch (reason) {
-      setError(t('settings.chat.saveFailed', { error: describe(reason) }));
+      setErrors((current) => ({
+        ...current,
+        [key]: t('settings.chat.saveFailed', { error: describe(reason) }),
+      }));
     } finally {
-      setSaving(false);
+      setSaving(({ [key]: _done, ...rest }) => rest);
     }
   };
 
   // 没有 `host.manage` 的远程设备：Host 设置只读。
-  const busy = saving || !editable;
+  const rowDisabled = (key: string, extra = false) => !editable || saving[key] === true || extra;
+  const rowDescription = (key: string, fallback?: ReactNode) =>
+    errors[key] !== undefined ? <ErrorNote className="text-xs">{errors[key]}</ErrorNote> : fallback;
   const choose = (delivery: PendingDelivery) => {
-    if (delivery === settings.sendWhileBusy || busy) return;
-    void save({ sendWhileBusy: delivery });
+    if (delivery === settings.sendWhileBusy || rowDisabled('sendWhileBusy')) return;
+    void save({ sendWhileBusy: delivery }, 'sendWhileBusy');
   };
 
   return (
     <>
       <SettingsSection>
-        <NoticeBanner
-          notice={error ? { tone: 'error', text: error } : undefined}
-          className="mb-3"
-        />
+        {supported && !editable && (
+          <NoticeBanner notice={{ tone: 'info', text: t('settings.readOnly') }} className="mb-3" />
+        )}
         <div className={LIST_CARD}>
           <SettingsRow
             title={t('settings.appearance.language')}
@@ -123,13 +128,16 @@ export function GeneralSettings() {
           />
           <SettingsRow
             title={t('settings.chat.sendWhileBusy')}
-            description={supported ? undefined : t('settings.chat.unsupported')}
+            description={rowDescription(
+              'sendWhileBusy',
+              supported ? undefined : t('settings.chat.unsupported'),
+            )}
             data-setting="send-while-busy"
             control={
               <Segmented
                 label={t('settings.chat.sendWhileBusy')}
                 value={settings.sendWhileBusy}
-                disabled={!supported || busy}
+                disabled={rowDisabled('sendWhileBusy', !supported)}
                 onChange={(delivery) => void choose(delivery)}
                 options={[
                   {
@@ -149,13 +157,16 @@ export function GeneralSettings() {
           {suggestionsSupported && (
             <SettingsRow
               title={t('settings.chat.suggestions')}
+              description={rowDescription('promptSuggestions')}
               data-setting="prompt-suggestions"
               control={
                 <Switch
                   label={t('settings.chat.suggestions')}
                   checked={suggestionsEnabled(settings)}
-                  disabled={!supported || busy}
-                  onChange={(promptSuggestions) => void save({ promptSuggestions })}
+                  disabled={rowDisabled('promptSuggestions', !supported)}
+                  onChange={(promptSuggestions) =>
+                    void save({ promptSuggestions }, 'promptSuggestions')
+                  }
                 />
               }
             />
@@ -163,13 +174,14 @@ export function GeneralSettings() {
           {recapAvailable && (
             <SettingsRow
               title={t('settings.chat.recap')}
+              description={rowDescription('sessionRecap')}
               data-setting="recap"
               control={
                 <Switch
                   checked={settings.sessionRecap !== false}
                   label={t('settings.chat.recap')}
-                  disabled={busy}
-                  onChange={(sessionRecap) => void save({ sessionRecap })}
+                  disabled={rowDisabled('sessionRecap')}
+                  onChange={(sessionRecap) => void save({ sessionRecap }, 'sessionRecap')}
                 />
               }
             />
@@ -178,13 +190,14 @@ export function GeneralSettings() {
           {insightsAvailable && (
             <SettingsRow
               title={t('settings.chat.insights')}
+              description={rowDescription('sessionInsights')}
               data-setting="insights"
               control={
                 <Switch
                   checked={settings.sessionInsights === true}
                   label={t('settings.chat.insights')}
-                  disabled={busy}
-                  onChange={(sessionInsights) => void save({ sessionInsights })}
+                  disabled={rowDisabled('sessionInsights')}
+                  onChange={(sessionInsights) => void save({ sessionInsights }, 'sessionInsights')}
                 />
               }
             />
@@ -192,13 +205,16 @@ export function GeneralSettings() {
           {proactiveSubagentsSupported && (
             <SettingsRow
               title={t('settings.chat.proactiveSubagents')}
+              description={rowDescription('proactiveSubagents')}
               data-setting="proactive-subagents"
               control={
                 <Switch
                   checked={settings.proactiveSubagents === true}
                   label={t('settings.chat.proactiveSubagents')}
-                  disabled={busy}
-                  onChange={(proactiveSubagents) => void save({ proactiveSubagents })}
+                  disabled={rowDisabled('proactiveSubagents')}
+                  onChange={(proactiveSubagents) =>
+                    void save({ proactiveSubagents }, 'proactiveSubagents')
+                  }
                 />
               }
             />
@@ -206,13 +222,14 @@ export function GeneralSettings() {
           {ruleFilesSupported && (
             <SettingsRow
               title={t('settings.chat.ruleFiles')}
+              description={rowDescription('ruleFiles')}
               data-setting="rule-files"
               control={
                 <Switch
                   checked={settings.ruleFiles !== false}
                   label={t('settings.chat.ruleFiles')}
-                  disabled={busy}
-                  onChange={(ruleFiles) => void save({ ruleFiles })}
+                  disabled={rowDisabled('ruleFiles')}
+                  onChange={(ruleFiles) => void save({ ruleFiles }, 'ruleFiles')}
                 />
               }
             />
@@ -237,16 +254,16 @@ export function GeneralSettings() {
           {capabilities().preventSleep && (
             <SettingsRow
               title={t('settings.preventSleep')}
-              description={t('settings.preventSleepNote')}
+              description={rowDescription('preventSleep', t('settings.preventSleepNote'))}
               data-setting="prevent-sleep"
               control={
                 <Switch
                   label={t('settings.preventSleep')}
                   checked={preventSleep}
-                  disabled={preventSleepInHost && busy}
+                  disabled={preventSleepInHost && rowDisabled('preventSleep')}
                   onChange={(next) =>
                     preventSleepInHost
-                      ? void save({ preventSleep: next })
+                      ? void save({ preventSleep: next }, 'preventSleep')
                       : preventSleepPref.set(next)
                   }
                 />
@@ -259,7 +276,8 @@ export function GeneralSettings() {
               data-setting="editor"
               control={
                 <Select
-                  className="w-48"
+                  className="w-auto min-w-36 max-w-56"
+                  showValueTitle
                   aria-label={t('settings.editor')}
                   value={preferred?.id ?? ''}
                   onValueChange={(editor) => filePrefs.set((current) => ({ ...current, editor }))}
@@ -275,8 +293,9 @@ export function GeneralSettings() {
           <div className={LIST_CARD}>
             <MarketMirrorRow
               settings={settings}
-              disabled={busy}
-              save={(patch) => void save(patch)}
+              disabled={rowDisabled('market')}
+              error={errors.market}
+              save={(patch) => void save(patch, 'market')}
             />
           </div>
         </SettingsSection>
@@ -309,6 +328,9 @@ export function GeneralSettings() {
                 <SettingsRow
                   key={mode}
                   title={t(PERMISSION_META[mode].label)}
+                  description={
+                    mode === 'on_request' ? t('settings.permission.alwaysOn') : undefined
+                  }
                   data-setting={`permission-${mode}`}
                   control={
                     <Switch

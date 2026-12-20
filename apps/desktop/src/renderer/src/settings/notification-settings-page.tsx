@@ -1,8 +1,10 @@
 import { hostSupports } from '@wevir/client-sdk';
 import type { NotificationKindSettings } from '@wevir/protocol';
+import { useState } from 'react';
+import { ErrorNote } from '@/components/error-note';
 import { Switch } from '@/components/switch';
 import { useHostSettings } from '@/data/host-settings';
-import { useHostConnection } from '@/host/host-connection';
+import { describe, useHostConnection } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
 import { IS_MAC } from '@/lib/shortcuts';
 import {
@@ -42,11 +44,30 @@ export function NotificationSettingsPage() {
   const agents =
     view.status === 'connected' && hostSupports(view.hello.features, 'agent_notifications');
   const kinds = host.settings.notifications;
+  // Host 把 notifications 整组替换，前一次写入完成前不能基于旧值再提交。
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<KindKey, string>>>({});
+
+  const updateKind = async (key: KindKey, checked: boolean) => {
+    setSaving(true);
+    setErrors(({ [key]: _cleared, ...rest }) => rest);
+    try {
+      await host.update({ notifications: { ...kinds, [key]: checked } });
+    } catch (reason) {
+      setErrors((current) => ({
+        ...current,
+        [key]: t('settings.chat.saveFailed', { error: describe(reason) }),
+      }));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const row = (key: Key, title: PlainMessageKey, disabled = false) => (
     <SettingsRow
       key={key}
       title={t(title)}
+      description={disabled ? t('settings.notify.systemOff') : undefined}
       data-setting={`notify-${key}`}
       control={
         <Switch
@@ -64,17 +85,20 @@ export function NotificationSettingsPage() {
       <SettingsRow
         key={key}
         title={t(title)}
+        description={
+          errors[key] !== undefined ? (
+            <ErrorNote className="text-xs">{errors[key]}</ErrorNote>
+          ) : !host.editable ? (
+            t('settings.readOnly')
+          ) : undefined
+        }
         data-setting={`notify-${key}`}
         control={
           <Switch
             checked={kinds?.[key] !== false}
             label={t(title)}
-            disabled={!host.editable}
-            onChange={(checked) =>
-              void host
-                .update({ notifications: { ...kinds, [key]: checked } })
-                .catch(() => undefined)
-            }
+            disabled={!host.editable || !host.loaded || saving}
+            onChange={(checked) => void updateKind(key, checked)}
           />
         }
       />

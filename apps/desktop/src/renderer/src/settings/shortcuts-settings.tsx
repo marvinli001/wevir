@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { type KeyboardEvent, useState } from 'react';
 import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
@@ -117,6 +118,7 @@ export function ShortcutsSettings() {
                 type="button"
                 size="xs"
                 variant="outline"
+                className={cn(recording === id && 'border-ring-soft bg-accent ring-2 ring-ring/20')}
                 aria-label={`${shortcutLabel(id)} · ${formatShortcut(bindings[id])}`}
                 aria-pressed={recording === id}
                 data-shortcut={id}
@@ -162,7 +164,9 @@ export function ShortcutsSettings() {
               <div key={label} className="flex min-h-11 items-center gap-4 px-4 py-1.5 text-sm">
                 <dt className="min-w-0 flex-1">{t(label)}</dt>
                 <dd>
-                  <kbd className="text-xs font-sans text-muted-foreground">{value}</kbd>
+                  <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-border bg-muted px-1.5 font-sans text-xs text-muted-foreground">
+                    {value}
+                  </kbd>
                 </dd>
               </div>
             ))}

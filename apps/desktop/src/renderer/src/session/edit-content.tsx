@@ -43,7 +43,7 @@ export function EditContent({
             disabled={editor.disabled}
             onChange={(event) => editor.change(index, event.target.value)}
             onKeyDown={editor.keyDown}
-            className="field-sizing-content min-h-8 max-h-72 w-full resize-none rounded-md bg-transparent px-1.5 py-1 text-base outline-none focus-visible:focus-field"
+            className="field-sizing-content min-h-8 max-h-72 w-full resize-none rounded-md bg-transparent px-1.5 py-1 text-base outline-none"
           />
         );
       })}

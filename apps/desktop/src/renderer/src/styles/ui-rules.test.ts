@@ -38,8 +38,8 @@ const RULES: { name: string; pattern: RegExp }[] = [
   {
     // 照 Codex app / Claude Code 桌面端：状态色只上图标（text-icon-*）、圆点与 diff 计数（text-diff-*），
     // 出错与提醒用 components/error-note.tsx，删除类动作用 Button / 菜单项的 destructive 变体。
-    name: '状态色文字（text-destructive / text-warning / text-success）',
-    pattern: /(?<![\w-])text-(destructive|warning|success)(?![\w-])/,
+    name: '状态色文字（text-destructive / text-warning / text-success / text-running）',
+    pattern: /(?<![\w-])text-(destructive|warning|success|running)(?![\w-])/,
   },
   {
     name: '状态色铺底或描边的提示框（bg-destructive/… 等）',
@@ -53,6 +53,10 @@ const RULES: { name: string; pattern: RegExp }[] = [
   {
     name: '写死颜色的阴影（shadow-[…rgb / #…]）',
     pattern: /shadow-\[[^\]]*(rgb|hsl|#[0-9a-fA-F]{3})/,
+  },
+  {
+    name: '原生 <details>（用 components/disclosure）',
+    pattern: /<details\b/,
   },
 ];
 

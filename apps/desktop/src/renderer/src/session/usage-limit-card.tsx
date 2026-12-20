@@ -6,9 +6,10 @@
 import { type ChatPartOf, usageLimitState } from '@wevir/client-sdk';
 import type { TurnId } from '@wevir/protocol';
 import { cn } from 'cn';
-import { ChevronDown, Gauge, RotateCw, Shuffle } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRight, Gauge, RotateCw, Shuffle } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { Collapse } from '@/components/collapse';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -46,7 +47,7 @@ export function UsageLimitCard({ part }: { part: ChatPartOf<'error'> }) {
   return (
     <div
       role="note"
-      className="my-2 flex gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-sm"
+      className="my-2 flex gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-sm shadow-xs"
       data-usage-limit={part.turnId}
       data-auto-continue={armed !== undefined || undefined}
     >
@@ -67,7 +68,7 @@ export function UsageLimitCard({ part }: { part: ChatPartOf<'error'> }) {
             )}
         </div>
         {routing?.enabled && part.routedTo && (
-          <p className="mt-2 text-xs text-running" data-testid="usage-limit-routed">
+          <p className="mt-2 text-xs text-foreground" data-testid="usage-limit-routed">
             {t('usageLimit.routed', {
               target: modelLabel(
                 providers ?? [],
@@ -170,6 +171,7 @@ function SwitchModelButton({
  */
 export function RetryRow({ part, active }: { part: ChatPartOf<'retry'>; active: boolean }) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const counted = part.attempt !== undefined && part.maxAttempts !== undefined;
   const label = counted
     ? t(active ? 'retry.active' : 'retry.done', {
@@ -181,26 +183,27 @@ export function RetryRow({ part, active }: { part: ChatPartOf<'retry'>; active: 
     <div className="my-1.5 text-sm text-muted-foreground" data-retry={active ? 'active' : 'done'}>
       <button
         type="button"
-        className="flex items-center gap-1.5 rounded-md py-0.5 transition-colors hover:text-foreground disabled:pointer-events-none"
+        className="flex items-center gap-1.5 rounded-md py-0.5 transition-colors hover:text-foreground outline-none focus-visible:focus-ring disabled:pointer-events-none"
         disabled={part.reason === undefined}
         aria-expanded={part.reason === undefined ? undefined : open}
+        aria-controls={part.reason === undefined ? undefined : id}
         onClick={() => setOpen((value) => !value)}
       >
         <RotateCw aria-hidden className={cn('size-3.5', active && 'animate-spin')} />
         <span className={cn(active && 'shimmer')}>{label}</span>
         {part.reason !== undefined && (
-          <ChevronDown
+          <ChevronRight
             aria-hidden
             className={cn(
-              'size-3.5 transition-transform duration-150 ease-smooth',
-              open && 'rotate-180',
+              'size-3.5 opacity-70 transition-transform duration-200 ease-expand',
+              open && 'rotate-90',
             )}
           />
         )}
       </button>
-      {open && part.reason !== undefined && (
+      <Collapse open={open && part.reason !== undefined} id={id}>
         <p className="mt-1 ml-5 font-mono text-xs break-words whitespace-pre-wrap">{part.reason}</p>
-      )}
+      </Collapse>
     </div>
   );
 }

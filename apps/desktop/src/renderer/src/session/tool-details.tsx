@@ -1,6 +1,8 @@
 import { cn } from 'cn';
+import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { t } from '@/i18n';
+import { CopyButton } from './copy-button';
 import { FilePreviewBlock } from './file-preview';
 import { filePreviews } from './file-preview-model';
 import { formatJson } from './format';
@@ -21,9 +23,17 @@ export function ToolDetails({ part, root }: { part: ToolPart; root?: string }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: 同一次改动里的文件列表不变。
           <FilePreviewBlock key={index} preview={preview} root={root} />
         ))}
-        {part.status !== 'completed' && part.output && <Pre>{part.output.text}</Pre>}
+        {part.status !== 'completed' && part.output && <Pre text={part.output.text} />}
       </div>
     );
+  }
+  if (part.display.kind === 'shell') {
+    const input = toolParameters(part);
+    const command = part.display.command ?? inputText(input, 'command');
+    if (command) {
+      const cwd = part.display.cwd ?? inputText(input, 'cwd') ?? root;
+      return <ShellDetails part={part} command={command} cwd={cwd} />;
+    }
   }
   const images = part.images ?? [];
   if (images.length > 0 && part.display.kind === 'read') {
@@ -35,7 +45,7 @@ export function ToolDetails({ part, root }: { part: ToolPart; root?: string }) {
           <p className="font-mono text-xs break-all text-muted-foreground select-text">{path}</p>
         )}
         <ToolImageList images={images} />
-        {part.output?.text.trim() && <Pre>{part.output.text}</Pre>}
+        {part.output?.text.trim() && <Pre text={part.output.text} />}
       </div>
     );
   }
@@ -51,28 +61,95 @@ export function ToolDetails({ part, root }: { part: ToolPart; root?: string }) {
               {t('tool.exitCode', { code: part.exitCode })}
             </p>
           )}
-          {part.output ? (
-            <>
-              <Pre>{part.output.text || t('tool.noOutput')}</Pre>
-              {part.output.truncated && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t('tool.outputTruncated', {
-                    length: part.output.originalLength ?? part.output.text.length,
-                  })}
-                </p>
-              )}
-            </>
-          ) : images.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t('tool.noOutput')}</p>
-          ) : null}
-          {images.length > 0 && (
-            <div className={cn(part.output && 'mt-2')}>
-              <ToolImageList images={images} />
-            </div>
-          )}
+          <ToolOutput part={part} />
         </Section>
       )}
     </div>
+  );
+}
+
+function inputText(input: unknown, key: 'command' | 'cwd'): string | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  const value = (input as Record<string, unknown>)[key];
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+function ShellDetails({
+  part,
+  command,
+  cwd,
+}: {
+  part: ToolPart;
+  command: string;
+  cwd: string | undefined;
+}) {
+  const exit = part.exitCode;
+  return (
+    <section
+      className="overflow-hidden rounded-lg border border-border bg-(--code-background)"
+      data-shell-tool
+    >
+      <header className="flex items-start gap-2 border-b border-border px-2.5 py-2">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          {cwd && (
+            <p
+              className="truncate font-mono text-[11px] text-muted-foreground"
+              title={cwd}
+              data-shell-cwd
+            >
+              {cwd}
+            </p>
+          )}
+          <p className="font-mono text-xs break-words whitespace-pre-wrap">
+            <span aria-hidden className="mr-1.5 text-muted-foreground select-none">
+              $
+            </span>
+            {command}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {exit !== undefined && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                exit === 0 ? 'text-muted-foreground' : 'bg-muted text-foreground',
+              )}
+              data-shell-exit={exit}
+            >
+              {exit !== 0 && <CircleAlert aria-hidden className="size-3 text-icon-danger" />}
+              {t('tool.exitCode', { code: exit })}
+            </span>
+          )}
+          <CopyButton text={command} className="text-muted-foreground" />
+        </div>
+      </header>
+      <div className="px-2.5 py-2">
+        <ToolOutput part={part} />
+      </div>
+    </section>
+  );
+}
+
+function ToolOutput({ part }: { part: ToolPart }) {
+  const { output, images = [] } = part;
+  return (
+    <>
+      {output?.text ? (
+        <Pre text={output.text} />
+      ) : images.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t('tool.noOutput')}</p>
+      ) : null}
+      {output?.truncated && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t('tool.outputTruncated', { length: output.originalLength ?? output.text.length })}
+        </p>
+      )}
+      {images.length > 0 && (
+        <div className={cn(output && 'mt-2')}>
+          <ToolImageList images={images} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -85,7 +162,7 @@ function ToolInput({ part }: { part: ToolPart }) {
   const { text, truncatedFrom } = formatJson(toolParameters(part) ?? {});
   return (
     <>
-      <Pre>{text}</Pre>
+      <Pre text={text} />
       {truncatedFrom !== undefined && (
         <p className="mt-1 text-xs text-muted-foreground">
           {t('tool.inputTruncated', { length: truncatedFrom })}
@@ -104,15 +181,22 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Pre({ children, className }: { children: ReactNode; className?: string }) {
+function Pre({ text }: { text: string }) {
   return (
-    <pre
-      className={cn(
-        'max-h-80 overflow-auto rounded-md border border-border bg-muted/40 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap break-words',
-        className,
+    <div className="group/pre relative">
+      <pre
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+        tabIndex={0}
+        className="max-h-80 overflow-auto rounded-md border border-border bg-muted/40 py-1.5 pr-9 pl-2 font-mono text-xs whitespace-pre-wrap break-words outline-none focus-visible:focus-field"
+      >
+        {text}
+      </pre>
+      {text !== '' && (
+        <CopyButton
+          text={text}
+          className="absolute top-1 right-1 text-muted-foreground opacity-0 transition-opacity group-hover/pre:opacity-100 group-focus-within/pre:opacity-100 data-[copy-state=failed]:opacity-100 data-[copy-state=copied]:opacity-100"
+        />
       )}
-    >
-      {children}
-    </pre>
+    </div>
   );
 }

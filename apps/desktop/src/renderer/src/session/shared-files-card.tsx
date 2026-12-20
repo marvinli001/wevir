@@ -113,30 +113,30 @@ function SharedFileRow({
       data-shared-file={file.path}
       onContextMenu={onContextMenu}
     >
-      <button
-        type="button"
-        onClick={open}
-        className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg py-2 pl-1.5 text-left outline-none focus-visible:focus-ring"
-      >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-          <Icon
-            aria-hidden
-            className={cn('size-4', state?.kind === 'error' && 'text-icon-danger')}
-          />
-        </span>
-        <span className="min-w-0 flex-1">
-          <Hint label={file.path}>
+      <Hint label={file.path}>
+        <button
+          type="button"
+          onClick={open}
+          className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-lg py-2 pl-1.5 text-left outline-none focus-visible:focus-ring"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <Icon
+              aria-hidden
+              className={cn('size-4', state?.kind === 'error' && 'text-icon-danger')}
+            />
+          </span>
+          <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-foreground">{file.name}</span>
-          </Hint>
-          {state?.kind === 'error' ? (
-            <ErrorNote className="text-xs">{state.message}</ErrorNote>
-          ) : (
-            <span className="block truncate text-xs text-muted-foreground tabular-nums">
-              {[formatFileSize(file.size, currentLocale()), type].filter(Boolean).join(' · ')}
-            </span>
-          )}
-        </span>
-      </button>
+            {state?.kind === 'error' ? (
+              <ErrorNote className="text-xs">{state.message}</ErrorNote>
+            ) : (
+              <span className="block truncate text-xs text-muted-foreground tabular-nums">
+                {[formatFileSize(file.size, currentLocale()), type].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </span>
+        </button>
+      </Hint>
       {external && (
         <IconButton
           label={t('files.openDefault')}

@@ -10,7 +10,7 @@ export function RecapCard({ text, onDismiss }: { text: string; onDismiss: () => 
     <section
       aria-label={t('recap.title')}
       data-testid="session-recap"
-      className="mb-2 flex items-start gap-2 rounded-xl border border-border bg-background py-2 pr-1.5 pl-3 text-sm animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="mb-2 flex items-start gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
       <History aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">

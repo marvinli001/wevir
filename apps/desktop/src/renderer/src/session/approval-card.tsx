@@ -23,7 +23,9 @@ import { cn } from 'cn';
 import { ChevronDown, ChevronRight, MessageSquareText } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
+import { Hint } from '@/components/hint';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -50,8 +52,8 @@ import {
   presentApproval,
   resolutionText,
 } from './approval-model';
-import { Disclosure } from './disclosure';
 import { formatJson } from './format';
+import { Kbd } from './kbd';
 import { SubagentAvatar } from './subagent-avatar';
 import { pendingApprovals, subagentTitle } from './subagent-model';
 
@@ -341,7 +343,7 @@ function ApprovalCard({
       data-keyboard-scope
       aria-labelledby={titleId}
       data-testid="approval-card"
-      className="rounded-2xl border border-border bg-card shadow-sm outline-none animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
+      className="rounded-xl border border-border bg-card shadow-xs outline-none animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
     >
       {recap}
       {origin && <ApprovalOrigin {...origin} />}
@@ -375,23 +377,32 @@ function ApprovalCard({
         {presentation.target && (
           <pre
             data-approval-target
-            className="mt-3 max-h-[min(11rem,22vh)] overflow-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-soft-foreground"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+            tabIndex={0}
+            className="mt-3 max-h-[min(11rem,22vh)] overflow-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-soft-foreground outline-none focus-visible:focus-field"
           >
             {presentation.target}
           </pre>
         )}
         {presentation.directory && (
-          <p
-            className="mt-1.5 truncate font-mono text-xs text-muted-foreground"
-            title={presentation.directory.path}
-          >
-            {presentation.directory.text}
-          </p>
+          <Hint label={presentation.directory.path}>
+            <p
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: 键盘也能查看完整目录。
+              tabIndex={0}
+              className="mt-1.5 truncate rounded-sm font-mono text-xs text-muted-foreground outline-none focus-visible:focus-ring"
+            >
+              {presentation.directory.text}
+            </p>
+          </Hint>
         )}
         {presentation.preview && (
           <div className="mt-2">
             <p className="mb-1 text-xs text-muted-foreground">{t('approval.preview')}</p>
-            <pre className="max-h-32 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap text-soft-foreground">
+            <pre
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+              tabIndex={0}
+              className="max-h-32 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap text-soft-foreground outline-none focus-visible:focus-field"
+            >
               {presentation.preview.text}
               {presentation.preview.more && `\n${t('approval.previewMore')}`}
             </pre>
@@ -403,7 +414,11 @@ function ApprovalCard({
             summaryClassName="text-xs text-muted-foreground hover:text-foreground"
             summary={t('approval.details', { tool: approval.detail.toolName })}
           >
-            <pre className="mt-1 max-h-40 overflow-auto rounded-lg border border-border px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words">
+            <pre
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+              tabIndex={0}
+              className="mt-1 max-h-40 overflow-auto rounded-lg border border-border px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words outline-none focus-visible:focus-field"
+            >
               {formatJson(approval.detail.input).text}
             </pre>
           </Disclosure>
@@ -498,23 +513,6 @@ function ApprovalCard({
         </span>
       </footer>
     </section>
-  );
-}
-
-/** 按钮里的快捷键提示：一个个小方框（Claude Code）。主按钮上用它的字色。 */
-function Kbd({ primary = false, children }: { primary?: boolean; children: ReactNode }) {
-  return (
-    <kbd
-      aria-hidden
-      className={cn(
-        'flex h-4.5 min-w-4.5 items-center justify-center rounded-sm border px-1 font-sans text-[0.6875rem] leading-none font-normal',
-        primary
-          ? 'border-primary-foreground/25 text-primary-foreground/80'
-          : 'border-border-strong text-muted-foreground',
-      )}
-    >
-      {children}
-    </kbd>
   );
 }
 

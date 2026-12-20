@@ -1,6 +1,7 @@
 import { hostSupports } from '@wevir/client-sdk';
 import { type GatewayPrivacySettings, GatewayPrivacySettingsSchema } from '@wevir/protocol';
 import { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Switch } from '@/components/switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useHostSettings } from '@/data/host-settings';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
+import { CopyButton } from '@/session/copy-button';
 import { LIST_CARD, type Notice, NoticeBanner, SettingsRow, SettingsSection } from './settings-ui';
 
 export function PrivacySettings() {
@@ -21,6 +23,7 @@ export function PrivacySettings() {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>();
+  const [removing, setRemoving] = useState<string>();
   useEffect(() => setRules(savedRules), [savedRules]);
 
   const save = async (patch: Partial<GatewayPrivacySettings>) => {
@@ -113,7 +116,6 @@ export function PrivacySettings() {
               maxLength={65536}
             />
             <Button
-              size="sm"
               type="submit"
               disabled={
                 disabled || value === '' || (privacy.excludedValueHashes?.length ?? 0) >= 100
@@ -123,25 +125,11 @@ export function PrivacySettings() {
             </Button>
           </form>
           {(privacy.excludedValueHashes ?? []).map((hash) => (
-            <SettingsRow
+            <ExemptHashRow
               key={hash}
-              title={<code className="font-mono text-xs">{hash.slice(0, 12)}</code>}
-              control={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={disabled}
-                  onClick={() =>
-                    void save({
-                      excludedValueHashes: privacy.excludedValueHashes?.filter(
-                        (item) => item !== hash,
-                      ),
-                    })
-                  }
-                >
-                  {t('settings.privacy.remove')}
-                </Button>
-              }
+              hash={hash}
+              disabled={disabled}
+              onRemove={() => setRemoving(hash)}
             />
           ))}
         </div>
@@ -154,7 +142,7 @@ export function PrivacySettings() {
             onChange={(event) => setRules(event.target.value)}
             disabled={disabled}
             spellCheck={false}
-            className="min-h-28 font-mono text-xs md:text-xs"
+            className="min-h-28 font-mono text-xs"
           />
           <div className="flex justify-end">
             <Button
@@ -169,6 +157,50 @@ export function PrivacySettings() {
           </div>
         </div>
       </SettingsSection>
+      <ConfirmDialog
+        open={removing !== undefined}
+        onOpenChange={(open) => !open && setRemoving(undefined)}
+        title={t('settings.privacy.remove')}
+        confirmLabel={t('settings.privacy.remove')}
+        onConfirm={async () => {
+          if (removing === undefined) return;
+          await update({
+            gatewayPrivacy: {
+              ...privacy,
+              excludedValueHashes: privacy.excludedValueHashes?.filter((item) => item !== removing),
+            },
+          });
+        }}
+        failure={(error) => t('settings.privacy.failed', { error })}
+      >
+        <code className="font-mono text-xs break-all">{removing}</code>
+      </ConfirmDialog>
     </>
+  );
+}
+
+function ExemptHashRow({
+  hash,
+  disabled,
+  onRemove,
+}: {
+  hash: string;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  return (
+    <SettingsRow
+      title={
+        <span className="flex min-w-0 items-center gap-1.5">
+          <code className="min-w-0 font-mono text-xs break-all">{hash}</code>
+          <CopyButton text={hash} />
+        </span>
+      }
+      control={
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={onRemove}>
+          {t('settings.privacy.remove')}
+        </Button>
+      }
+    />
   );
 }

@@ -38,7 +38,7 @@ export const PlanCard = memo(function PlanCard({ part }: { part: ChatPartOf<'pla
       data-testid="plan-card"
       data-plan={part.planId}
       data-plan-state={part.state}
-      className="my-3 rounded-2xl border border-border bg-card px-4 py-3"
+      className="my-3 overflow-hidden rounded-xl border border-border bg-card px-4 py-3"
     >
       <header className="flex min-w-0 items-center gap-2">
         <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">

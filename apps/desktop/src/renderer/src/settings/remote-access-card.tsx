@@ -43,9 +43,9 @@ export function RemoteAccessCard({
       <div className="relative z-10 flex min-h-40 flex-col items-start justify-center gap-4 p-5 @min-[24rem]:pr-34 @min-[30rem]:py-6 @min-[30rem]:pr-48 @min-[30rem]:pl-6">
         <div>
           <div className="flex items-center gap-3">
-            <h2 id="remote-access-title" className="text-lg font-semibold tracking-tight">
+            <h3 id="remote-access-title" className="text-sm font-semibold">
               {t('settings.devices.remote')}
-            </h2>
+            </h3>
             {enabled && (
               <Switch
                 label={t('settings.devices.remote')}

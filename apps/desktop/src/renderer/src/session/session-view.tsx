@@ -1235,7 +1235,7 @@ export function SessionView({
             )}
             {interrupted && (
               <div
-                className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-1.5 text-sm"
+                className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm"
                 data-interrupted-turn={interrupted.turnId}
               >
                 <span className="text-soft-foreground">{t('message.turnInterrupted')}</span>
@@ -1373,7 +1373,7 @@ function PlanReadyBanner({ title }: { title: string | null }) {
   return (
     <p
       data-testid="plan-ready"
-      className="mb-2 flex min-w-0 items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm"
+      className="mb-2 flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm"
     >
       <ListChecks aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="shrink-0 font-medium text-muted-foreground">{t('plan.ready')}</span>

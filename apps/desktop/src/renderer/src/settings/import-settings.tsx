@@ -243,7 +243,7 @@ export function ImportSettings() {
           notice={{ tone: 'error', text: t('settings.import.scanFailed', { error: state.error }) }}
         />
       ) : scan === undefined ? (
-        <SettingsPlaceholder className="min-h-[5.375rem]" />
+        <SettingsPlaceholder rows={2} />
       ) : !scan.found ? (
         <EmptyList>{t('settings.import.notFound', { app: t(IMPORT_APP_LABEL[app]) })}</EmptyList>
       ) : (
@@ -275,18 +275,20 @@ export function ImportSettings() {
 }
 
 function ImportSummaryView({ summary }: { summary: ImportSummary }) {
+  const notice = useMemo(
+    () => ({
+      tone: summary.failed.length === 0 ? ('success' as const) : ('warning' as const),
+      text: t('settings.import.result', {
+        imported: summary.imported,
+        skipped: summary.skipped,
+        failed: summary.failed.length,
+      }),
+    }),
+    [summary],
+  );
   return (
     <>
-      <NoticeBanner
-        notice={{
-          tone: summary.failed.length === 0 ? 'success' : 'warning',
-          text: t('settings.import.result', {
-            imported: summary.imported,
-            skipped: summary.skipped,
-            failed: summary.failed.length,
-          }),
-        }}
-      />
+      <NoticeBanner notice={notice} />
       {summary.failed.length > 0 && (
         <ul className={cn(LIST_CARD, 'text-sm')} data-testid="import-failures">
           {summary.failed.map((failure) => (
@@ -479,7 +481,8 @@ function CandidateRow({
         </label>
         {kind !== 'skill' && kind !== 'session' && (
           <Select
-            className="w-40"
+            className="w-auto min-w-32 max-w-56"
+            showValueTitle
             aria-label={t('settings.import.targetOf', { name: candidate.name })}
             value={state.target}
             onValueChange={(target) => onChange({ target })}

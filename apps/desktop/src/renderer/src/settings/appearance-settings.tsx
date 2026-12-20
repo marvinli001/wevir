@@ -108,7 +108,8 @@ export function AppearanceSettings() {
               data-setting="accent"
               control={
                 <Select<AccentId>
-                  className="w-32 rounded-full"
+                  className="w-auto min-w-28 max-w-48"
+                  showValueTitle
                   aria-label={t('settings.appearance.accent')}
                   value={appearance.accent}
                   onValueChange={(accent) => updateAppearance({ accent })}
@@ -147,11 +148,15 @@ export function AppearanceSettings() {
               data-setting="ui-font"
               control={
                 <Select<UiFont>
-                  className="w-28 rounded-full"
+                  className="w-auto min-w-24 max-w-40"
+                  showValueTitle
                   aria-label={t('settings.appearance.font')}
                   value={appearance.uiFont}
                   onValueChange={(uiFont) => updateAppearance({ uiFont })}
-                  options={UI_FONTS.map((font) => ({ value: font, label: t(UI_FONT_LABEL[font]) }))}
+                  options={UI_FONTS.map((font) => ({
+                    value: font,
+                    label: t(UI_FONT_LABEL[font]),
+                  }))}
                 />
               }
             />
@@ -225,7 +230,8 @@ export function AppearanceSettings() {
                 data-setting="content-font"
                 control={
                   <Select<ContentFont>
-                    className="w-44 rounded-full"
+                    className="w-auto min-w-32 max-w-64"
+                    showValueTitle
                     aria-label={t('settings.appearance.contentFont')}
                     value={appearance.contentFont}
                     onValueChange={(contentFont) => updateAppearance({ contentFont })}
@@ -241,7 +247,8 @@ export function AppearanceSettings() {
                 data-setting="code-font"
                 control={
                   <Select<CodeFont>
-                    className="w-28 rounded-full"
+                    className="w-auto min-w-24 max-w-40"
+                    showValueTitle
                     aria-label={t('settings.appearance.codeFont')}
                     value={appearance.codeFont}
                     onValueChange={(codeFont) => updateAppearance({ codeFont })}
@@ -363,10 +370,9 @@ function ModePicker({
       onChange={onChange}
       disabled={disabled}
       aria-label={t('settings.appearance.mode')}
-      className="gap-1.5"
+      className="gap-1.5 rounded-lg border border-border p-1 [&>.glide-mark]:rounded-md [&>.glide-mark]:border-transparent [&>.glide-mark]:ring-2 [&>.glide-mark]:ring-primary"
     >
       {(['system', 'light', 'dark'] as const).map((mode) => {
-        const checked = mode === value;
         return (
           <Tooltip key={mode}>
             <TooltipTrigger
@@ -375,10 +381,7 @@ function ModePicker({
                   value={mode}
                   aria-label={t(MODE_LABEL[mode])}
                   data-segment={mode}
-                  className={cn(
-                    'relative h-12 w-19 overflow-hidden border border-transparent p-0',
-                    checked && 'border-selected-border',
-                  )}
+                  className="relative h-12 w-19 overflow-hidden rounded-md p-0"
                 />
               }
             >

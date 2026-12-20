@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { CircleCheck, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react';
 import { Hint } from '@/components/hint';
 import { t } from '@/i18n';
-import { type TurnTodos, todoRowState, turnRecap } from './todo-model';
+import { type TodoStatus, type TurnTodos, todoRowState, turnRecap } from './todo-model';
 
 /**
  * 回合的实时清单（U20，desktop-tokens.md §25；截图 05–07）：2026-11-02 起照 Claude Code 画在消息流里回合末尾（当前动作那一行
@@ -20,7 +20,7 @@ function TodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
     <section
       aria-label={t('todo.title')}
       data-testid="todo-card"
-      className="mt-3 rounded-xl border border-border bg-background px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
+      className="mt-3 overflow-hidden rounded-xl border border-border bg-card px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
       <ul>
         {todos.items.map((item, index) => (
@@ -52,6 +52,23 @@ function TodoRow({
   const state = todoRowState(item, turnActive, finishedWell);
   return (
     <li data-todo-status={state} className="text-sm">
+      <TodoItemRow state={state} content={item.content} running={running} />
+    </li>
+  );
+}
+
+/** 清单里的一项：状态图标、文字与读屏用的状态；回合清单与消息流里的静态清单共用。 */
+export function TodoItemRow({
+  state,
+  content,
+  running = 0,
+}: {
+  state: TodoStatus | 'stalled' | 'settled';
+  content: string;
+  running?: number;
+}) {
+  return (
+    <>
       <div className="flex min-h-6 items-start gap-2 py-0.5">
         <span className="mt-0.5 shrink-0" aria-hidden>
           {state === 'completed' ? (
@@ -76,7 +93,7 @@ function TodoRow({
             {t(`todo.status.${state === 'settled' ? 'completed' : state}`)}
             {t('common.colon')}
           </span>
-          {item.content}
+          {content}
         </span>
       </div>
       {state === 'in_progress' && running > 0 && (
@@ -84,7 +101,7 @@ function TodoRow({
           {t('todo.runningTasks', { count: running })}
         </p>
       )}
-    </li>
+    </>
   );
 }
 

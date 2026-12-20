@@ -53,7 +53,8 @@ export function PersonalizationSettings() {
             data-setting="output-style"
             control={
               <Select
-                className="w-40"
+                className="w-auto min-w-32 max-w-48"
+                showValueTitle
                 aria-label={t('settings.personalization.outputStyle')}
                 value={globalStyle(settings.outputStyle)}
                 onValueChange={(outputStyle) => void save({ outputStyle })}

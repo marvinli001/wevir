@@ -7,6 +7,7 @@ import {
 } from '@wevir/protocol';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -178,10 +179,11 @@ export function ZuvRecoverySection({
               <div className="space-y-2 rounded-lg border border-border p-3">
                 <p className="break-all text-xs">{preview.path}</p>
                 <p>{t('portable.entries', { count: preview.entries })}</p>
-                <details>
-                  <summary>
-                    {t('portable.omissions')} · {preview.omissionCount ?? preview.omissions.length}
-                  </summary>
+                <Disclosure
+                  className="text-xs"
+                  summary={`${t('portable.omissions')} · ${preview.omissionCount ?? preview.omissions.length}`}
+                  summaryClassName="text-xs text-muted-foreground"
+                >
                   <ul className="space-y-1 text-xs">
                     {preview.omissions.map((value) => (
                       <li key={value} className="break-all">
@@ -189,7 +191,7 @@ export function ZuvRecoverySection({
                       </li>
                     ))}
                   </ul>
-                </details>
+                </Disclosure>
                 {preview.state === 'staged' && (
                   <Button
                     disabled={busy}

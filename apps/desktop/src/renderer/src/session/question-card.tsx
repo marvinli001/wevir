@@ -1,16 +1,19 @@
 import type { Transcript, WevirClient } from '@wevir/client-sdk';
 import type { QuestionRequest, UserQuestion } from '@wevir/protocol';
 import { cn } from 'cn';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { IS_MAC } from '@/lib/shortcuts';
 import { formatDuration } from './format';
+import { Kbd } from './kbd';
 
 /** 输入框上方的提问（U11，照 Claude Code 的提问卡片）：一次一组，一题一页。 */
 export function QuestionDock({
@@ -145,11 +148,11 @@ function QuestionCard({
       aria-label={t('question.label')}
       data-testid="question-card"
       data-keyboard-scope
-      className="mb-2 rounded-2xl border border-border bg-card shadow-sm outline-none animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
+      className="mb-2 rounded-xl border border-border bg-card shadow-xs outline-none animate-in fade-in slide-in-from-bottom-2 duration-300 ease-smooth"
     >
       {recap}
-      <header className="flex items-start gap-2.5 px-3.5 pt-3">
-        <span className="mt-px shrink-0 rounded-md bg-brand/15 px-1.5 text-xs leading-5 font-medium text-brand tabular-nums">
+      <header className={cn('flex items-start gap-2.5 px-3.5 pt-3', collapsed && 'pb-3')}>
+        <span className="mt-px shrink-0 rounded-md bg-muted px-1.5 text-xs leading-5 font-medium text-foreground tabular-nums">
           {index + 1}/{total}
         </span>
         <div className="min-w-0 flex-1">
@@ -202,7 +205,7 @@ function QuestionCard({
         </IconButton>
       </header>
 
-      {!collapsed && (
+      <Collapse open={!collapsed}>
         <div key={question.id} className="animate-in fade-in duration-200 ease-smooth">
           {question.multiSelect && (
             <p className="px-3.5 pt-1 pl-14 text-xs text-muted-foreground">{t('question.multi')}</p>
@@ -259,13 +262,11 @@ function QuestionCard({
               data-action={last ? 'question-submit' : 'question-next'}
             >
               {t(last ? 'question.submit' : 'question.next')}
-              <kbd className="ml-0.5 rounded-sm bg-primary-foreground/15 px-1 font-sans text-[0.6875rem] leading-4">
-                {IS_MAC ? '⌘↵' : 'Ctrl+↵'}
-              </kbd>
+              <Kbd primary>{IS_MAC ? '⌘↵' : 'Ctrl+↵'}</Kbd>
             </Button>
           </footer>
         </div>
-      )}
+      </Collapse>
     </section>
   );
 }
@@ -305,6 +306,33 @@ function OptionRow({
   onToggle: () => void;
   children?: ReactNode;
 }) {
+  const id = useId();
+  const content = (
+    <>
+      {multi && (
+        <Checkbox id={id} checked={checked} onCheckedChange={onToggle} className="mt-0.5" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">
+          {label}
+          {recommended && (
+            <span className="ml-1.5 rounded-sm bg-muted px-1 align-[1px] text-[0.6875rem] leading-4 font-medium text-foreground">
+              {t('question.recommended')}
+            </span>
+          )}
+        </span>
+        {description && (
+          <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+        )}
+      </span>
+      <kbd
+        aria-hidden
+        className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border font-sans text-[0.6875rem] text-muted-foreground"
+      >
+        {number}
+      </kbd>
+    </>
+  );
   return (
     <div
       data-option={label}
@@ -315,43 +343,23 @@ function OptionRow({
           : 'bg-muted/50 hover:bg-muted',
       )}
     >
-      <button
-        type="button"
-        aria-pressed={checked}
-        onClick={onToggle}
-        className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:focus-ring"
-      >
-        {multi && (
-          <span
-            aria-hidden
-            className={cn(
-              'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border transition-colors',
-              checked ? 'border-foreground bg-foreground text-background' : 'border-border-strong',
-            )}
-          >
-            {checked && <Check className="size-3" strokeWidth={3} />}
-          </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">
-            {label}
-            {recommended && (
-              <span className="ml-1.5 rounded-sm bg-brand/15 px-1 align-[1px] text-[0.6875rem] leading-4 font-medium text-brand">
-                {t('question.recommended')}
-              </span>
-            )}
-          </span>
-          {description && (
-            <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
-          )}
-        </span>
-        <kbd
-          aria-hidden
-          className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border font-sans text-[0.6875rem] text-muted-foreground"
+      {multi ? (
+        <label
+          htmlFor={id}
+          className="flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2.5 text-left"
         >
-          {number}
-        </kbd>
-      </button>
+          {content}
+        </label>
+      ) : (
+        <button
+          type="button"
+          aria-pressed={checked}
+          onClick={onToggle}
+          className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:focus-ring"
+        >
+          {content}
+        </button>
+      )}
       {children && <div className="px-3 pb-2.5">{children}</div>}
     </div>
   );

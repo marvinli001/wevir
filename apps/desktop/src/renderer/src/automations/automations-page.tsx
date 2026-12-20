@@ -55,7 +55,7 @@ export const STATE_META: Record<
   AutomationState,
   { label: PlainMessageKey; icon: typeof Clock; tone?: string }
 > = {
-  running: { label: 'automations.state.running', icon: LoaderCircle, tone: 'text-running' },
+  running: { label: 'automations.state.running', icon: LoaderCircle, tone: 'text-icon-running' },
   waiting: { label: 'automations.state.waiting', icon: Hand, tone: 'text-icon-warning' },
   scheduled: { label: 'automations.state.scheduled', icon: CalendarClock },
   manual: { label: 'automations.state.manual', icon: Hand },

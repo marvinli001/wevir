@@ -58,7 +58,7 @@ export function OllamaContextNotice({
   return context === undefined ? null : (
     <p
       role="status"
-      className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
+      className="mb-2 rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
       data-ollama-context
     >
       {t('provider.ollama.lowContext', { size: formatTokens(context) })}

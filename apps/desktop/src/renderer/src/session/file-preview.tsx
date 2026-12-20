@@ -1,6 +1,8 @@
 import { cn } from 'cn';
-import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Hint } from '@/components/hint';
+import { useFileContextMenu } from '@/files/file-link-menu';
+import { OpenSessionFile } from '@/files/file-links';
 import { t } from '@/i18n';
 import type { FilePreview, PreviewLine } from './file-preview-model';
 import { relativeToRoot } from './tool-model';
@@ -37,6 +39,8 @@ export function FilePreviewBlock({ preview, root }: { preview: FilePreview; root
   const numbered = lines.some((line) => line.number !== undefined);
   const digits = String(Math.max(0, ...lines.map((line) => line.number ?? 0))).length;
   const path = relativeToRoot(preview.path, root);
+  const openInPane = useContext(OpenSessionFile);
+  const onContextMenu = useFileContextMenu(preview.path);
   const { ref, fade, onScroll } = useScrollFade();
   return (
     <section
@@ -44,10 +48,16 @@ export function FilePreviewBlock({ preview, root }: { preview: FilePreview; root
       data-file-preview
     >
       {path && (
-        <Hint label={path} whenClipped>
-          <h4 className="truncate border-b border-border px-3 py-1 font-mono text-xs text-muted-foreground">
-            {path}
-          </h4>
+        <Hint label={path}>
+          <button
+            type="button"
+            disabled={!openInPane}
+            onClick={() => openInPane?.(path)}
+            onContextMenu={onContextMenu}
+            className="flex w-full min-w-0 items-center border-b border-border px-3 py-1 text-left font-mono text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:focus-ring disabled:cursor-default"
+          >
+            <span className="truncate">{path}</span>
+          </button>
         </Hint>
       )}
       <div

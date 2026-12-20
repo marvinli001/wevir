@@ -86,7 +86,7 @@ export function OpinionCard({ part }: { part: ChatPartOf<'opinion'> }) {
       aria-label={t('opinion.title')}
       data-testid="second-opinion"
       data-opinion={opinion.status}
-      className="my-3 rounded-xl border border-border bg-background"
+      className="my-3 overflow-hidden rounded-xl border border-border bg-card"
     >
       <header className="flex h-9 items-center gap-1.5 px-3 text-xs text-muted-foreground">
         <MessagesSquare aria-hidden className="size-3.5 shrink-0" />
@@ -202,7 +202,11 @@ export function OpinionQuote({ message }: { message: UserChatMessage }) {
         </div>
       )}
       <Hint label={text}>
-        <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground">
+        <span
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: 悬停提示要能用键盘聚焦。
+          tabIndex={0}
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-3 pl-2 text-sm text-soft-foreground outline-none focus-visible:focus-ring"
+        >
           <MessagesSquare aria-hidden className="size-4 shrink-0" />
           <span className="truncate">
             {reviewer ? t('transcript.opinionQuote', { model: label }) : t('opinion.title')}

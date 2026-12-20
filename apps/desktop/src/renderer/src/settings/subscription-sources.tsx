@@ -18,6 +18,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -88,6 +89,7 @@ export function SubscriptionSources({
   const accounts = useAccounts();
   const [areaRef, area] = useElementSize();
   const [open, setOpen] = useState(false);
+  const detailId = useId();
   // 收起时保留来源，展开时与格子的选中态在同一帧更新。
   const [shown, setShown] = useState<AccountKind>();
   const selected = open ? shown : undefined;
@@ -228,6 +230,7 @@ export function SubscriptionSources({
                   : providerOf(kind)
               }
               selected={selected === kind}
+              detailId={detailId}
               active={
                 setupOnly &&
                 providers.find((provider) => provider.id === activeProviderId)?.kind === kind
@@ -289,7 +292,7 @@ export function SubscriptionSources({
             )}
           >
             <div key={selected} className="px-4 py-3">
-              {detail}
+              <div id={detailId}>{detail}</div>
             </div>
           </div>
         )
@@ -297,6 +300,7 @@ export function SubscriptionSources({
         <Collapse open={open} motion="height">
           {shown !== undefined && detail && (
             <div
+              id={detailId}
               className="@container border-t border-border bg-background/40 px-5 pt-4 pb-5"
               data-subscription-detail
             >
@@ -464,6 +468,7 @@ function SourceTile({
   count,
   provider,
   selected,
+  detailId,
   active = false,
   compact = false,
   onSelect,
@@ -476,6 +481,7 @@ function SourceTile({
   count: number;
   provider: ProviderProfile | undefined;
   selected: boolean;
+  detailId: string;
   active?: boolean;
   compact?: boolean;
   onSelect: () => void;
@@ -490,6 +496,7 @@ function SourceTile({
         type="button"
         disabled={soon}
         aria-expanded={selected}
+        aria-controls={selected ? detailId : undefined}
         onClick={onSelect}
         data-source={source.kind}
         data-phase={phase?.kind ?? 'loading'}
@@ -639,6 +646,7 @@ function SourceDetail({
   const phase = sourcePhase(account);
   const name = t(source.name);
   const id = account === undefined ? source.kind : accountId(account);
+  const headingId = useId();
   const provider = providerOf(id);
   const several = accounts.length > 1;
   const canAdd =
@@ -715,7 +723,7 @@ function SourceDetail({
   );
 
   return (
-    <div data-source-detail={source.kind}>
+    <section data-source-detail={source.kind} aria-labelledby={headingId}>
       <div className="flex items-center gap-3">
         {onBack && (
           <Button variant="ghost" size="icon-sm" aria-label={t('source.back')} onClick={onBack}>
@@ -724,11 +732,11 @@ function SourceDetail({
         )}
         <LogoWell logo={source.logo} fallback={name} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
+          <h3 id={headingId} className="truncate text-sm font-medium">
             {setupOnly && several && account !== undefined
               ? sourceTitle({ id, kind: source.kind }, accounts, name)
               : name}
-          </p>
+          </h3>
           {setupOnly && account?.status === 'signed_in' && account.email !== undefined && (
             <p className="truncate text-xs text-muted-foreground" data-account-email>
               {account.email}
@@ -804,7 +812,7 @@ function SourceDetail({
           }}
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -1220,13 +1228,13 @@ function InstallStep({
                 value={path}
                 onChange={(event) => setPath(event.target.value)}
                 placeholder={t('source.path.placeholder')}
-                className="h-8 font-mono text-xs"
+                className="font-mono text-xs"
                 aria-label={t('source.path.label')}
               />
-              <Button type="submit" size="sm" disabled={busy !== undefined}>
+              <Button type="submit" disabled={busy !== undefined}>
                 {t('source.path.save')}
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
                 {t('source.cancel')}
               </Button>
             </form>
