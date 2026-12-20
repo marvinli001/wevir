@@ -215,11 +215,11 @@ export function subagentOwnRules(
     ),
     ...(marker === -1 ? previousParentRules : []),
   ];
-  return nativeChildRules.slice(marker + 1).filter(
-    (rule) =>
-      rule.action === 'deny' &&
-      !inherited.some((candidate) => sameRule(rule, candidate)),
-  );
+  return nativeChildRules
+    .slice(marker + 1)
+    .filter(
+      (rule) => rule.action === 'deny' && !inherited.some((candidate) => sameRule(rule, candidate)),
+    );
 }
 
 /**

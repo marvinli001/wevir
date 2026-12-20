@@ -487,7 +487,11 @@ describe('permissions', () => {
       { permission: 'task', pattern: '*', action: 'deny' },
       { permission: 'bash', pattern: '*', action: 'allow' },
     ]);
-    expect(child).toEqual([...parent, CHILD_RULES_MARKER, { permission: 'task', pattern: '*', action: 'deny' }]);
+    expect(child).toEqual([
+      ...parent,
+      CHILD_RULES_MARKER,
+      { permission: 'task', pattern: '*', action: 'deny' },
+    ]);
     expect(evaluate(child, 'bash', 'rm -rf x')).toBe('ask');
     expect(evaluate(child, 'task', 'general')).toBe('deny');
   });

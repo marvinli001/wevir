@@ -48,9 +48,7 @@ const LIVE_DURING_LOAD = new Set(['config_option_update', 'current_mode_update']
 const AUTO_APPROVE_KINDS = ['allow_once', 'allow_always'];
 
 /** Copilot 的 `tool_call` 把 MCP 调用与 glob/grep 都报成 `read`，真正的身份在 `tool.execution_start` 里。 */
-type CopilotToolIdentity =
-  | { kind: 'mcp'; server: string; tool: string }
-  | { kind: 'search' };
+type CopilotToolIdentity = { kind: 'mcp'; server: string; tool: string } | { kind: 'search' };
 
 const COPILOT_SEARCH_TOOLS = new Set(['glob', 'grep']);
 
@@ -85,7 +83,11 @@ function withCopilotToolIdentity(
     ? { ...update, kind: 'search' }
     : {
         ...update,
-        _meta: { ...(record(update._meta) ?? {}), serverId: identity.server, toolName: identity.tool },
+        _meta: {
+          ...(record(update._meta) ?? {}),
+          serverId: identity.server,
+          toolName: identity.tool,
+        },
       };
 }
 

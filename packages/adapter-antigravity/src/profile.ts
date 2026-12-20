@@ -310,16 +310,14 @@ async function linkUserSkills(
         if (previous === target) await fsp.rm(link, { force: true });
         continue;
       }
-      const existing = await fsp
-        .readlink(link)
-        .catch(async (error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return undefined;
-          // 空目录是运行体在没有链接时启动留下的占位；rmdir 不删非空目录，期间加进去的内容不会丢。
-          await fsp.rmdir(link).catch(() => {
-            throw error;
-          });
-          return undefined;
+      const existing = await fsp.readlink(link).catch(async (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        // 空目录是运行体在没有链接时启动留下的占位；rmdir 不删非空目录，期间加进去的内容不会丢。
+        await fsp.rmdir(link).catch(() => {
+          throw error;
         });
+        return undefined;
+      });
       // 已有链接（指向用户的 skills，或是我们建的）就留着；只有空占位目录会走到这里。
       if (existing !== undefined) continue;
       await fsp.mkdir(parent, { recursive: true });

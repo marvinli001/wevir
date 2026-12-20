@@ -12,7 +12,7 @@ const URL_NOT_LOCAL = /url\((?![ \t\n\f\r]*["']?(?:data:|#))/i;
 const ESCAPE = String.raw`\\(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{1,5}(?![0-9a-fA-F]))(?:\r\n|[\n\r\f])?|\r\n|[^0-9a-fA-F])`;
 const STRING = String.raw`"(?:${ESCAPE}|[^"\\\n\r\f])*"|'(?:${ESCAPE}|[^'\\\n\r\f])*'`;
 const URL_OR_STRING = String.raw`url\((?![ \t\n\f\r]*["'])([^)]*)|url\([ \t\n\f\r]*(${STRING})|${STRING}|${ESCAPE}`;
-const CSS_TOKENS = new RegExp(String.raw`\/\*[\s\S]*?\*\/|${URL_OR_STRING}`, "gi");
+const CSS_TOKENS = new RegExp(String.raw`\/\*[\s\S]*?\*\/|${URL_OR_STRING}`, 'gi');
 
 /**
  * 去掉字符串与注释后的代码，保留可能取文件的带引号 url() 的 `url(`。声明值保留含转义的注释。
@@ -22,13 +22,13 @@ function withoutStrings(code: string, stylesheet: boolean): string {
   return code.replace(CSS_TOKENS, (token, address?: string, urlString?: string) => {
     const url = stylesheet ? (address ?? urlString) : urlString;
     if (url !== undefined) {
-      return /^[ \t\n\f\r]*["']?(?:data:|#)/i.test(url) ? "" : "url(";
+      return /^[ \t\n\f\r]*["']?(?:data:|#)/i.test(url) ? '' : 'url(';
     }
-    if (token.startsWith("/*")) {
-      if (stylesheet) return "";
-      return token.includes("\\") ? token : " ";
+    if (token.startsWith('/*')) {
+      if (stylesheet) return '';
+      return token.includes('\\') ? token : ' ';
     }
-    return /^["']/.test(token) ? "" : token;
+    return /^["']/.test(token) ? '' : token;
   });
 }
 
@@ -42,7 +42,7 @@ function fetchesOutsideStrings(code: string): boolean {
  */
 export function themeCssValueFetches(value: string): boolean {
   const code = withoutStrings(value, false);
-  return code.includes("\\") || fetchesOutsideStrings(code);
+  return code.includes('\\') || fetchesOutsideStrings(code);
 }
 
 const WHITESPACE = String.raw`[ \t\n\f\r]`;
@@ -50,22 +50,22 @@ const NAME_ESCAPE = String.raw`\\(?:[0-9a-fA-F]{1,6}(?:\r\n|${WHITESPACE})?|[^\n
 const NAME = String.raw`(?:${NAME_ESCAPE}|[-\w\u0080-\uffff])+`;
 const BLOCK_TOKENS = new RegExp(
   String.raw`\/\*[\s\S]*?(?:\*\/|$)|${STRING}|(${NAME})(\()?|[()[\]{};]`,
-  "g",
+  'g',
 );
 // 未加引号的 url() 是一个 token：里面的引号、注释与括号都属于地址。
-const UNQUOTED_URL = new RegExp(String.raw`(?!${WHITESPACE}*["'])(?:${NAME_ESCAPE}|[^)])*\)?`, "y");
+const UNQUOTED_URL = new RegExp(String.raw`(?!${WHITESPACE}*["'])(?:${NAME_ESCAPE}|[^)])*\)?`, 'y');
 const NAME_ESCAPES = new RegExp(
   String.raw`\\(?:([0-9a-fA-F]{1,6})(?:\r\n|${WHITESPACE})?|([^]))`,
-  "g",
+  'g',
 );
-const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+const CLOSERS: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
 
 const isUrlFunction = (name: string) =>
   name
     .replace(NAME_ESCAPES, (_, hex?: string, char?: string) =>
-      hex ? String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)) : (char ?? ""),
+      hex ? String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)) : (char ?? ''),
     )
-    .toLowerCase() === "url";
+    .toLowerCase() === 'url';
 
 /**
  * 去掉 `drop` 拒绝的声明后的 CSS，只询问可能加载远程文件的文本。浏览器在后面的声明覆盖了某个
@@ -76,13 +76,13 @@ export function themeCssWithoutDeclarations(
   css: string,
   drop: (candidate: string) => boolean,
 ): string {
-  let kept = "";
+  let kept = '';
   const open: string[] = [];
   let start = 0;
   const cut = (end: number) => {
     const text = css.slice(start, end);
-    const candidate = text.includes("\\") || fetchesOutsideStrings(text);
-    kept += (candidate && drop(text) ? "" : text) + css.slice(end, end + 1);
+    const candidate = text.includes('\\') || fetchesOutsideStrings(text);
+    kept += (candidate && drop(text) ? '' : text) + css.slice(end, end + 1);
     start = end + 1;
   };
   BLOCK_TOKENS.lastIndex = 0;
@@ -93,12 +93,12 @@ export function themeCssWithoutDeclarations(
       UNQUOTED_URL.lastIndex = BLOCK_TOKENS.lastIndex;
       const url = isUrlFunction(name) && UNQUOTED_URL.test(css);
       if (url) BLOCK_TOKENS.lastIndex = UNQUOTED_URL.lastIndex;
-      else open.push(")");
-    } else if (token && token in CLOSERS && (token !== "{" || open.length > 0)) {
-      open.push(CLOSERS[token] ?? "");
+      else open.push(')');
+    } else if (token && token in CLOSERS && (token !== '{' || open.length > 0)) {
+      open.push(CLOSERS[token] ?? '');
     } else if (token === open.at(-1)) {
       open.pop();
-    } else if (open.length === 0 && (token === ";" || token === "{" || token === "}")) {
+    } else if (open.length === 0 && (token === ';' || token === '{' || token === '}')) {
       cut(match.index);
     }
   }

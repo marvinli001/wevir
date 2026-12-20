@@ -54,8 +54,10 @@ export function copilotToolDisplay(
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp !== null) return { kind: 'unknown', mcpServer: mcp[1] as string, summary: name };
   const meta = record(update._meta);
-  const server = typeof meta?.serverId === 'string' && meta.serverId !== '' ? meta.serverId : undefined;
-  const tool = typeof meta?.toolName === 'string' && meta.toolName !== '' ? meta.toolName : undefined;
+  const server =
+    typeof meta?.serverId === 'string' && meta.serverId !== '' ? meta.serverId : undefined;
+  const tool =
+    typeof meta?.toolName === 'string' && meta.toolName !== '' ? meta.toolName : undefined;
   if (server !== undefined && tool !== undefined) {
     return { kind: 'unknown', mcpServer: server, summary: `${server}/${tool}` };
   }
