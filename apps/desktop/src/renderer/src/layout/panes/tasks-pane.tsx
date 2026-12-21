@@ -28,6 +28,7 @@ import { t } from '@/i18n';
 import { paths } from '@/routes/paths';
 import { ApprovalDock } from '@/session/approval-card';
 import { CopyButton } from '@/session/copy-button';
+import { FoldScopeProvider } from '@/session/fold-state';
 import { formatDuration, formatElapsedShort } from '@/session/format';
 import { LiveIndicator, type LiveState } from '@/session/live-indicator';
 import { PartsView } from '@/session/message-view';
@@ -140,7 +141,13 @@ function SessionTasks({
     // 清除过的也能从链接（搜索、用量记录）进来。
     const summary = subagents.find((item) => item.sessionId === childId);
     const back = () => navigate(paths.session(workspaceId, sessionId));
-    if (summary) return <TaskDetail key={summary.sessionId} summary={summary} onBack={back} />;
+    if (summary) {
+      return (
+        <FoldScopeProvider key={summary.sessionId} sessionId={summary.sessionId}>
+          <TaskDetail summary={summary} onBack={back} />
+        </FoldScopeProvider>
+      );
+    }
     // 回放还没追平时它可能还没出现；追平之后还没有就是“未找到”，只在这个窗格里说（§5.2 第 4 条）。
     if (!state?.caughtUp) return <Note>{t('common.loading')}</Note>;
     return (

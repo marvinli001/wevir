@@ -45,8 +45,8 @@ export function setFolds(sessionId: string, keys: readonly string[], open: boole
 
 interface FoldScope {
   sessionId: string;
-  /** 用户点开或收起了一处：消息流保持当前位置，不被拉回底部（scroll-controller.ts 的 holdPosition）。 */
-  onToggle(): void;
+  /** 有自动贴底的消息流在切换时保持当前位置（scroll-controller.ts 的 holdPosition）。 */
+  onToggle?(): void;
 }
 
 const FoldContext = createContext<FoldScope | undefined>(undefined);
@@ -83,7 +83,7 @@ export function useFoldSetter(): (keys: readonly string[], open: boolean) => voi
   return useCallback(
     (keys, open) => {
       if (!scope) return;
-      scope.onToggle();
+      scope.onToggle?.();
       store(
         scope.sessionId,
         keys.map((key) => [key, open] as const),
