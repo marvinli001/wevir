@@ -545,6 +545,8 @@ export interface ParentRef {
 export interface TranscriptProjectionOptions {
   /** 是否投影 `engine.raw`（domain-model §8：默认不投影，开发者模式下作为调试信息显示）。 */
   includeRaw?: boolean;
+  /** 默认保留 MCP 启动失败。通过独立通知展示的客户端可以关掉，避免打断连续的工作组。 */
+  includeMcpFailures?: boolean;
 }
 
 interface MutableMessage {
@@ -607,6 +609,7 @@ const PENDING_DONE: ReadonlySet<PendingMessage['status']> = new Set([
 /** 按 seq 应用事件、产出 `Transcript` 快照。事件必须按 seq 连续送入（client-sdk 的订阅保证这一点）。 */
 export class TranscriptProjection {
   readonly #includeRaw: boolean;
+  readonly #includeMcpFailures: boolean;
   #messages: MutableMessage[] = [];
   #turns = new Map<TurnId, TurnMessages>();
   /** 未到终态的待发消息（R11）。 */
@@ -690,6 +693,7 @@ export class TranscriptProjection {
 
   constructor(options: TranscriptProjectionOptions = {}) {
     this.#includeRaw = options.includeRaw ?? false;
+    this.#includeMcpFailures = options.includeMcpFailures ?? true;
   }
 
   get lastSeq(): number {
@@ -2133,6 +2137,7 @@ export class TranscriptProjection {
 
   #engineNotice(event: WevirEventOf<'engine.notice'>): void {
     const { detail, turnId } = event.payload;
+    if (detail.kind === 'mcp_failed' && !this.#includeMcpFailures) return;
     const key = detail.kind === 'approval_review' ? `review:${detail.reviewId}` : `n:${event.seq}`;
     const part: ChatPart = { type: 'notice', key, notice: { kind: 'engine', detail } };
     if (detail.kind === 'approval_review') {

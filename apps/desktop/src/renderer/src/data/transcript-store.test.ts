@@ -109,6 +109,35 @@ describe('TranscriptCache', () => {
 });
 
 describe('TranscriptStore', () => {
+  it('MCP 启动失败只推进序号，回放和实时都不留空消息，其他警告照常显示', async () => {
+    const { client, push } = feedClient();
+    const store = new TranscriptStore(client, id(1));
+    const notice = (seq: number, detail: unknown) =>
+      push({
+        type: 'event',
+        event: {
+          seq,
+          sessionId: id(1),
+          ts: new Date().toISOString(),
+          type: 'engine.notice',
+          source: 'engine',
+          payload: { detail },
+        } as WevirEvent,
+      });
+    const failure = { kind: 'mcp_failed', server: 'docs' };
+    notice(1, failure);
+    push({ type: 'caught_up', seq: 1 });
+    notice(2, failure);
+    await vi.runOnlyPendingTimersAsync();
+    expect(store.get().transcript).toMatchObject({ lastSeq: 2, messages: [] });
+    notice(3, { kind: 'warning', message: 'warning' });
+    await vi.runOnlyPendingTimersAsync();
+    expect(store.get().transcript.messages).toMatchObject([
+      { parts: [{ notice: { detail: { kind: 'warning' } } }] },
+    ]);
+    store.dispose();
+  });
+
   it('回放追平之前不交出回放到一半的消息流', async () => {
     const { client, push, stateChanged } = feedClient();
     const store = new TranscriptStore(client, id(1));

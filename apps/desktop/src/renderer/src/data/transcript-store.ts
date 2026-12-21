@@ -29,7 +29,10 @@ const INCLUDE_RAW = import.meta.env.DEV;
 
 export class TranscriptStore {
   readonly sessionId: SessionId;
-  readonly #projection = new TranscriptProjection({ includeRaw: INCLUDE_RAW });
+  readonly #projection = new TranscriptProjection({
+    includeRaw: INCLUDE_RAW,
+    includeMcpFailures: false,
+  });
   readonly #subscription: EventSubscription;
   readonly #listeners = new Set<() => void>();
   readonly #batch = frameBatcher(() => this.#flush());

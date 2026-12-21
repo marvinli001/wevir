@@ -8,6 +8,7 @@ import {
   defaultTab,
   groupSkills,
   landingTab,
+  mcpSignInTarget,
   missingRequiredInputs,
   missingSecretKeys,
   needsSignIn,
@@ -54,6 +55,36 @@ const plugin = (patch: Partial<Plugin> = {}): Plugin => ({
   connectors: [],
   skills: [],
   ...patch,
+});
+
+describe('MCP 启动失败后的登录', () => {
+  const config = { transport: 'http', url: 'https://example.com/mcp' } as const;
+  const message = 'The sample MCP server is not logged in. Run `codex mcp login sample`.';
+
+  it('只匹配本项目或全局的同名服务，兼容尚未自动识别的登录要求', () => {
+    const other = connector({ config, workspaceId: 'ws_other' });
+    const target = connector({ config, workspaceId: 'ws_here' });
+    const list = { connectors: [other, target], skills: [] };
+    expect(mcpSignInTarget(list, 'ws_here', 'sample', message)).toBe(target);
+    expect(mcpSignInTarget(list, 'ws_else', 'sample', message)).toBeUndefined();
+    expect(mcpSignInTarget(list, 'ws_here', 'sample', 'timeout')).toBeUndefined();
+    const global = connector({ config, oauth: { status: 'insufficient_scope' } });
+    expect(mcpSignInTarget({ ...list, connectors: [global] }, 'ws_here', 'sample')).toBe(global);
+  });
+
+  it('不重复登录，也不替停用、命令行或显式不用 OAuth 的服务登录', () => {
+    for (const item of [
+      connector(),
+      connector({ config, enabled: false }),
+      connector({ config, pluginId: 'sample-plugin' }),
+      connector({ config, oauth: { status: 'signing_in' } }),
+      connector({ config: { ...config, auth: 'none' } }),
+      connector({ config: { ...config, headers: { Authorization: true } } }),
+    ]) {
+      const list = { connectors: [item], plugins: [plugin({ enabled: false })], skills: [] };
+      expect(mcpSignInTarget(list, 'ws_here', 'sample', message)).toBeUndefined();
+    }
+  });
 });
 
 describe('功能门控与分段', () => {

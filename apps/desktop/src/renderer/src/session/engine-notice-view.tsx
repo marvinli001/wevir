@@ -22,7 +22,9 @@ export function EngineNoticeView({ detail }: { detail: EngineNotice }) {
   if (detail.kind === 'approval_review') {
     return <ApprovalReviewView key={detail.reviewId} review={detail} />;
   }
-  if (detail.kind === 'output_buffering' && !detail.active) return null;
+  if (detail.kind === 'mcp_failed' || (detail.kind === 'output_buffering' && !detail.active)) {
+    return null;
+  }
   const Icon = detail.kind === 'output_buffering' ? Info : TriangleAlert;
   return (
     <div
@@ -39,13 +41,6 @@ export function EngineNoticeView({ detail }: { detail: EngineNotice }) {
       <div className="min-w-0 break-words">
         {detail.kind === 'warning' ? (
           <p className="whitespace-pre-wrap">{detail.message}</p>
-        ) : detail.kind === 'mcp_failed' ? (
-          <>
-            <p>{t('engineNotice.mcpFailed', { server: detail.server })}</p>
-            {detail.message && (
-              <p className="mt-0.5 whitespace-pre-wrap text-xs">{detail.message}</p>
-            )}
-          </>
         ) : (
           <p role="status">
             {t('engineNotice.buffering')}

@@ -20,11 +20,10 @@ function render(detail: EngineNotice, actions: MessageActions = {}) {
 }
 
 describe('引擎通知', () => {
-  it('保留警告、MCP 错误和暂缓输出的模型名，解除暂缓后清除状态', () => {
+  it('保留警告和暂缓输出的模型名，MCP 启动失败不进消息流', () => {
     expect(render({ kind: 'warning', message: '<warning>' })).toContain('&lt;warning&gt;');
     const failure = render({ kind: 'mcp_failed', server: 'fixture', message: 'timeout' });
-    expect(failure).toContain('MCP 服务 fixture 启动失败');
-    expect(failure).toContain('timeout');
+    expect(failure).toBe('');
     expect(render({ kind: 'output_buffering', model: 'model-a', active: true })).toContain(
       'model-a',
     );

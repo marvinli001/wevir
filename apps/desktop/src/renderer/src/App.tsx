@@ -10,6 +10,7 @@ import { WorkbenchDataProvider } from '@/data/workbench-data';
 import { ConnectionToast } from '@/host/connection-toast';
 import { HostConnectionProvider } from '@/host/host-connection';
 import { SplashGate } from '@/layout/splash';
+import { McpFailureToasts } from '@/notifications/mcp-failure-toasts';
 import { NotificationCoordinator } from '@/notifications/notification-coordinator';
 import { capabilities } from '@/platform/platform';
 import { router } from '@/routes/router';
@@ -42,6 +43,7 @@ export function App() {
               <ConnectionToast />
               {/* 菜单动作的失败提示（归档、分支、删除…）。 */}
               <ActionToasts />
+              <McpFailureToasts />
               {/* 会话的通知（U31）：系统通知与应用内提醒。 */}
               <NotificationCoordinator />
             </ToastViewport>

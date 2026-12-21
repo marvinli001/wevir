@@ -162,6 +162,38 @@ export function needsSignIn(connector: Connector): boolean {
   return status === 'required' || status === 'insufficient_scope' || status === 'error';
 }
 
+/** 自动探测尚未认出 OAuth 时，引擎也可能先报未登录。只对当前项目可用的 HTTP 服务发起登录。 */
+export function mcpSignInTarget(
+  list: PluginsList,
+  workspaceId: string,
+  server: string,
+  message?: string,
+): Connector | undefined {
+  const connector = list.connectors.find(
+    (item) => item.name === server && (!item.workspaceId || item.workspaceId === workspaceId),
+  );
+  if (connector?.config.transport !== 'http') return undefined;
+  const plugin = list.plugins?.find((item) => item.id === connector.pluginId);
+  const { key } = connectorState(connector, plugin);
+  if (
+    key === 'disabled' ||
+    key === 'missingInputs' ||
+    key === 'signingIn' ||
+    connector.config.auth === 'none' ||
+    Object.keys(connector.config.headers ?? {}).some(
+      (name) => name.toLowerCase() === 'authorization',
+    )
+  ) {
+    return undefined;
+  }
+  return needsSignIn(connector) ||
+    key === 'authRequired' ||
+    connector.authStatus === 'notLoggedIn' ||
+    /\bnot logged in\b|\bcodex mcp login\b/i.test(message ?? '')
+    ? connector
+    : undefined;
+}
+
 /** 插件里第一个要登录或正在登录的连接器（按名字），市场详情页的主按钮用它。 */
 export function pluginSignIn(
   plugin: Plugin,
