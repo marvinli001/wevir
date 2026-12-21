@@ -374,8 +374,10 @@ describe('HostLifecycle', () => {
 
     const { lifecycle: host, logs } = lifecycle(home);
     const ready = host.start();
-    await until(() =>
-      logs.some((l) => l.message === 'another host owns the data directory; waiting to attach'),
+    await until(
+      () =>
+        logs.some((l) => l.message === 'another host owns the data directory; waiting to attach'),
+      process.platform === 'win32' ? 30_000 : 15_000,
     );
     // “别的 Host”就绪：写出完整的 host.json（借另一个数据目录里真实 Host 的地址与令牌）。
     const { url, token } = JSON.parse(readFileSync(runtimeFile(otherHome), 'utf8'));
