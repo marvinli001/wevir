@@ -20,23 +20,27 @@ function scratch(): string {
 }
 
 describe('工作区 mcp.json 的变量展开（T3 cc97303381）', () => {
-  it('工作区路径以空白结尾：项目根只去掉结尾换行，不吞掉路径里的空白', async () => {
-    const root = scratch();
-    const workspace = join(root, 'workspace ');
-    mkdirSync(join(workspace, '.cursor'), { recursive: true });
-    execFileSync('git', ['init', '--quiet', workspace]);
-    writeFileSync(
-      join(workspace, '.cursor', 'mcp.json'),
-      JSON.stringify({
-        mcpServers: { s: { command: 'node', args: [`${v('workspaceFolder')}/server.mjs`] } },
-      }),
-    );
-    const servers = await workspaceMcpServers(workspace, {
-      env: {},
-      userHome: join(root, 'home'),
-    });
-    expect(servers.s).toMatchObject({ args: [`${workspace}/server.mjs`] });
-  });
+  // Windows 不允许目录名以空格结尾。
+  it.skipIf(process.platform === 'win32')(
+    '工作区路径以空白结尾：项目根只去掉结尾换行，不吞掉路径里的空白',
+    async () => {
+      const root = scratch();
+      const workspace = join(root, 'workspace ');
+      mkdirSync(join(workspace, '.cursor'), { recursive: true });
+      execFileSync('git', ['init', '--quiet', workspace]);
+      writeFileSync(
+        join(workspace, '.cursor', 'mcp.json'),
+        JSON.stringify({
+          mcpServers: { s: { command: 'node', args: [`${v('workspaceFolder')}/server.mjs`] } },
+        }),
+      );
+      const servers = await workspaceMcpServers(workspace, {
+        env: {},
+        userHome: join(root, 'home'),
+      });
+      expect(servers.s).toMatchObject({ args: [`${workspace}/server.mjs`] });
+    },
+  );
 
   // Windows 上建符号链接要权限。
   it.skipIf(process.platform === 'win32')(
