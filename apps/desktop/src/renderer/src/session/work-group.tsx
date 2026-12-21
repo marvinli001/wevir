@@ -173,7 +173,7 @@ export function WorkGroup({
           aria-controls={id}
           onClick={() => setOpen(!open)}
           className={cn(
-            'flex max-w-full min-h-6 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring',
+            'flex max-w-full min-h-6 min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring',
             open && 'text-foreground',
           )}
         >
