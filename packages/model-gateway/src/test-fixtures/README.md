@@ -2,7 +2,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `codex-requests/` | 真实 `codex-app-server`（`rust-v0.162.1`）发出的 4 个请求，脱敏后作映射测试的输入；由一次性录制脚本（不在仓库中）录制，每个文件的 `recordedBy`、`description` 写明来源与内容，清单见 docs/architecture/model-gateway.md §9。根 `biome.json` 排除了这个目录 |
+| `codex-requests/` | 真实 `codex-app-server`（`rust-v0.179.0`）发出的 4 个请求，脱敏后作映射测试的输入；由一次性录制脚本（不在仓库中）录制，每个文件的 `recordedBy`、`description` 写明来源与内容，清单见 docs/architecture/model-gateway.md §9。根 `biome.json` 排除了这个目录 |
 | `codex.ts` | 扮演 Codex：读样本、按 Codex 的请求头发请求（`CODEX_METADATA_HEADERS` 是假值）、按 Codex 解析流的规则检查网关发回的事件（`codexProblems`） |
 | `model-script.ts` | 脚本化模型的公共部分：用例只写“模型这一步做什么”，另有 finish_reason（Messages 是 stop_reason）、流中的错误、提前断开、原样的 chunk、不给签名、redacted_thinking |
 | `mock-server.ts` | 三个 mock 上游共用的 HTTP 外壳：记录请求（Key 只记方案与长度，另存 Authorization 与 x-api-key 原值供核对）、是否被中断；`disconnect`、`closedPort` |

@@ -7,7 +7,7 @@ exports[`measures the transmitted anthropic-messages catalog and the recorded in
     "MCP tools": 793,
     "Memory files": 192,
     "Messages": 9,
-    "Skills": 1954,
+    "Skills": 572,
     "System prompt": 5379,
     "System tools": 250,
   },
@@ -15,32 +15,32 @@ exports[`measures the transmitted anthropic-messages catalog and the recorded in
     {
       "kind": "used",
       "name": "System tools",
-      "tokens": 57,
+      "tokens": 67,
     },
     {
       "kind": "used",
       "name": "MCP tools",
-      "tokens": 180,
+      "tokens": 213,
     },
     {
       "kind": "used",
       "name": "MCP server instructions",
-      "tokens": 57,
+      "tokens": 68,
     },
     {
       "kind": "used",
       "name": "Memory files",
-      "tokens": 43,
+      "tokens": 52,
     },
     {
       "kind": "used",
       "name": "Skills",
-      "tokens": 442,
+      "tokens": 154,
     },
     {
       "kind": "used",
       "name": "System prompt",
-      "tokens": 1219,
+      "tokens": 1444,
     },
     {
       "kind": "used",
@@ -61,7 +61,7 @@ exports[`measures the transmitted anthropic-messages catalog and the recorded in
         {
           "name": "wevir_tasks",
           "source": "wevir",
-          "tokens": 180,
+          "tokens": 213,
         },
       ],
     },
@@ -71,33 +71,11 @@ exports[`measures the transmitted anthropic-messages catalog and the recorded in
       "items": [
         {
           "name": "Wevir memory index",
-          "tokens": 21,
+          "tokens": 25,
         },
         {
           "name": "/workspace/AGENTS.md",
-          "tokens": 6,
-        },
-      ],
-    },
-    {
-      "count": 4,
-      "group": "skills",
-      "items": [
-        {
-          "name": "imagegen",
-          "tokens": 138,
-        },
-        {
-          "name": "openai-docs",
-          "tokens": 115,
-        },
-        {
-          "name": "skill-installer",
-          "tokens": 63,
-        },
-        {
-          "name": "skill-creator",
-          "tokens": 36,
+          "tokens": 7,
         },
       ],
     },
@@ -112,7 +90,7 @@ exports[`measures the transmitted google-gemini catalog and the recorded instruc
     "MCP tools": 801,
     "Memory files": 192,
     "Messages": 9,
-    "Skills": 1954,
+    "Skills": 572,
     "System prompt": 5383,
     "System tools": 258,
   },
@@ -120,32 +98,32 @@ exports[`measures the transmitted google-gemini catalog and the recorded instruc
     {
       "kind": "used",
       "name": "System tools",
-      "tokens": 58,
+      "tokens": 69,
     },
     {
       "kind": "used",
       "name": "MCP tools",
-      "tokens": 181,
+      "tokens": 215,
     },
     {
       "kind": "used",
       "name": "MCP server instructions",
-      "tokens": 58,
+      "tokens": 68,
     },
     {
       "kind": "used",
       "name": "Memory files",
-      "tokens": 43,
+      "tokens": 51,
     },
     {
       "kind": "used",
       "name": "Skills",
-      "tokens": 441,
+      "tokens": 153,
     },
     {
       "kind": "used",
       "name": "System prompt",
-      "tokens": 1217,
+      "tokens": 1442,
     },
     {
       "kind": "used",
@@ -166,7 +144,7 @@ exports[`measures the transmitted google-gemini catalog and the recorded instruc
         {
           "name": "wevir_tasks",
           "source": "wevir",
-          "tokens": 181,
+          "tokens": 215,
         },
       ],
     },
@@ -176,33 +154,11 @@ exports[`measures the transmitted google-gemini catalog and the recorded instruc
       "items": [
         {
           "name": "Wevir memory index",
-          "tokens": 21,
+          "tokens": 25,
         },
         {
           "name": "/workspace/AGENTS.md",
-          "tokens": 6,
-        },
-      ],
-    },
-    {
-      "count": 4,
-      "group": "skills",
-      "items": [
-        {
-          "name": "imagegen",
-          "tokens": 138,
-        },
-        {
-          "name": "openai-docs",
-          "tokens": 114,
-        },
-        {
-          "name": "skill-installer",
-          "tokens": 63,
-        },
-        {
-          "name": "skill-creator",
-          "tokens": 36,
+          "tokens": 7,
         },
       ],
     },
@@ -217,7 +173,7 @@ exports[`measures the transmitted openai-completions catalog and the recorded in
     "MCP tools": 822,
     "Memory files": 192,
     "Messages": 9,
-    "Skills": 1954,
+    "Skills": 572,
     "System prompt": 5379,
     "System tools": 279,
   },
@@ -225,37 +181,37 @@ exports[`measures the transmitted openai-completions catalog and the recorded in
     {
       "kind": "used",
       "name": "System tools",
-      "tokens": 63,
+      "tokens": 74,
     },
     {
       "kind": "used",
       "name": "MCP tools",
-      "tokens": 185,
+      "tokens": 219,
     },
     {
       "kind": "used",
       "name": "MCP server instructions",
-      "tokens": 57,
+      "tokens": 68,
     },
     {
       "kind": "used",
       "name": "Memory files",
-      "tokens": 43,
+      "tokens": 51,
     },
     {
       "kind": "used",
       "name": "Skills",
-      "tokens": 439,
+      "tokens": 152,
     },
     {
       "kind": "used",
       "name": "System prompt",
-      "tokens": 1211,
+      "tokens": 1433,
     },
     {
       "kind": "used",
       "name": "Messages",
-      "tokens": 2,
+      "tokens": 3,
     },
     {
       "kind": "free",
@@ -271,7 +227,7 @@ exports[`measures the transmitted openai-completions catalog and the recorded in
         {
           "name": "wevir_tasks",
           "source": "wevir",
-          "tokens": 185,
+          "tokens": 219,
         },
       ],
     },
@@ -281,33 +237,11 @@ exports[`measures the transmitted openai-completions catalog and the recorded in
       "items": [
         {
           "name": "Wevir memory index",
-          "tokens": 21,
+          "tokens": 25,
         },
         {
           "name": "/workspace/AGENTS.md",
-          "tokens": 6,
-        },
-      ],
-    },
-    {
-      "count": 4,
-      "group": "skills",
-      "items": [
-        {
-          "name": "imagegen",
-          "tokens": 138,
-        },
-        {
-          "name": "openai-docs",
-          "tokens": 114,
-        },
-        {
-          "name": "skill-installer",
-          "tokens": 63,
-        },
-        {
-          "name": "skill-creator",
-          "tokens": 35,
+          "tokens": 7,
         },
       ],
     },
@@ -322,7 +256,7 @@ exports[`measures the transmitted openai-responses catalog and the recorded inst
     "MCP tools": 852,
     "Memory files": 192,
     "Messages": 175,
-    "Skills": 1954,
+    "Skills": 572,
     "System prompt": 5379,
     "System tools": 281,
   },
@@ -330,37 +264,37 @@ exports[`measures the transmitted openai-responses catalog and the recorded inst
     {
       "kind": "used",
       "name": "System tools",
-      "tokens": 62,
+      "tokens": 73,
     },
     {
       "kind": "used",
       "name": "MCP server instructions",
-      "tokens": 46,
+      "tokens": 54,
     },
     {
       "kind": "used",
       "name": "Memory files",
-      "tokens": 42,
+      "tokens": 50,
     },
     {
       "kind": "used",
       "name": "MCP tools",
-      "tokens": 189,
+      "tokens": 223,
     },
     {
       "kind": "used",
       "name": "Skills",
-      "tokens": 432,
+      "tokens": 149,
     },
     {
       "kind": "used",
       "name": "System prompt",
-      "tokens": 1190,
+      "tokens": 1405,
     },
     {
       "kind": "used",
       "name": "Messages",
-      "tokens": 39,
+      "tokens": 46,
     },
     {
       "kind": "free",
@@ -375,11 +309,11 @@ exports[`measures the transmitted openai-responses catalog and the recorded inst
       "items": [
         {
           "name": "Wevir memory index",
-          "tokens": 20,
+          "tokens": 24,
         },
         {
           "name": "/workspace/AGENTS.md",
-          "tokens": 6,
+          "tokens": 7,
         },
       ],
     },
@@ -390,29 +324,7 @@ exports[`measures the transmitted openai-responses catalog and the recorded inst
         {
           "name": "wevir_tasks",
           "source": "wevir",
-          "tokens": 180,
-        },
-      ],
-    },
-    {
-      "count": 4,
-      "group": "skills",
-      "items": [
-        {
-          "name": "imagegen",
-          "tokens": 135,
-        },
-        {
-          "name": "openai-docs",
-          "tokens": 112,
-        },
-        {
-          "name": "skill-installer",
-          "tokens": 62,
-        },
-        {
-          "name": "skill-creator",
-          "tokens": 35,
+          "tokens": 213,
         },
       ],
     },

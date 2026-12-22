@@ -90,9 +90,11 @@ describe('录制的 Codex 请求 → Messages 请求', () => {
     expect(messages.tools?.map((t) => t.name)).toEqual([
       'exec_command',
       'write_stdin',
-      'request_user_input',
+      'update_plan',
+      'message_user__request_user_input',
       'apply_patch',
       'view_image',
+      'list_agent_models',
       'multi_agent_v1__close_agent',
       'multi_agent_v1__resume_agent',
       'multi_agent_v1__send_input',
