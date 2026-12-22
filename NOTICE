@@ -201,6 +201,13 @@ Codex 的 NOTICE 文件中与下列文件相关的署名：
 
 上述文件按 Apache License 2.0 发布，许可证全文见文末“Apache License 2.0”。
 
+下列测试服务与录制样本取自 openai/codex 的 rust-v0.179.0
+（def35dcf1e9d26e96d542cbe87d9db15d088cb6b）。手写的 elicitation-* 样本保留原标注。
+
+  packages/adapter-codex/src/test-fixtures/shared-mcp.mjs
+      <- codex-rs/rmcp-client/src/bin/test_mcp_2026_stdio_server.rs
+         codex-rs/rmcp-client/src/bin/test_stdio_server.rs（改写为 Node 测试服务）
+
 下面两处测试样本是 codex-app-server 发给模型服务的请求的录制（及其经 Wevir 模型网关转换后的快照），
 其中含 Codex 内置工具的定义与描述文本，以及 Codex 注入的权限、skills 与环境说明文字：
 

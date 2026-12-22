@@ -23,7 +23,7 @@ Zuv 品牌标志于 2026-11-15 按 `wevir-zuv` 提交 `55105bd935b13931713c4df6b
 | `deepseek-harness`（dsh） | https://github.com/deepseek-ai/deepseek-harness | `master` | `d743267388641bc76f17c45ce8b4c231aed1d32c` | 2026-10-09 | 2026-10-12 | **MIT**（部分子目录 BSD-3-Clause，见 §2.1） |
 | `openwork` | https://github.com/different-ai/openwork | `dev` | `ad22cdc2217370f28f24f0f8758016c2921e3c73` | 2026-10-11 | 2026-10-12 | **`ee/` 之外 MIT；`ee/` 为 OpenWork EE License（非开源）** |
 | `paseo` | https://github.com/getpaseo/paseo | `main` | `dc7bc8db124e837ba909ffd3b4b20e16adaebe24` | 2026-10-12 | 2026-10-12 | **Apache-2.0**（少数第三方组件 MIT） |
-| `codex`（OpenAI Codex） | https://github.com/openai/codex | tag `rust-v0.167.1` | `0a94398fa60c4fac0e7659e4213a0a36e613dd46` | 2026-11-10 | 2026-11-12 | **Apache-2.0**，带 `NOTICE`（见 §2.4） |
+| `codex`（OpenAI Codex） | https://github.com/openai/codex | tag `rust-v0.179.0` | `def35dcf1e9d26e96d542cbe87d9db15d088cb6b` | 2026-12-17 | 2026-12-22 | **Apache-2.0**，带 `NOTICE`（见 §2.4） |
 | `t3code`（T3 Code） | https://github.com/pingdotgg/t3code | `main` | `78289b253a1248d57201ef14d4927acb95bb7f76` | 2026-12-20 | 2026-12-20 | **MIT**（见 §2.5） |
 | `opencode` | https://github.com/sst/opencode（现为 anomalyco/opencode） | tag `v1.19.3` | `e3c4eb242585dcd77be1a867391b7c25fd47ce52` | 2026-10-16 | 2026-10-17 | **MIT**（见 §2.6） |
 | `idb`（facebook/idb） | https://github.com/facebook/idb | `main` | `14baeffc8f681380527c400a8184512b746ee918` | 2026-10-23 | 2026-10-24 | **MIT**（见 §2.7） |
@@ -31,7 +31,7 @@ Zuv 品牌标志于 2026-11-15 按 `wevir-zuv` 提交 `55105bd935b13931713c4df6b
 补充：
 
 - dsh 不再作为依赖或引擎使用：Wevir 的运行时以 Codex 为底，吸收了 dsh 的长处；这份只读克隆只留作设计参考，不移植源码。锁定提交是 tag `dsh-v0.2.1-alpha.2` 指向的提交。
-- codex 锁定 release tag `rust-v0.167.1`（`0a94398fa60c4fac0e7659e4213a0a36e613dd46`），与下载的二进制一致。网关服务商按进程固定 `wevir_<id>`，共享家目录、网关与配置写入锁，启动握手串行，回合与目标并发。0.165.0 至本版本的已登记来源变化主要是 config 的结构化服务商错误和 TUI 的 item 载荷/标题调度；已移植的模板片段未变，文件头与 NOTICE 保留原来源。LICENSE、NOTICE 与 ripgrep 清单未变。源码按 release tag 同步，不依据 main 的移动提交。
+- Codex 锁定 release tag `rust-v0.179.0`（`def35dcf1e9d26e96d542cbe87d9db15d088cb6b`）。[0.172](https://github.com/openai/codex/releases/tag/rust-v0.172.0) 默认按需启动已缓存目录的可选 stdio MCP 服务，[0.173](https://github.com/openai/codex/releases/tag/rust-v0.173.0) 默认共享兼容的连接。[0.177](https://github.com/openai/codex/releases/tag/rust-v0.177.0) 修复即时打断模式下工具后自动压缩期间的插话，[0.179](https://github.com/openai/codex/releases/tag/rust-v0.179.0) 分离沙箱重试审批、加固软链限制并重试暂时失败的 HTTP MCP 初始化。Wevir 保留分服务商进程、V1 子智能体和完整流式输出。上游许可文件未变。Guardian 模板的重新授权措辞与 TUI 标题调度变动未移植，原有提示词与署名保留。
 
 ### 1.1 作为依赖运行的 npm 包
 
@@ -49,16 +49,16 @@ Zuv 品牌标志于 2026-11-15 按 `wevir-zuv` 提交 `55105bd935b13931713c4df6b
 
 ### 1.2 作为二进制运行的上游程序
 
-0.167.1 不分发 codex-exec-server，codex-package.json 不写 execServer。app-server 的命令执行使用自身辅助入口；升级时以真实二进制的命令、code mode 与隔离测试核实，不能仅凭资产清单判断必需组件。
+Wevir 的 0.179.0 包不分发 codex-exec-server，codex-package.json 不写 execServer。app-server 的命令执行使用自身辅助入口；升级时以真实二进制的命令、code mode 与隔离测试核实，不能仅凭资产清单判断必需组件。
 
 R2（2026-10-14）起产品开始用它：`packages/adapter-codex` 以子进程运行 `codex-app-server`（ADR-0005 决策 1，codex-event-mapping.md）。开发环境用 `scripts/fetch-codex.sh` 下载到仓库的开发缓存，或用 `WEVIR_CODEX_BIN` 指定；安装包内置的那份由 `pnpm --filter @wevir/desktop resources` 用同一个脚本（`--target`、`--out`）放进 `apps/desktop/resources/engines/codex/`，运行时经 `WEVIR_RESOURCES_DIR` 找到（R9，ADR-0007 决策 5）。两处都是上游 Codex 的包布局（`codex-rs/install-context`、`scripts/codex_package/layout.py`）：`bin/` 放 `codex-app-server` 与 `codex-code-mode-host`，`codex-path/` 放 ripgrep，Linux 另有 `codex-resources/bwrap`，根上有 `codex-package.json`。Codex 凭二进制在 `bin/` 下且上一级有这个文件认出包，把 `codex-path/` 放到模型所跑命令的 PATH 最前面（只在 Unix 上，Windows 由 adapter-codex 的 `buildCodexEnv` 补）。版本必须与 adapter-codex 的 `CODEX_VERSION` 一致，启动前用 `--version` 核对。
 
 | 程序 | 版本 | 来源 | 校验 | 用处 |
 |---|---|---|---|---|
-| `codex-app-server`（独立二进制） | `rust-v0.167.1` | GitHub Release 资产 `codex-app-server-<target>.tar.gz`（Windows 是 `codex-app-server-<target>.exe.tar.gz`） | 6 个平台（macOS arm64 / x64、Linux musl x64 / arm64、Windows x64 / arm64）的 sha256 写在 `scripts/fetch-codex.sh`，取自 GitHub API 的 `digest` | `packages/adapter-codex`：下载到 gitignore 的 `.wevir-dev/codex/bin/`，CI 按脚本内容缓存；安装包的资源目录 `apps/desktop/resources/engines/codex/`；`spikes/codex-app-server` 仍用它自己的 `scripts/fetch-binary.sh`（下载到 `.bin/`，只有 4 个平台） |
-| `codex-code-mode-host`（独立二进制） | `rust-v0.167.1` | 同一 release 的 `codex-code-mode-host-<target>.tar.gz`（Windows 是 `.exe.tar.gz`） | 6 个 sha256 同样写在 `scripts/fetch-codex.sh` | 放在 `bin/` 里 `codex-app-server` 旁边：code mode 的 `exec` 在这个独立进程里跑，codex-app-server 在自己所在目录找它（`codex-rs/install-context/src/lib.rs` 的 `code_mode_host_program`）；没有它时只给 code mode 的模型（ChatGPT 模型目录的 `tool_mode`）调不了任何工具 |
-| `bwrap`（Linux） | `rust-v0.167.1` | 同一 release 的 `bwrap-<target>.tar.gz`（只有两个 Linux musl 目标，0.2 MiB） | 两个 sha256 同样写在 `scripts/fetch-codex.sh` | Linux 上放在包根的 `codex-resources/bwrap`：`PATH` 上没有 `bwrap` 时 Codex 用它（§2.4）；Linux 还没实测，是否保留由 ADR-0005 未决事项 4 定 |
-| `rg`（ripgrep，Windows 是 `rg.exe`） | `15.2.0` | BurntSushi/ripgrep 的 GitHub Release：`ripgrep-15.2.0-<target>.tar.gz`（Windows 是 `.zip`；Linux arm64 用 `aarch64-unknown-linux-gnu`，ripgrep 没有 arm64 的 musl 构建），版本与 sha256 抄自 Codex 锁定提交的 `scripts/codex_package/rg`（DotSlash 清单） | 6 个 sha256 写在 `scripts/fetch-codex.sh`（2026-10-26 逐个下载核对过） | 放在包根的 `codex-path/`：Codex 官方包也带它，模型被教着先用 `rg` 搜索（`prompts/base.md`），用户机器上多半没装；MIT / Unlicense 双许可，`Copyright (c) 2015 Andrew Gallant`，许可证全文在 `apps/desktop/licenses/ripgrep/`，准备资源目录时复制到包里的 `ripgrep/`（third-party-notices.md §2.4） |
+| `codex-app-server`（独立二进制） | `rust-v0.179.0` | GitHub Release 资产 `codex-app-server-<target>.tar.gz`（Windows 是 `codex-app-server-<target>.exe.tar.gz`） | 6 个平台（macOS arm64 / x64、Linux musl x64 / arm64、Windows x64 / arm64）的 sha256 写在 `scripts/fetch-codex.sh`，取自 GitHub API 的 `digest` | `packages/adapter-codex`：下载到 gitignore 的 `.wevir-dev/codex/bin/`，CI 按脚本内容缓存；安装包的资源目录 `apps/desktop/resources/engines/codex/`；`spikes/codex-app-server` 仍用它自己的 `scripts/fetch-binary.sh`（下载到 `.bin/`，只有 4 个平台） |
+| `codex-code-mode-host`（独立二进制） | `rust-v0.179.0` | 同一 release 的 `codex-code-mode-host-<target>.tar.gz`（Windows 是 `.exe.tar.gz`） | 6 个 sha256 同样写在 `scripts/fetch-codex.sh` | 放在 `bin/` 里 `codex-app-server` 旁边：code mode 的 `exec` 在这个独立进程里跑，codex-app-server 在自己所在目录找它（`codex-rs/install-context/src/lib.rs` 的 `code_mode_host_program`）；没有它时只给 code mode 的模型（ChatGPT 模型目录的 `tool_mode`）调不了任何工具 |
+| `bwrap`（Linux） | `rust-v0.179.0` | 同一 release 的 `bwrap-<target>.tar.gz`（只有两个 Linux musl 目标，0.2 MiB） | 两个 sha256 同样写在 `scripts/fetch-codex.sh` | Linux 上放在包根的 `codex-resources/bwrap`：`PATH` 上没有 `bwrap` 时 Codex 用它（§2.4）；Linux 还没实测，是否保留由 ADR-0005 未决事项 4 定 |
+| `rg`（ripgrep，Windows 是 `rg.exe`） | `16.0.0` | BurntSushi/ripgrep 的 GitHub Release：`ripgrep-16.0.0-<target>.tar.gz`（Windows 是 `.zip`；Linux 两个平台都用 musl），版本与 sha256 抄自 Codex 锁定提交的 `scripts/codex_package/rg`（DotSlash 清单） | 6 个 sha256 写在 `scripts/fetch-codex.sh`（2026-12-21 逐个下载核对过） | 放在包根的 `codex-path/`：Codex 官方包也带它，模型被教着先用 `rg` 搜索（`prompts/base.md`），用户机器上多半没装；MIT / Unlicense 双许可，`Copyright (c) 2015 Andrew Gallant`，许可证全文在 `apps/desktop/licenses/ripgrep/`，准备资源目录时复制到包里的 `ripgrep/`（third-party-notices.md §2.4） |
 | Google Antigravity CLI（`agy` / `agy.exe`） | `1.5.1` 或更新版本，按发行清单选择 | [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的各平台清单，支持 macOS、Windows 及 glibc / musl Linux，架构为 x64 和 arm64 | 核对 Google 清单中的平台、下载地址和 SHA-512，再启动 `agy acp` 核对 `initialize`。macOS 与 Linux 下载 tar.gz，Windows 下载独立可执行文件 | Antigravity 订阅引擎。[Google ACP 文档](https://antigravity.google/docs/ide/extensions/acp)。设置中的下载与更新由 Host 安装到 `<数据目录>/engines/antigravity/runtime/`，也可指定自行安装的 `agy`。`WEVIR_ANTIGRAVITY_MIRROR` 替换安装包的下载主机，校验值来自 Google 清单。二进制遵循 Google 条款，由 Host 按需下载 |
 | 旧版 Antigravity ACP 运行体（`agy_acp_server.par` 加 `localharness_external`，Windows 是 `.exe`） | `1.4.5` | Google `dl.google.com/agy-extensions/releases/`，原发布表取自 T3 Code `ab8e488e10d883fa880b0ddcf01917b51839ab07` | 原安装记录保留两份可执行文件的名称和大小。2026-11-03 已在 macOS arm64 实测 new/load/resume | 继续识别已安装的旧版。更新从 Google 清单获取原生 CLI，沿用现有 Wevir 账号与会话目录 |
 
@@ -153,8 +153,8 @@ T0.5 复核（openwork-notes.md §7）确认以上结论成立，并补充三点
 
 | 原文 | 内容 |
 |---|---|
-| [`upstream/codex/LICENSE`](https://github.com/openai/codex/blob/092d3acd6bec3e3a14bdc7e7a2810ab628ab759d/LICENSE) | Apache License 2.0 全文 |
-| [`upstream/codex/NOTICE`](https://github.com/openai/codex/blob/092d3acd6bec3e3a14bdc7e7a2810ab628ab759d/NOTICE) | `OpenAI Codex`、`Copyright 2025 OpenAI`；并说明含有派生自 Ratatui 的代码（MIT，`Copyright (c) 2016-2022 Florian Dehau`、`Copyright (c) 2023-2025 The Ratatui Developers`） |
+| [`upstream/codex/LICENSE`](https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/LICENSE) | Apache License 2.0 全文 |
+| [`upstream/codex/NOTICE`](https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/NOTICE) | `OpenAI Codex`、`Copyright 2025 OpenAI`；并说明含有派生自 Ratatui 的代码（MIT，`Copyright (c) 2016-2022 Florian Dehau`、`Copyright (c) 2023-2025 The Ratatui Developers`） |
 
 自带其他许可证的部分：
 
@@ -491,8 +491,9 @@ iOS 模拟器的 helper（2026-10-24）移植自 facebook/idb，MIT，`Copyright
 |---|---|---|---|
 | `apps/desktop/src/renderer/src/components/ui/{button,dialog,dropdown-menu,input,popover,scroll-area,sheet,textarea,tooltip}.tsx` | shadcn CLI 4.21.4 从官方 registry 生成（`components.json`：`base-nova`、Base UI、lucide） | MIT，`Copyright (c) 2023 shadcn` | T5.2 生成，dropdown-menu、popover 是 R12（`906fa63`）补生成的（U1 补登记）；button、dialog、dropdown-menu、popover、scroll-area、sheet、tooltip 有 Wevir 的改动，写在各自的文件头。OpenWork 的 `apps/app/src/components/ui/*` 也是 shadcn 生成的，两边相近属于同源（§9），不从 OpenWork 拷贝（§2.2 T0.5 复核第 1 点） |
 | `apps/desktop/src/renderer/src/styles/shadcn-variants.css` | shadcn 4.21.4 包内 `dist/tailwind.css` 的摘录 | MIT，`Copyright (c) 2023 shadcn` | 曾摘取，Arc 迁移时已移除；原语使用的 `@custom-variant` |
-| `packages/model-gateway/src/test-fixtures/codex-requests/**`、`packages/model-gateway/src/__snapshots__/codex-requests/**` | OpenAI Codex `rust-v0.162.1`（`092d3acd6bec3e3a14bdc7e7a2810ab628ab759d`）的 `codex-app-server` 发出的请求的录制（R1，`spikes/codex-app-server/src/record-requests.ts`），及其经网关转换后的快照 | Apache-2.0，`Copyright 2025 OpenAI` | 录的是 Codex 发给模型服务的请求体，不是源码。含 Codex 内置工具的定义与描述（apply_patch 的 Lark 语法等）与 Codex 注入的权限、skills、环境说明文字；基础提示词已换成长度说明，本机路径与 ID 换成占位符 |
-| `packages/adapter-codex/src/test-fixtures/app-server/**` | OpenAI Codex `rust-v0.162.1`（`092d3acd6bec3e3a14bdc7e7a2810ab628ab759d`）的 `codex-app-server` 运行输出的录制（R2 起，`record-app-server.test.ts`）：通知序列、审批对话、回合与恢复的错误 | Apache-2.0，`Copyright 2025 OpenAI` | 录的是 app-server 发给客户端的消息，不是源码。含 Codex 的 item 结构、内置工具名、错误措辞（如 500 时的“We’re currently experiencing high demand…”）；本机路径换成占位符，审批对话里的 ID 换成占位符 |
+| `packages/model-gateway/src/test-fixtures/codex-requests/**`、`packages/model-gateway/src/__snapshots__/codex-requests/**` | OpenAI Codex `rust-v0.179.0`（`def35dcf1e9d26e96d542cbe87d9db15d088cb6b`）的 `codex-app-server` 发出的请求的录制（R1，`spikes/codex-app-server/src/record-requests.ts`），及其经网关转换后的快照 | Apache-2.0，`Copyright 2025 OpenAI` | 录的是 Codex 发给模型服务的请求体，不是源码。含 Codex 内置工具的定义与描述（apply_patch 的 Lark 语法等）与 Codex 注入的权限、skills、环境说明文字；基础提示词已换成长度说明，本机路径与 ID 换成占位符 |
+| `packages/adapter-codex/src/test-fixtures/app-server/**`（手写的 `elicitation-*` 除外） | OpenAI Codex `rust-v0.179.0`（`def35dcf1e9d26e96d542cbe87d9db15d088cb6b`）的 `codex-app-server` 运行输出的录制（R2 起，`record-app-server.test.ts`）：通知序列、审批对话、回合与恢复的错误 | Apache-2.0，`Copyright 2025 OpenAI` | 录的是 app-server 发给客户端的消息，不是源码。含 Codex 的 item 结构、内置工具名、错误措辞（如 500 时的“We’re currently experiencing high demand…”）；本机路径换成占位符，审批对话里的 ID 换成占位符 |
+| `packages/adapter-codex/src/test-fixtures/shared-mcp.mjs` | openai/codex `codex-rs/rmcp-client/src/bin/test_mcp_2026_stdio_server.rs`、`codex-rs/rmcp-client/src/bin/test_stdio_server.rs`（`def35dcf1e9d26e96d542cbe87d9db15d088cb6b`） | Apache-2.0，`Copyright 2025 OpenAI` | 按服务发现和连接租约协议改写为本地 Node 测试服务，核对进程复用、目录、环境与租约 |
 | `packages/adapter-claude/src/test-fixtures/sdk/**` | Claude Code 2.1.287（本机 `claude`，`claude-haiku-4-5`）经 Claude Agent SDK 0.3.286 交出的消息的录制（2026-10-15，`record-sdk.test.ts`）；SDK 升到 0.3.316 后没有重录（开发测试不用真实 Claude 订阅） | Claude Code 与 Claude Agent SDK 是 Anthropic 的商业条款（`© Anthropic PBC`） | 录的是 `claude` 发给 SDK 的消息与模型的回答，不是源码。含 Claude Code 的内置工具名与几段固定措辞（工具结果、“[Subagent hand-back] …” 等）；不读用户的设置，本机路径、用户的插件与命令清单抹掉 |
 | `packages/adapter-opencode/src/test-fixtures/events/**` | opencode 1.18.34（`opencode-ai`，本机的 `opencode serve`，模型是 `test-fixtures/mock-model.ts` 的本机假服务）交出的事件流的录制（2026-10-15，`record-events.test.ts`） | MIT，`Copyright (c) 2025 opencode` | 录的是 opencode 服务器发给客户端的事件，不是源码；回答都是假模型的固定文字。含 opencode 的内置工具名、工具结果的几段固定措辞（拒绝审批时的 “The user rejected permission …”、task 的 `<task …>` 结果等）与它给子会话的权限规则；路径换成了占位符 |
 | `packages/adapter-grok/src/test-fixtures/acp/*.ndjson` | T3 Code（MIT，`ec1313c8`）录的 xAI Grok Build 1.0.41 / 1.0.44 的 ACP 往返（`live-grok-recorder` 与 `live-grok-shape-probe`；T3 已把会话 ID、工作区、HOME 与 T3 的提示词换成占位符） | 文件以 MIT 随 T3 Code 发布；其中 Grok 的输出受 xAI 的条款约束 | adapter-grok 的样本回放与契约测试用（`../../packages/adapter-grok/src/test-fixtures/fake-grok.mjs`），产品代码不读 |
@@ -587,7 +588,7 @@ node scripts/check-codex-candidate.mjs rust-v<版本>
 
 脚本从公开 Release 下载本机目标、按官方 SHA-256 校验，缓存于 `.wevir-dev/codex-candidate/rust-v<版本>/`。`report.md` / `report.json` 汇总 `protocol.ts` 注释指向的 schema 及传递依赖、特性默认值与阶段、包布局与六目标资产清单的差异；具体补丁在 `protocol.diff`、`features.diff`、`layout.diff`。没有生成稳定 schema 的实验类型单列为人工复核项，Rust 协议源码差异在 `experimental.diff`。上游参考 checkout 保持只读，缺少提交时在候选缓存中单独拉取。
 
-默认将当前工作区源码复制到临时目录，只在副本中调整版本断言，离线安装锁定依赖、构建 Host 及依赖，再用候选二进制跑 adapter-codex、model-gateway、host。真实模型开关清空，测试计数与输出保存到 `tests.json` / `tests.log`；需要先在当前 checkout 安装过依赖，以准备 pnpm 离线缓存。`WEVIR_CODEX_LEGACY_BIN` 可指向保留的 0.165.0，另跑历史数据升级回退与三协议请求基线；缺少时按测试条件跳过。`--diff-only` 仍下载并校验，但明确不运行测试。失败退出非零并在报告记下出错步骤；临时副本自动清理，当前工作区的版本、锁定文件和样本不改。
+默认将当前工作区源码复制到临时目录，只在副本中调整版本断言，离线安装锁定依赖、构建 Host 及依赖，再用候选二进制跑 adapter-codex、model-gateway、host。真实模型开关清空，测试计数与输出保存到 `tests.json` / `tests.log`；需要先在当前 checkout 安装过依赖，以准备 pnpm 离线缓存。`WEVIR_CODEX_LEGACY_BIN` 可指向保留的 0.167.1，另跑历史数据升级回退与三协议请求基线；缺少时按测试条件跳过。`--diff-only` 仍下载并校验，但明确不运行测试。失败退出非零并在报告记下出错步骤；临时副本自动清理，当前工作区的版本、锁定文件和样本不改。
 
 报告是评估起点，不代替重录、桌面、真实服务及跨平台验收。按下面顺序处理差异，再更新锁定版本；提交说明写行为变化与验证结果。下文“旧 SHA / 新 SHA”分别为 `upstream.lock` 的 codex 提交与候选 tag 指向的提交。
 
@@ -615,7 +616,7 @@ node scripts/check-codex-candidate.mjs rust-v<版本>
    - CI 的二进制缓存键是 `fetch-codex.sh` 的内容，改了自动失效。
    - `bash scripts/fetch-codex.sh` 下载新二进制，`--version` 输出要与 `CODEX_VERSION` 一致。
 
-4. **重新录制样本。** `WEVIR_RECORD_CODEX=1 pnpm vitest run --project adapter-codex record-app-server` 重录 `test-fixtures/app-server/` 下的通知样本、审批对话与错误样本（README.md 写了每类的格式），再看映射、归类测试与第 1 层：`git diff` 里样本的变化就是 Codex 行为的变化，逐条确认。审批对话的分支要对得上（同一场景几遍的 item 顺序一样），错误样本的措辞变了就同步改 `turn-error.ts` / `resume-error.ts` 的规则表与 codex-event-mapping.md §4.2、§6.7。
+4. **重新录制样本。** `WEVIR_RECORD_CODEX=1 pnpm vitest run --project adapter-codex record-app-server` 重录 `test-fixtures/app-server/` 下的通知样本、审批对话与错误样本（README.md 写了每类的格式），再看映射、归类测试与第 1 层：`git diff` 里样本的变化就是 Codex 行为的变化，逐条确认。审批对话的分支要对得上（同一场景几遍的 item 顺序一样，按实际提供的选项录制），错误样本的措辞变了就同步改 `turn-error.ts` / `resume-error.ts` 的规则表与 codex-event-mapping.md §4.2、§6.7。
 
 5. **跑三层契约测试与集成测试。**
 
