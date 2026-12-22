@@ -36,15 +36,19 @@ function lastInputText(view: MockView): string {
 }
 
 function toolNames(view: MockView): string[] {
-  const tools = (view.body as { tools?: Array<{ name?: string }> }).tools ?? [];
-  return tools.flatMap((tool) => (typeof tool.name === 'string' ? [tool.name] : []));
+  const goals = view.body.tools?.find((tool) => tool.name === 'goals');
+  return ((goals?.tools ?? []) as Array<{ name: string }>).map((tool) => tool.name);
 }
 
 /** 续跑的回合调 update_goal 标为完成，工具结果回来后收尾；其余回合回一句话。 */
 const completeOnContinuation: MockScript = (view) => {
   if (view.toolOutputs.length > 0) return { text: ['目标已完成。'] };
   if (lastInputText(view).includes(CONTINUATION)) {
-    return { toolCalls: [{ kind: 'function', name: 'update_goal', args: { status: 'complete' } }] };
+    return {
+      toolCalls: [
+        { kind: 'function', namespace: 'goals', name: 'update_goal', args: { status: 'complete' } },
+      ],
+    };
   }
   return { text: ['先看看现状。'] };
 };
@@ -119,6 +123,9 @@ describe.skipIf(binary === undefined)(
       expect(continuation.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
       // 目标工具的调用不产生 item（不报 tool.*），只有目标的变化。
       expect(continuation.some((event) => event.type === 'tool.started')).toBe(false);
+      expect(JSON.stringify(mock.requests.at(-1)?.body.input)).toContain(
+        '<external_goal_objective>',
+      );
       expect(goalStatuses(continuation)).toContain('complete');
       await waitForEvent(
         events,

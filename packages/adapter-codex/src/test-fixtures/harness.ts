@@ -25,6 +25,14 @@ export function codexBinaryOrSkip(suite: string): string | undefined {
 /** 把重试关掉：mock 不会 429，失败的用例不用等 Codex 重试（codex-notes §3.1）。 */
 export const NO_RETRIES = Object.freeze({ request_max_retries: 0, stream_max_retries: 0 });
 
+// 回退测试必须还原旧进程的特性表，不能让新版本的配置键影响对照组。
+export function legacyConfig(toml: string): string {
+  return toml.replace(
+    'omit_skill_descriptions = false\ndefer_goal_tools = false\nuntrusted_as_tool_output = false',
+    'plugin_discovery_prefetch = false',
+  );
+}
+
 /** 一个测试用的临时根目录：数据目录（CODEX_HOME 在里面）与工作区，结束时整体删除。 */
 export class TempDirs {
   readonly #roots: string[] = [];

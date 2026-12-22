@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, ProviderConfig } from '@wevir/runtime-adapter';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CodexAdapter } from './codex-adapter.js';
 import {
   codexBinaryOrSkip,
@@ -47,7 +47,11 @@ function git(cwd: string, ...args: string[]): void {
   });
 }
 
-async function open(models?: ProviderConfig['models'], additionalRoots?: string[]) {
+async function open(
+  models?: ProviderConfig['models'],
+  additionalRoots?: string[],
+  binaryArgs?: string[],
+) {
   const { home, workspace } = dirs.make('command');
   git(workspace, 'init', '-q', '-b', 'main');
   writeFileSync(join(workspace, 'a.txt'), 'a\n');
@@ -55,6 +59,7 @@ async function open(models?: ProviderConfig['models'], additionalRoots?: string[
   git(workspace, 'commit', '-q', '-m', 'init');
   const adapter = newAdapter({
     home,
+    binaryArgs,
     providers: [mockProvider(mock, models === undefined ? {} : { models })],
   });
   adapters.push(adapter);
@@ -155,6 +160,59 @@ describe.skipIf(binary === undefined)(
       expect(types.indexOf('context.compacted')).toBeLessThan(types.indexOf('assistant.message'));
       expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
     });
+
+    it.each([
+      { phase: '回合开始', instant: false },
+      { phase: '工具之后', instant: false },
+      { phase: '工具之后', instant: true },
+    ])(
+      '自动压缩期间插话只投递一次（$phase，instant_interrupt=$instant）',
+      async ({ phase, instant }) => {
+        const { adapter, id, events } = await open(
+          undefined,
+          undefined,
+          instant ? ['-c', 'features.instant_interrupt=true'] : undefined,
+        );
+        const start = mock.requests.length;
+        const preTurn = phase === '回合开始';
+        script = ({ index }) => {
+          if (index === start)
+            return {
+              text: ['开始'],
+              inputTokens: 120_000,
+              ...(!preTurn && {
+                toolCalls: [
+                  { kind: 'function' as const, name: 'exec_command', args: { cmd: 'echo seed' } },
+                ],
+              }),
+            };
+          if (index === start + 1) {
+            return { text: ['正在', '压缩'], delayMs: 250 };
+          }
+          return { text: ['完成'] };
+        };
+        if (preTurn) await runTurn(adapter, id, 'first', events);
+        const from = events.length;
+        await adapter.send(id, { content: [{ type: 'text', text: 'continue' }] });
+        await vi.waitFor(() => expect(mock.requests.length).toBe(start + 2), { timeout: 10000 });
+        await adapter.steer(id, 'steer-during-compact', {
+          content: [{ type: 'text', text: 'STEER_CANARY_179' }],
+        });
+        const turn = await finishTurn(events, from);
+        expect(turn.filter(ofType('turn.steered'))).toMatchObject([
+          { steerId: 'steer-during-compact' },
+        ]);
+        expect(turn.find(ofType('context.compacted'))).toMatchObject({ trigger: 'auto' });
+        const inputs = mock.requests.slice(start + 1).map((r) => JSON.stringify(r.body.input));
+        expect(inputs[0]).toContain(COMPACT_PROMPT);
+        expect(inputs[0]).not.toContain('STEER_CANARY_179');
+        // 上游仅在工具之后、即时打断开启时把插话提前到压缩后的首个请求。
+        if (instant) expect(inputs).toHaveLength(2);
+        expect(inputs.at(-1)).toContain('STEER_CANARY_179');
+        expect(inputs.join('').match(/STEER_CANARY_179/g)).toHaveLength(1);
+        expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+      },
+    );
 
     it('模型没填上下文大小：按默认的 128k 告诉 Codex，过了 90% 照样自动压缩', async () => {
       const { adapter, id, events } = await open([{ id: MOCK_MODEL, displayName: 'Wevir Mock' }]);

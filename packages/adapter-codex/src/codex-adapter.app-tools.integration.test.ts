@@ -85,8 +85,12 @@ async function startFakeMcp(): Promise<FakeMcp> {
             capabilities: { tools: {} },
             serverInfo: { name: 'wevir', version: '0.0.0' },
           });
-        case 'tools/list':
-          return reply({ tools: TOOLS });
+        case 'tools/list': {
+          const tenant = /^Bearer scope-(red|blue)$/.exec(req.headers.authorization ?? '')?.[1];
+          return reply({
+            tools: tenant ? [...TOOLS, { ...TOOLS[0], name: `only_${tenant}` }] : TOOLS,
+          });
+        }
         case 'tools/call':
           calls.push({ tool: message.params.name, authorization: req.headers.authorization });
           return reply({ content: [{ type: 'text', text: `${message.params.name} ok` }] });
@@ -187,6 +191,50 @@ describe.skipIf(binary === undefined)(
       });
       expect(mcp.calls).toEqual([
         { tool: 'wevir_session_list', authorization: 'Bearer token-read' },
+      ]);
+    });
+
+    it('同一进程并发访问同一 MCP 地址，令牌、工具目录和审批各属自己的会话', async () => {
+      const { home } = dirs.make('shared-http');
+      const adapter = newAdapter({ home, providers: [mockProvider(mock)] });
+      adapters.push(adapter);
+      const start = async (scope: string) => {
+        const { engineSessionId: id } = await adapter.createSession({
+          cwd: dirs.make(scope).workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+          appTools: { url: mcp.url, token: `scope-${scope}` },
+        });
+        const events = collectEvents(adapter, id);
+        const { done } = await run(adapter, id, events, `[wevir_session_create] ${scope}`);
+        const approval = await waitForEvent(events, ofType('approval.requested'), '并发 MCP 审批');
+        return { id, approval, done };
+      };
+      const before = mock.requests.length;
+      const [red, blue] = await Promise.all([start('red'), start('blue')]);
+      const requests = mock.requests.slice(before);
+      expect(requests).toHaveLength(2);
+      for (const scope of ['red', 'blue']) {
+        const body = requests.find((r) =>
+          JSON.stringify(r.body.input).includes(`[wevir_session_create] ${scope}`),
+        )?.body;
+        expect(JSON.stringify(body?.tools)).toContain(`only_${scope}`);
+        expect(JSON.stringify(body?.tools)).not.toContain(
+          scope === 'red' ? 'only_blue' : 'only_red',
+        );
+        expect(JSON.stringify(body)).not.toMatch(/scope-(red|blue)/);
+      }
+      expect(red.approval.engineSessionId).toBe(red.id);
+      expect(blue.approval.engineSessionId).toBe(blue.id);
+      await expect(
+        adapter.respondToApproval(red.id, blue.approval.requestId, { optionId: 'accept' }),
+      ).rejects.toMatchObject({ code: 'approval_not_found' });
+      await adapter.respondToApproval(blue.id, blue.approval.requestId, { optionId: 'accept' });
+      await adapter.respondToApproval(red.id, red.approval.requestId, { optionId: 'decline' });
+      for (const turn of await Promise.all([red.done, blue.done]))
+        expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+      expect(mcp.calls).toEqual([
+        { tool: 'wevir_session_create', authorization: 'Bearer scope-blue' },
       ]);
     });
 

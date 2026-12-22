@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CodexEventMapper, ENGINE_RAW_PROTOCOL, PLAN_TOOL_CALL_PREFIX } from './mapping.js';
 import type { ApprovalRequestMethod, CommandExecutionItem } from './protocol.js';
 
-// 回放真实 codex-app-server（rust-v0.163.0）录下的通知序列（src/test-fixtures/app-server/，录制方法见
+// 回放真实 codex-app-server（rust-v0.179.0）录下的通知序列（src/test-fixtures/app-server/，录制方法见
 // record-app-server.test.ts），检查映射成的 AgentEvent（docs/architecture/codex-event-mapping.md §6）。
 
 interface Notification {
@@ -246,6 +246,42 @@ describe('回放 codex-app-server 的通知', () => {
     });
   });
 
+  it('重连补上未完成消息和命令的已有输出，重复回放不重复工具或文字', () => {
+    const mapper = new CodexEventMapper('thread');
+    const message = { type: 'agentMessage', id: 'm', text: '甲乙' };
+    const command = {
+      type: 'commandExecution',
+      id: 'c',
+      command: 'echo ok',
+      cwd: '/tmp',
+      commandActions: [],
+      status: 'inProgress',
+      aggregatedOutput: 'one\n',
+      exitCode: null,
+      durationMs: null,
+    };
+    const events = [
+      ...mapper.map('item/agentMessage/delta', { itemId: 'm', delta: '甲' }),
+      ...[message, command, message, command].flatMap((item) =>
+        mapper.map('item/started', { item }),
+      ),
+      ...mapper.map('item/agentMessage/delta', { itemId: 'm', delta: '丙' }),
+      ...mapper.map('item/commandExecution/outputDelta', { itemId: 'c', delta: 'two\n' }),
+      ...mapper.map('item/completed', { item: { ...message, text: '甲乙丙' } }),
+      ...mapper.map('item/completed', {
+        item: { ...command, status: 'completed', aggregatedOutput: null, exitCode: 0 },
+      }),
+    ];
+    expect(
+      of(events, 'assistant.delta')
+        .map((e) => e.text)
+        .join(''),
+    ).toBe('甲乙丙');
+    expect(of(events, 'assistant.message')).toMatchObject([{ text: '甲乙丙' }]);
+    expect(of(events, 'tool.started')).toHaveLength(1);
+    expect(of(events, 'tool.finished')).toMatchObject([{ output: 'one\ntwo\n' }]);
+  });
+
   it.each([true, false])('大命令输出有界，最终全文存在：%s', (hasFinal) => {
     const mapper = new CodexEventMapper('thread');
     const item: CommandExecutionItem = {
@@ -413,21 +449,22 @@ describe('回放 codex-app-server 的通知', () => {
     ]);
   });
 
-  it('approval-exec：decline → 工具 failed、回合完成；cancel → 工具 failed、回合以 cancelled 结算', () => {
-    const declined = replayConversation('approval-exec', 'decline');
-    expect(of(declined, 'tool.finished')).toMatchObject([{ status: 'failed' }]);
-    expect(declined.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+  it('approval-exec：允许前缀后完成；cancel → 工具 failed、回合以 cancelled 结算', () => {
+    const allowed = replayConversation('approval-exec', 'codex-policy-1');
+    expect(of(allowed, 'tool.finished')).toMatchObject([{ status: 'completed' }]);
+    expect(allowed.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
     const cancelled = replayConversation('approval-exec', 'cancel');
     expect(of(cancelled, 'tool.finished')).toMatchObject([{ status: 'failed' }]);
     expect(cancelled.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'cancelled' });
   });
 
-  it('approval-exec：审批挂起时中断，命令没有 item/completed，回合结算前按失败收尾', () => {
+  it('approval-exec：审批挂起时中断，命令在回合结算前仅按失败收尾一次', () => {
     const events = replayConversation('approval-exec', 'interrupt');
     const finished = events.findIndex((e) => e.type === 'tool.finished');
     expect(events[finished]).toMatchObject({ status: 'failed' });
     expect(events.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'cancelled' });
-    expect(finished).toBe(events.length - 2);
+    expect(of(events, 'tool.finished')).toHaveLength(1);
+    expect(finished).toBeLessThan(events.length - 1);
   });
 
   it('approval-patch：补丁的 changes 在 tool.started 里，请求没有理由就不补；“告诉它换个做法”时按失败收尾', () => {

@@ -7,7 +7,7 @@
 //                            [--notify-before-result] [--engine-turn <样本名>]
 //
 // - `--version`：打印锁定的版本（与 paths.ts 的 CODEX_VERSION 一致）后退出。
-// - initialize / thread/start / thread/resume / thread/unsubscribe / turn/start / turn/interrupt 有回应，其余回 -32601。
+// - initialize / thread/start / thread/resume / thread/unsubscribe / turn/start / turn/steer / turn/interrupt 有回应，其余回 -32601。
 // - `--thread-read-empty <n>`：也回应 thread/read，每个 thread 的前 n 次照真实二进制回 rollout 还是空的（-32603），之后
 //   给出昵称 Ampere（子 agent 刚报出时 rollout 还没写下的竞争）。不带这个参数时 thread/read 回 -32601。
 // - `--notify-before-result`：`turn/start` 先把整个样本的通知写完，再写结果（回合很快结束时结果晚于通知的竞争）。
@@ -23,8 +23,7 @@
 //   （0.36.0）逐行记在 cwd 下的 fake-turn-starts.jsonl，`initialize` 的 capabilities 记在 fake-initialize.json，测试读它们核对。
 // - `account/read`（ChatGPT 进程建会话前读）：总是已登录。
 // - 子 agent（R4）：样本里第一个出现的 thread 是当前 thread，别的 thread（子 thread）换成每次回放新生成的 ID，回合 ID
-//   同理（`rootTurnId` 照样指向当前回合）；当前 thread 的 `turn/completed` 之后接着回放子 thread 的行。只是回放，
-//   子 thread 本身不能 turn/start 或 interrupt。
+//   同理（`rootTurnId` 照样指向当前回合）；当前 thread 的 `turn/completed` 之后接着回放子 thread 的行。subagent-approval 用 approval-exec 替换子回合，允许单独中断。
 
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +31,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '0.167.1';
+const VERSION = '0.179.0';
 const args = process.argv.slice(2);
 const childIdIndex = args.indexOf('--child-id');
 const fixedChildId = childIdIndex < 0 ? undefined : args[childIdIndex + 1];
@@ -114,6 +113,7 @@ function substitute(value, turn, key) {
   if (key === 'threadId' || key === 'senderThreadId') {
     return mapped(turn, 'threads', value, turn.thread.id);
   }
+  if (key === 'rootTurnId' && turn.parentId) return turn.parentId;
   if (key === 'turnId' || key === 'rootTurnId') return mapped(turn, 'turns', value, turn.id);
   if (key === 'itemId') return `${turn.id}:${value}`;
   if (key === 'requestId') return turn.requestId ?? value;
@@ -143,10 +143,27 @@ function childLine(turn, line) {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function replay(turn, name) {
-  for (const line of fixture(name)) {
+  const childApproval = name === 'subagent-approval';
+  for (const line of fixture(childApproval ? 'subagent-wait' : name)) {
     if (turn.ended && !(turn.completed && childLine(turn, line))) return;
     await tick();
     if (turn.ended && !(turn.completed && childLine(turn, line))) return;
+    if (childApproval && childLine(turn, line)) {
+      if (line.method === 'turn/started') {
+        const { threadId, turn: recorded } = substitute(line.params, turn);
+        const child = { id: threadId, subscribed: true };
+        threads.set(threadId, child);
+        child.turn = { id: recorded.id, thread: child, parentId: turn.id, ended: false };
+        await replay(child.turn, 'approval-exec');
+        if (turn.ended) return;
+      }
+      continue;
+    }
+    if (name === 'steer' && line.params?.item?.clientId === 'recorded-steer') {
+      const steer = await turn.steer;
+      line.params.item.clientId = steer.clientUserMessageId;
+      line.params.item.content = steer.input;
+    }
     if ('serverRequest' in line) {
       const id = nextRequestId++;
       turn.requestId = id;
@@ -167,7 +184,12 @@ async function replay(turn, name) {
         join(process.cwd(), 'fake-replies.jsonl'),
         `${JSON.stringify({ method: line.serverRequest.method, result: answer?.result })}\n`,
       );
-      await replay(turn, `${name}.${decision === 'acceptForSession' ? 'accept' : decision}`);
+      const branch = decision?.acceptWithExecpolicyAmendment
+        ? 'codex-policy-1'
+        : decision === 'acceptForSession'
+          ? 'accept'
+          : decision;
+      await replay(turn, `${name}.${branch}`);
       return;
     }
     emit(turn, line);
@@ -303,6 +325,10 @@ const handlers = {
     const text = params.input?.[0]?.text ?? '';
     const name = text.startsWith('replay:') ? text.slice('replay:'.length).trim() : 'stream';
     const turn = { id: randomUUID(), thread, ended: false };
+    if (name === 'steer')
+      turn.steer = new Promise((resolve) => {
+        turn.acceptSteer = resolve;
+      });
     thread.turn = turn;
     if (!materialized.has(thread.id)) {
       materialized.add(thread.id);
@@ -320,6 +346,14 @@ const handlers = {
       );
     }
     return { turn: { id: turn.id, status: 'inProgress', error: null, items: [] } };
+  },
+  'turn/steer': (params) => {
+    const turn = threads.get(params.threadId)?.turn;
+    if (!turn?.acceptSteer || turn.id !== params.expectedTurnId)
+      throw { code: -32600, message: 'no active turn to steer' };
+    turn.acceptSteer(params);
+    turn.acceptSteer = undefined;
+    return { turnId: turn.id };
   },
   'turn/interrupt': (params) => {
     const thread = threads.get(params.threadId);

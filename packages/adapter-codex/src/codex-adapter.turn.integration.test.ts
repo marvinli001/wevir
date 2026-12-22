@@ -92,6 +92,60 @@ describe.skipIf(binary === undefined)(
       dirs.cleanup();
     });
 
+    it.skipIf(process.platform === 'win32')(
+      '流式文本和命令执行中重新订阅，回放补齐中间内容且工具只出现一次',
+      async () => {
+        const snapshots: string[] = [];
+        const { adapter, id, events } = await open(
+          {},
+          {
+            onRawNotification(method, params) {
+              if (method !== 'item/started') return;
+              const { item } = params as {
+                item: { type: string; text?: string; aggregatedOutput?: string };
+              };
+              if (item.text || item.aggregatedOutput) snapshots.push(item.type);
+            },
+          },
+        );
+        script = (view) =>
+          view.toolOutputs.length === 0
+            ? {
+                toolCalls: [
+                  {
+                    kind: 'function',
+                    name: 'exec_command',
+                    args: { cmd: 'echo one; sleep 0.3; echo two; sleep 1; echo three' },
+                  },
+                ],
+              }
+            : { text: ['甲', '乙', '丙', '丁'], delayMs: 350 };
+        await adapter.send(id, { content: [{ type: 'text', text: 'resume stream' }] });
+        const rejoin = async () => {
+          await adapter.process.request('thread/unsubscribe', { threadId: id });
+          await new Promise((resolve) => setTimeout(resolve, 550));
+          await adapter.process.request('thread/resume', { threadId: id, excludeTurns: true });
+        };
+        await waitForEvent(events, ofType('tool.updated'), '命令输出');
+        await rejoin();
+        await waitForEvent(events, ofType('assistant.delta'), '文本增量');
+        await rejoin();
+        const turn = await finishTurn(events, 0);
+        expect(snapshots).toEqual(['commandExecution', 'agentMessage']);
+        expect(
+          turn
+            .filter(ofType('assistant.delta'))
+            .map((e) => e.text)
+            .join(''),
+        ).toBe('甲乙丙丁');
+        expect(turn.filter(ofType('assistant.message'))).toMatchObject([{ text: '甲乙丙丁' }]);
+        expect(turn.filter(ofType('tool.started'))).toHaveLength(1);
+        expect(turn.filter(ofType('tool.finished'))).toMatchObject([
+          { output: 'one\ntwo\nthree\n' },
+        ]);
+      },
+    );
+
     it('计划：update_plan → todo.updated，toolCallId 是 plan:<回合 ID>，状态换成 in_progress', async () => {
       const { adapter, id, events } = await open();
       script = (view) =>

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TurnError } from './protocol.js';
-import { classifyTurnError, codexMessageResetAt } from './turn-error.js';
+import { classifyTurnError, codexMessageResetAt, isUsageLimit } from './turn-error.js';
 
 // 回合失败的归类（turn-error.ts，codex-event-mapping.md §6.7）。样本由 record-app-server.test.ts 用真实
 // codex-app-server + 网关 + mock 上游录制（test-fixtures/app-server/errors/turn-*.json）；Codex 改了 codexErrorInfo
@@ -74,6 +74,18 @@ describe('classifyTurnError', () => {
         codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } },
       }),
     ).toEqual({ category: 'provider' });
+  });
+
+  it.each([
+    'apiKeySpendLimitExceeded',
+    'projectSpendLimitExceeded',
+    'organizationSpendLimitExceeded',
+    'gatewaySpendLimitExceeded',
+    'bioPolicy',
+  ])('%s 属于上游错误，不按订阅额度自动续跑', (codexErrorInfo) => {
+    const error = { message: 'denied', codexErrorInfo, additionalDetails: null };
+    expect(classifyTurnError(error)).toEqual({ category: 'provider' });
+    expect(isUsageLimit(error, true)).toBe(false);
   });
 
   it('modelNotFound（rust-v0.165.0）与 policyCapacityUnavailable（rust-v0.166.0）：provider，不带状态码', () => {

@@ -2,11 +2,12 @@
 // approval.requested，请求之前补上理由（tool.updated）；各个决定的结果；本会话同意之后同一命令不再问；“告诉它换个做法”
 // 中断回合；审批挂起时取消的 serverRequest/resolved 在回合结算之后才到，不产生多余的事件或告警。二进制不在时跳过。
 
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent } from '@wevir/runtime-adapter';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type CodexAdapter, FILE_CHANGE_APPROVAL_OPTIONS } from './codex-adapter.js';
+import { codexPaths } from './paths.js';
 import { escalatedCommand } from './test-fixtures/contract.js';
 import {
   codexBinaryOrSkip,
@@ -42,6 +43,17 @@ afterAll(() => outside.remove());
  */
 const script: MockScript = (view) => {
   if (view.toolOutputs.length > 0) return { text: ['好的。'] };
+  if (view.lastUserText === '[retry]') {
+    return {
+      toolCalls: [
+        {
+          kind: 'function',
+          name: 'exec_command',
+          args: { cmd: 'touch retry-marker', login: false },
+        },
+      ],
+    };
+  }
   const cmd = /\[cmd:([\w-]+)\]/.exec(view.lastUserText)?.[1];
   if (cmd !== undefined) {
     return { toolCalls: [escalatedCommand(`touch ${join(outside.dir, cmd)}`, `要写 ${cmd}`)] };
@@ -156,6 +168,72 @@ describe.skipIf(binary === undefined)(
       expect(existsSync(join(outside.dir, 'accept'))).toBe(true);
       expect(turn.some((e) => e.type === 'approval.cancelled')).toBe(false);
     });
+
+    it.skipIf(process.platform === 'win32')(
+      '同一命令越出只读沙箱重试时必须重新批准，旧答复失效',
+      async () => {
+        const { home, workspace } = dirs.make('sandbox-retry');
+        const rules = join(codexPaths(home).codexHome, 'rules');
+        mkdirSync(rules, { recursive: true });
+        writeFileSync(
+          join(rules, 'default.rules'),
+          'prefix_rule(pattern=["touch"], decision="prompt")\n',
+        );
+        const adapter = newAdapter({ home, providers: [mockProvider(mock)] });
+        adapters.push(adapter);
+        const { engineSessionId: id } = await adapter.createSession({
+          cwd: workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+          engineTools: { denied: ['edit'], deniedNames: [] },
+        });
+        const events = collectEvents(adapter, id);
+        // on-request 不主动重试。用 granular 触发同一条命令的沙箱内审批和越界重试。
+        const send = adapter.process.request.bind(adapter.process);
+        vi.spyOn(adapter.process, 'request').mockImplementation(
+          <T>(method: string, params: unknown) =>
+            send<T>(
+              method,
+              method === 'turn/start'
+                ? {
+                    ...(params as object),
+                    approvalPolicy: {
+                      granular: {
+                        sandbox_approval: true,
+                        rules: true,
+                        skill_approval: false,
+                        request_permissions: false,
+                        mcp_elicitations: false,
+                      },
+                    },
+                  }
+                : params,
+            ),
+        );
+        const { request: first } = await requestApproval(adapter, id, events, '[retry]');
+        const from = events.length;
+        await adapter.respondToApproval(id, first.requestId, { optionId: 'accept' });
+        const retry = await waitForEvent(
+          events,
+          ofType('approval.requested'),
+          '独立审批',
+          from,
+          5000,
+        );
+        expect(retry).toMatchObject({ toolCallId: first.toolCallId, humanOnly: true });
+        expect(retry.requestId).not.toBe(first.requestId);
+        await expect(
+          adapter.respondToApproval(id, first.requestId, { optionId: 'accept' }),
+        ).rejects.toMatchObject({ code: 'approval_not_found' });
+        expect(await adapter.listPendingApprovals(id)).toMatchObject([
+          { requestId: retry.requestId },
+        ]);
+        await adapter.respondToApproval(id, retry.requestId, { optionId: 'cancel' });
+        await finishTurn(events, from);
+        expect(events.filter(ofType('tool.started'))).toHaveLength(1);
+        expect(existsSync(join(workspace, 'retry-marker'))).toBe(false);
+      },
+    );
 
     it('只允许 app-server 给出的选项，用户可以取消回合', async () => {
       const { adapter, id, events } = await open();

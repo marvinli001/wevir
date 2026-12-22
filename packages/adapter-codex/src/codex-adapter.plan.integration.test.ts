@@ -137,8 +137,8 @@ describe.skipIf(binary === undefined)(
       expect(lastModeText(body)).toContain(PLAN_HEADING);
       // 协作模式的 settings 带会话的模型与档位：计划回合照样是 high。
       expect(body).toMatchObject({ model: MOCK_MODEL, reasoning: { effort: 'high' } });
-      // 计划模式里 request_user_input 照常可用（default_mode_request_user_input 之外，计划模式本来就有）。
-      expect(toolNames(body)).toContain('request_user_input');
+      // request_user_input 由工具搜索提供，下面的提问用例走完整调用。
+      expect(toolNames(body)).toContain('tool_search');
 
       const plan = result.find(ofType('plan.proposed'));
       expect(plan).toMatchObject({
@@ -146,7 +146,7 @@ describe.skipIf(binary === undefined)(
         engineSessionId: id,
         text: '# 加一个导出按钮\n\n## 概述\n\n- 在工具栏加“导出”',
       });
-      expect(plan?.planId).toMatch(/-plan$/);
+      expect(plan?.planId).toBe(result.find(ofType('plan.delta'))?.planId);
       const answer = result.filter(ofType('assistant.message')).map((m) => m.text);
       expect(answer.join('')).toContain('看过了 README 与入口。');
       expect(answer.join('')).not.toContain('<proposed_plan>');
@@ -221,11 +221,12 @@ describe.skipIf(binary === undefined)(
       expect(result.filter(ofType('plan.proposed'))).toEqual([]);
     });
 
-    it('默认模式的会话：第一个回合起就是默认模式说明；计划块不当成计划', async () => {
+    it('首次默认回合沿用基础提示词，不注入计划说明或解析计划块', async () => {
       const { adapter, id, events } = await open();
       script = () => ({ text: [PLAN_REPLY] });
       const result = await turn(adapter, id, 'hi', events);
-      expect(lastModeText(mock.requests.at(-1)?.body)).toContain(DEFAULT_HEADING);
+      expect(lastModeText(mock.requests.at(-1)?.body)).toBeUndefined();
+      expect(result.find(ofType('assistant.message'))?.text).toContain('<proposed_plan>');
       expect(result.filter(ofType('plan.proposed'))).toEqual([]);
     });
 
@@ -242,14 +243,27 @@ describe.skipIf(binary === undefined)(
 
     it('计划回合里的提问：request_user_input → question.requested，回答后照样出计划', async () => {
       const { adapter, id, events } = await open();
-      script = (view) =>
-        view.toolOutputs.length === 0
-          ? {
-              toolCalls: [
-                {
-                  kind: 'function',
-                  name: 'request_user_input',
-                  args: {
+      const before = mock.requests.length;
+      script = (view) => {
+        if (view.toolOutputs.length === 0)
+          return {
+            toolCalls: [
+              {
+                kind: 'function',
+                name: 'tool_search',
+                args: { query: 'request_user_input', limit: 5 },
+              },
+            ],
+          };
+        if (view.toolOutputs.length === 1)
+          return {
+            toolCalls: [
+              {
+                kind: 'function',
+                name: 'call_tool',
+                args: {
+                  name: 'message_user__request_user_input',
+                  arguments: {
                     questions: [
                       {
                         id: 'scope',
@@ -263,15 +277,20 @@ describe.skipIf(binary === undefined)(
                     ],
                   },
                 },
-              ],
-            }
-          : { text: [PLAN_REPLY] };
+              },
+            ],
+          };
+        return { text: [PLAN_REPLY] };
+      };
       const from = events.length;
       await adapter.send(id, {
         content: [{ type: 'text', text: '先问清楚再出计划' }],
         collaborationMode: 'plan',
       });
       const asked = await waitForEvent(events, ofType('question.requested'), '提问', from);
+      expect(JSON.stringify(mock.requests[before + 1]?.body.input)).toContain(
+        'message_user__request_user_input',
+      );
       await adapter.respondToQuestion(id, asked.requestId, { scope: ['CSV（推荐）'] });
       const result = await finishTurn(events, from);
       expect(result.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });

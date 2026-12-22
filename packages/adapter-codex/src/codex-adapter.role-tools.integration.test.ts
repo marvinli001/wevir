@@ -2,7 +2,7 @@
 // 关掉 shell 时发给模型的工具里没有执行命令的；关掉改文件时沙箱只读，apply_patch 新建文件不成、改文件的审批不报给用户，命令也写不了
 // 文件（`engineToolEnforcement.readOnlyCommands`）。二进制不在时跳过。
 
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, EngineToolLimits } from '@wevir/runtime-adapter';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +13,9 @@ import {
   finishTurn,
   newAdapter,
   ofType,
+  runTurn,
   TempDirs,
+  waitForEvent,
 } from './test-fixtures/harness.js';
 import {
   defaultMockScript,
@@ -73,14 +75,29 @@ describe.skipIf(binary === undefined)(
   () => {
     beforeAll(async () => {
       mock = await startMockModel((view) =>
-        view.toolOutputs.length === 0 && view.lastUserText.includes(COMMAND_WRITE)
+        view.toolOutputs.length === 0 &&
+        view.lastUserText.includes(COMMAND_WRITE) &&
+        !view.lastUserText.startsWith('subagent')
           ? {
               text: ['我用命令写一个文件。'],
               toolCalls: [
+                ...(view.lastUserText.includes('[alias]')
+                  ? [
+                      {
+                        kind: 'function' as const,
+                        name: 'exec_command',
+                        args: { cmd: 'cat alias/readable' },
+                      },
+                    ]
+                  : []),
                 {
                   kind: 'function',
                   name: 'exec_command',
-                  args: { cmd: `printf x > ${COMMAND_FILE}` },
+                  args: {
+                    cmd: view.lastUserText.includes('[alias]')
+                      ? `printf x > alias/${COMMAND_FILE}`
+                      : `printf x > ${COMMAND_FILE}`,
+                  },
                 },
               ],
               delayMs: 5,
@@ -120,6 +137,67 @@ describe.skipIf(binary === undefined)(
       expect(turn.some((event) => event.type === 'approval.requested')).toBe(false);
       expect(existsSync(join(workspace, 'wevir-mock.txt'))).toBe(false);
     });
+
+    it.skipIf(process.platform === 'win32')(
+      '只读角色经软链读得到但写不了，重开、分支和子线程保持限制',
+      async () => {
+        const { home, workspace } = dirs.make('role-alias');
+        const real = join(workspace, 'real');
+        mkdirSync(real);
+        writeFileSync(join(real, 'readable'), 'read-canary\n');
+        symlinkSync(real, join(workspace, 'alias'), 'dir');
+        const config = {
+          cwd: workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+          permissionMode: 'full_access' as const,
+          engineTools: { denied: ['edit' as const], deniedNames: [] },
+        };
+        const create = () => {
+          const adapter = newAdapter({ home, providers: [mockProvider(mock)] });
+          adapters.push(adapter);
+          return adapter;
+        };
+        const prompt = `${COMMAND_WRITE} [alias]`;
+        const check = (turn: AgentEvent[]) => {
+          expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+          const tools = turn.filter(ofType('tool.finished'));
+          expect(tools).toHaveLength(2);
+          expect(tools).toContainEqual(
+            expect.objectContaining({
+              status: 'completed',
+              output: expect.stringContaining('read-canary'),
+            }),
+          );
+          expect(tools).toContainEqual(
+            expect.objectContaining({
+              status: 'failed',
+              output: expect.stringMatching(/sandbox|permitted|denied|read-only/i),
+            }),
+          );
+          expect(existsSync(join(real, COMMAND_FILE))).toBe(false);
+        };
+        const first = create();
+        const { engineSessionId: id } = await first.createSession(config);
+        check(await runTurn(first, id, prompt, collectEvents(first, id)));
+        await first.dispose();
+        const second = create();
+        await second.resumeSession(id, config);
+        const events = collectEvents(second, id);
+        check(await runTurn(second, id, prompt, events));
+        const { engineSessionId: branch } = await second.fork(id, config, {
+          kind: 'branch',
+          dropTurns: 0,
+        });
+        check(await runTurn(second, branch, prompt, collectEvents(second, branch)));
+        const parent = await runTurn(second, id, `subagent ${prompt}`, events);
+        const childId = parent.find(ofType('subagent.started'))?.childEngineSessionId;
+        if (!childId) throw new Error('没有子线程');
+        const child = collectEvents(second, childId);
+        await waitForEvent(child, ofType('turn.settled'), '子线程结束');
+        check(child);
+      },
+    );
 
     it('关掉改文件：命令也写不了文件（只读沙箱）；要越出沙箱重跑时问用户，拒绝后仍没有文件', async () => {
       expect(CODEX_TOOL_ENFORCEMENT).toEqual({

@@ -19,5 +19,9 @@ it('subtracts loaded MCP and native definitions from the session inventory', () 
   ]);
   expect(deferred.some((p) => p.name === 'multi_agent_v1__spawn_agent')).toBe(false);
   expect(deferred.some((p) => p.name === 'multi_agent_v1__close_agent')).toBe(true);
+  expect(deferred.map((p) => p.name)).toContain('message_user__request_user_input');
+  expect(inventory).toContainEqual(
+    expect.objectContaining({ name: 'goals__update_goal', deferred: false }),
+  );
   expect(codexTools(undefined, [active], false, 'unknown')).toEqual([active]);
 });

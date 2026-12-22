@@ -120,6 +120,21 @@ const SCENARIOS: Scenario[] = [
     script: () => ({ httpError: { status: 400, message: 'mock upstream rejected the request' } }),
   },
   {
+    name: 'steer',
+    description: '在第一段回答流出时插话，原回答结束后送达，同一回合继续回答',
+    prompt: 'Answer slowly',
+    script: (view) =>
+      view.lastUserText === 'Add a follow-up'
+        ? { text: ['Follow-up.'] }
+        : { text: ['First', ' answer.'], delayMs: 200 },
+    during: async (adapter, id, events) => {
+      await waitForEvent(events, 'assistant.delta');
+      await adapter.steer(id, 'recorded-steer', {
+        content: [{ type: 'text', text: 'Add a follow-up' }],
+      });
+    },
+  },
+  {
     name: 'cancel',
     description:
       '流式中途 turn/interrupt：已发出的增量没有 item/completed，turn/completed interrupted',
@@ -309,8 +324,8 @@ const CONVERSATIONS: Conversation[] = [
   {
     name: 'approval-exec',
     description:
-      '命令审批：模型带 require_escalated 调 exec_command 在工作区外 touch，item/started 之后是审批请求；分支是四个决定与审批挂起时 turn/interrupt',
-    branches: ['accept', 'decline', 'cancel', 'interrupt'],
+      '命令审批：模型带 require_escalated 调 exec_command 在工作区外 touch，item/started 之后是审批请求；分支是单次允许、允许前缀、取消与审批挂起时 turn/interrupt',
+    branches: ['accept', 'codex-policy-1', 'cancel', 'interrupt'],
     prompt: (outside) => `[wevir:APPROVAL] touch ${outside}`,
     script: (outside) => (view) =>
       view.toolOutputs.length > 0
@@ -394,7 +409,15 @@ describe.skipIf(!RECORD || binary === undefined)('录制审批对话', () => {
             );
             const split = normalized.findIndex((line) => line.startsWith('{"serverRequest"'));
             expect(split).toBeGreaterThanOrEqual(0);
-            prefix ??= normalized.slice(0, split + 1);
+            const before = normalized.slice(0, split + 1);
+            prefix ??= before;
+            const items = (lines: string[]) =>
+              lines.flatMap((line) => {
+                const { method, params, serverRequest } = JSON.parse(line);
+                if (serverRequest) return [[serverRequest.method, serverRequest.params.itemId]];
+                return params.item ? [[method, params.item.type, params.item.id]] : [];
+              });
+            expect(items(before)).toEqual(items(prefix));
             const meta = (part: string) =>
               JSON.stringify({
                 _meta: {

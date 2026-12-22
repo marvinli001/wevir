@@ -11,7 +11,7 @@ import { CODEX_VERSION, codexPaths, prepareCodexHome } from './paths.js';
 import { BasePrompt, defaultPromptsDir } from './prompts.js';
 import type { ThreadStartResponse, TurnStartResponse } from './protocol.js';
 import { writeSuggestTasksServer } from './suggest-tasks.js';
-import { codexBinaryOrSkip, NO_RETRIES, TempDirs } from './test-fixtures/harness.js';
+import { codexBinaryOrSkip, legacyConfig, NO_RETRIES, TempDirs } from './test-fixtures/harness.js';
 import { MOCK_MODEL, mockProvider, startMockModel } from './test-fixtures/mock-model.js';
 
 const current = codexBinaryOrSkip('Codex 升级请求基线');
@@ -37,7 +37,7 @@ function normalized(value: unknown): unknown {
 }
 
 describe.skipIf(!current || !legacy || process.platform === 'win32')(
-  '165 / 167 mock 上游请求基线',
+  '167 / 179 mock 上游请求基线',
   { timeout: 90_000 },
   () => {
     it.each(['openai-responses', 'openai-completions', 'anthropic-messages'] as const)(
@@ -78,7 +78,7 @@ describe.skipIf(!current || !legacy || process.platform === 'win32')(
         }> = [];
         try {
           for (const [version, binary] of [
-            ['0.165.0', legacy],
+            ['0.167.1', legacy],
             [CODEX_VERSION.replace('rust-v', ''), current],
           ] as const) {
             const start = upstream.requests.length;
@@ -89,16 +89,7 @@ describe.skipIf(!current || !legacy || process.platform === 'win32')(
               providerExtra: NO_RETRIES,
               suggestTasks,
             });
-            writeCodexConfig(
-              paths,
-              version === '0.165.0'
-                ? toml.replace(
-                    /^deferred_tool_world_state = false\n|^plugin_discovery_prefetch = false\n/gm,
-                    '',
-                  )
-                : toml,
-              catalog,
-            );
+            writeCodexConfig(paths, binary === legacy ? legacyConfig(toml) : toml, catalog);
             const terminal = new Set<string>();
             const process = new CodexProcess({
               launcher: {
@@ -148,7 +139,7 @@ describe.skipIf(!current || !legacy || process.platform === 'win32')(
             const tools = bodies.map((body) => (body as { tools?: unknown }).tools);
             runs.push({
               version,
-              bodies: bodies.map(normalized),
+              bodies: bodies.map(({ tools: _tools, ...body }) => normalized(body)),
               sizes: bodies.map((body) => Buffer.byteLength(JSON.stringify(body))),
               toolBytes: tools.map((value) => Buffer.byteLength(JSON.stringify(value))),
               toolDigests: tools.map((value) =>
@@ -163,9 +154,12 @@ describe.skipIf(!current || !legacy || process.platform === 'win32')(
           );
           expect(runs[0]?.bodies).toHaveLength(3);
           expect(runs[1]?.bodies).toHaveLength(3);
-          expect(runs[1]?.toolDigests, '工具声明').toEqual(runs[0]?.toolDigests);
-          expect(runs[1]?.sizes, '逐请求原始字节数').toEqual(runs[0]?.sizes);
-          expect(runs[1]?.toolBytes, '工具声明字节数').toEqual(runs[0]?.toolBytes);
+          // 0.179 把提问移到工具搜索、目标移到 goals，并新增 list_agent_models。三次请求仅工具定义变化。
+          const delta = api === 'openai-responses' ? -1010 : -1081;
+          const [before, after] = runs;
+          expect(after?.toolBytes).toEqual(before?.toolBytes.map((bytes) => bytes + delta));
+          expect(after?.sizes).toEqual(before?.sizes.map((bytes) => bytes + delta));
+          expect(new Set(after?.toolDigests).size).toBe(1);
           // 文本与命令输出顺序及完整字段相同，随机标识和耗时已归一化。
           expect(
             JSON.stringify(runs[1]?.bodies) === JSON.stringify(runs[0]?.bodies),

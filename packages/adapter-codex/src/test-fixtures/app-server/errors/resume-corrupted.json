@@ -1,9 +1,9 @@
 {
   "_meta": {
-    "codex": "rust-v0.167.1",
+    "codex": "rust-v0.179.0",
     "case": "resume-corrupted",
     "description": "rollout 被清空：读不出会话的元数据"
   },
   "code": -32603,
-  "message": "failed to read thread: thread-store internal error: failed to read session metadata <data>/engines/codex/sessions/2026/11/12/rollout-2026-11-12T11-50-34-01a1ccce-4e0f-7600-8588-b30ede9abba1.jsonl: thread-store internal error: failed to read session metadata <data>/engines/codex/sessions/2026/11/12/rollout-2026-11-12T11-50-34-01a1ccce-4e0f-7600-8588-b30ede9abba1.jsonl: rollout at <data>/engines/codex/sessions/2026/11/12/rollout-2026-11-12T11-50-34-01a1ccce-4e0f-7600-8588-b30ede9abba1.jsonl is empty"
+  "message": "failed to read thread: thread-store internal error: failed to read session metadata <data>/engines/codex/sessions/2026/12/22/rollout-2026-12-22T08-04-45-01a29b10-9665-7ac3-8be2-ea70ab4246b8.jsonl: thread-store internal error: failed to read session metadata <data>/engines/codex/sessions/2026/12/22/rollout-2026-12-22T08-04-45-01a29b10-9665-7ac3-8be2-ea70ab4246b8.jsonl: rollout at <data>/engines/codex/sessions/2026/12/22/rollout-2026-12-22T08-04-45-01a29b10-9665-7ac3-8be2-ea70ab4246b8.jsonl is empty"
 }

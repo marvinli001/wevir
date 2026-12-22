@@ -162,7 +162,14 @@ describe.skipIf(binary === undefined)(
           )
         )
           return {
-            toolCalls: [{ kind: 'function', name: 'update_goal', args: { status: 'complete' } }],
+            toolCalls: [
+              {
+                kind: 'function',
+                namespace: 'goals',
+                name: 'update_goal',
+                args: { status: 'complete' },
+              },
+            ],
           };
         return { text: ['已开始。'] };
       });

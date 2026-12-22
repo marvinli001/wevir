@@ -2,7 +2,7 @@
 // app-server 写出的通知与审批请求都来自真实二进制录的 test-fixtures/app-server/*.jsonl，ID 换成当前的；不需要二进制、
 // 模型或 Key，CI 默认跑。网关照常在 Host 进程里启动，但没有请求经过它。
 // - plain 回放 `stream`（推理与文本增量 → 已提交消息），toolCall 回放 `tool-shell`（命令与输出增量）；
-// - approval 回放 `approval-exec` 到审批请求为止，再按回复接 accept / decline / cancel 的分支，审批挂起时取消接
+// - approval 回放 `approval-exec` 到审批请求为止，再按回复接单次同意、前缀或取消的分支，审批挂起时取消接
 //   interrupt 分支（serverRequest/resolved 在 turn/completed 之后）；
 // - 有过回合的 thread 记在 CODEX_HOME，进程被杀、重启之后能 thread/resume；没见过的回放真实的 no rollout found。
 
@@ -43,8 +43,7 @@ runAdapterContract(
         ],
       }),
     ),
-  // 子会话与插话的条款要真实二进制（第 2 层）：回放层的假 app-server 不模拟子 thread，也没有录 turn/steer。
-  { ...codexAdapterCapabilities, subagents: false, steer: false },
+  codexAdapterCapabilities,
   {
     name: 'CodexAdapter 契约（第 1 层：录制回放）',
     sessionConfig: () => ({ cwd: workspace, providerId: 'mock', modelId: MOCK_MODEL }),
@@ -52,6 +51,10 @@ runAdapterContract(
       plain: 'replay:stream',
       toolCall: 'replay:tool-shell',
       approval: 'replay:approval-exec',
+      subagent: 'replay:subagent-wait',
+      subagentApproval: 'replay:subagent-approval',
+      slow: 'replay:steer',
+      steer: 'Add a follow-up',
     },
     ...CODEX_CONTRACT_HOOKS,
   },

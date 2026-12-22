@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.167.1",
+    "codex": "rust-v0.179.0",
     "case": "turn-500",
     "description": "上游 500：internalServerError，Codex 换成自己的说明"
   },
@@ -8,6 +8,7 @@
     "threadId": "<thread>",
     "turn": {
       "id": "<turn>",
+      "clientTurnId": null,
       "rootTurnId": "<turn>",
       "items": [],
       "itemsView": "notLoaded",
@@ -18,9 +19,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1794437433,
-      "completedAt": 1794437433,
-      "durationMs": 56
+      "startedAt": 1797897884,
+      "completedAt": 1797897884,
+      "durationMs": 27
     }
   }
 }

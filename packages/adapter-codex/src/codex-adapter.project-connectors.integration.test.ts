@@ -2,10 +2,12 @@
 // `thread/start` 的 config 覆盖只挂在这一个 thread 上：同一个进程里的别的会话看不到它的工具；它的工具调用按用户连接器上报审批。
 // 二进制不在时跳过。
 
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import type { AgentEvent } from '@wevir/runtime-adapter';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CodexAdapter } from './codex-adapter.js';
 import {
   codexBinaryOrSkip,
@@ -13,6 +15,7 @@ import {
   finishTurn,
   newAdapter,
   ofType,
+  runTurn,
   TempDirs,
   waitForEvent,
 } from './test-fixtures/harness.js';
@@ -31,6 +34,8 @@ const TOOL = 'docs_lookup';
 let mock: MockModel;
 let server: Server;
 let url: string;
+let unavailable = false;
+let failedStarts = 0;
 const calls: Array<{ tool: string; header: string | undefined }> = [];
 /** 每次模型请求里有没有项目连接器的工具。 */
 const seen: boolean[] = [];
@@ -91,6 +96,10 @@ describe.skipIf(binary === undefined)(
             res
               .writeHead(200, { 'Content-Type': 'application/json' })
               .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+          if (message.method === 'initialize' && unavailable) {
+            failedStarts++;
+            return res.writeHead(503).end('temporary outage');
+          }
           if (message.method === 'initialize')
             return reply({
               protocolVersion: message.params.protocolVersion,
@@ -176,5 +185,125 @@ describe.skipIf(binary === undefined)(
         await adapter.dispose();
       }
     });
+
+    it('HTTP 初始化暂时失败，同一会话后续回合恢复工具并能调用', async () => {
+      const { home, workspace } = dirs.make('http-retry');
+      const adapter = newAdapter({
+        home,
+        providers: [mockProvider(mock, { compat: { toolSearch: 'off' } })],
+      });
+      try {
+        unavailable = true;
+        const { engineSessionId: id } = await adapter.createSession({
+          cwd: workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+          permissionMode: 'full_access',
+          connectors: [
+            {
+              name: 'recover',
+              enabled: true,
+              config: { transport: 'http', url, headers: { 'X-Team': 'recover' } },
+            },
+          ],
+        });
+        const events = collectEvents(adapter, id);
+        await runTurn(adapter, id, 'offline', events);
+        expect(failedStarts).toBeGreaterThan(0);
+        expect(findTool(mock.requests.at(-1)?.body.tools)).toBeUndefined();
+        unavailable = false;
+        // 初始化和首回合可以各失败一次，第二次失败后引擎退避一秒。
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        const recovered = await runTurn(adapter, id, '[lookup] online', events);
+        expect(recovered.filter(ofType('tool.finished'))).toMatchObject([{ status: 'completed' }]);
+        expect(calls.at(-1)).toEqual({ tool: TOOL, header: 'recover' });
+      } finally {
+        unavailable = false;
+        await adapter.dispose();
+      }
+    });
+
+    it.each(['2025-06-18', '2026-07-28'])(
+      'stdio %s 缓存后按需启动或共享，并发调用保持各自的工作目录和环境',
+      async (version) => {
+        const shared = version === '2026-07-28';
+        const { home } = dirs.make('lazy-stdio');
+        const entry = join(import.meta.dirname, 'test-fixtures', 'shared-mcp.mjs');
+        const configs = ['red', 'blue'].map((scope) => {
+          const cwd = dirs.make(scope).workspace;
+          return {
+            scope,
+            cwd,
+            modelId: MOCK_MODEL,
+            providerId: 'mock',
+            permissionMode: 'full_access' as const,
+            connectors: [
+              {
+                name: 'local',
+                enabled: true,
+                config: {
+                  transport: 'stdio' as const,
+                  command: process.execPath,
+                  args: [entry],
+                  cwd,
+                  env: { SCOPE: scope, CODEX_MCP_PROTOCOL_VERSION: version },
+                },
+              },
+            ],
+          };
+        });
+        const starts = (cwd: string) =>
+          existsSync(join(cwd, 'starts'))
+            ? readFileSync(join(cwd, 'starts'), 'utf8').trim().split('\n')
+            : [];
+        const adapter = newAdapter({
+          home,
+          providers: [mockProvider(mock, { compat: { toolSearch: 'off' } })],
+        });
+        try {
+          for (const cached of [false, true]) {
+            const before = mock.requests.length;
+            const sessions = await Promise.all(
+              configs.map(async ({ scope, ...config }) => {
+                const { engineSessionId: id } = await adapter.createSession(config);
+                const events = collectEvents(adapter, id);
+                await runTurn(adapter, id, `inventory ${scope}`, events);
+                return { id, events, scope, cwd: config.cwd };
+              }),
+            );
+            for (const { scope, cwd } of sessions) {
+              const body = mock.requests
+                .slice(before)
+                .find((r) => JSON.stringify(r.body.input).includes(`inventory ${scope}`))?.body;
+              expect(JSON.stringify(body?.tools)).toContain(`lookup ${scope}`);
+              expect(starts(cwd)).toHaveLength(1);
+            }
+            await Promise.all(
+              sessions.map(async ({ id, events, scope, cwd }) => {
+                const result = await runTurn(adapter, id, '[lookup]', events);
+                expect(result.filter(ofType('tool.finished'))).toMatchObject([
+                  { status: 'completed', output: expect.stringContaining(`${scope}@${cwd}`) },
+                ]);
+                expect(starts(cwd)).toHaveLength(cached && !shared ? 2 : 1);
+                if (shared) {
+                  const leases = readFileSync(join(cwd, 'leases'), 'utf8').trim().split('\n');
+                  expect(new Set(leases).size).toBe(cached ? 2 : 1);
+                  expect(leases).not.toContain('undefined');
+                }
+              }),
+            );
+          }
+        } finally {
+          await adapter.dispose();
+        }
+        for (const { cwd } of configs) {
+          for (const pid of starts(cwd)) {
+            await vi.waitFor(() => expect(() => process.kill(Number(pid), 0)).toThrow(), {
+              timeout: 5000,
+            });
+          }
+        }
+      },
+    );
   },
 );

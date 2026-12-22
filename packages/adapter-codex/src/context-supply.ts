@@ -79,7 +79,9 @@ export function codexTools(
       name,
       bytes,
       weight,
-      deferred: search && name.startsWith('multi_agent_v1__'),
+      deferred:
+        search &&
+        (name.startsWith('multi_agent_v1__') || name === 'message_user__request_user_input'),
     });
   }
   if (!search) return tools;

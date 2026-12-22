@@ -529,7 +529,18 @@ export class CodexEventMapper {
   #itemStarted(params: ItemNotification): AgentEvent[] {
     const item = params.item;
     if (item.type === 'agentMessage' || item.type === 'reasoning') {
-      this.#state(item.id, item.type);
+      const state = this.#state(item.id, item.type);
+      // thread/resume 会先回放未结束消息的全文，再继续发送增量。
+      if (
+        item.type === 'agentMessage' &&
+        isAgentMessage(item) &&
+        item.delivery !== 'async' &&
+        this.#review === undefined
+      ) {
+        const streamed = state.streams.get(item.id)?.blocks.get(0) ?? '';
+        if (item.text.length > streamed.length && item.text.startsWith(streamed))
+          return this.#delta(item.id, item.id, 0, 'text', item.text.slice(streamed.length));
+      }
       return [];
     }
     if (item.type === COMPACTION_ITEM) {
@@ -548,7 +559,17 @@ export class CodexEventMapper {
     }
     if (SILENT_ITEMS.has(item.type)) return [];
     if (!isToolItem(item)) return [this.raw('item/started', params, item.type)];
-    return this.#toolStarted(item);
+    const events = this.#toolStarted(item);
+    if (item.type === 'commandExecution' && item.aggregatedOutput) {
+      // 回放最多带最近 20,000 字符，不能把已有输出再追加一遍。
+      const previous = this.#items.get(item.id)?.output.snapshot().output ?? '';
+      if (
+        item.aggregatedOutput.length > previous.length &&
+        item.aggregatedOutput.startsWith(previous)
+      )
+        events.push(...this.#toolOutput(item.id, item.aggregatedOutput.slice(previous.length)));
+    }
+    return events;
   }
 
   #compactionEvent(

@@ -33,7 +33,7 @@ import type { BasePromptVars } from './prompts.js';
 import { type SuggestTasksServer, suggestTasksToml } from './suggest-tasks.js';
 
 // 生成 CODEX_HOME/config.toml 与模型目录（ADR-0005 决策 5，docs/architecture/codex-event-mapping.md §3）。
-// 配置键以 rust-v0.167.1 为准；启动前确保最新，进程带 --strict-config，写错就启动失败。
+// 配置键以 rust-v0.179.0 为准；启动前确保最新，进程带 --strict-config，写错就启动失败。
 
 /**
  * 加固项（ADR-0005 决策 5 与补记 1，codex-notes §6）。顶层键必须写在任何表之前，所以分成两段。
@@ -89,7 +89,10 @@ export const HARDENING_TABLES: readonly string[] = [
   'plugins = false',
   'apps = false',
   'deferred_tool_world_state = false',
-  'plugin_discovery_prefetch = false',
+  'omit_skill_descriptions = false',
+  'defer_goal_tools = false',
+  // 目标等外部内容保留 <external_…> 用户消息，避免给网关生成没有调用、没有 call_id 的工具结果。
+  'untrusted_as_tool_output = false',
   'goals = true',
   'image_generation = true',
   'memories = false',

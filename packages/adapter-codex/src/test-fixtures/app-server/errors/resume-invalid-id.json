@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.167.1",
+    "codex": "rust-v0.179.0",
     "case": "resume-invalid-id",
     "description": "不是 Codex 的 thread ID"
   },

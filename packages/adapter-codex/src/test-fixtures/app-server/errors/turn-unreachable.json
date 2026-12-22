@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.167.1",
+    "codex": "rust-v0.179.0",
     "case": "turn-unreachable",
     "description": "连不上上游：网关回 502（wevir gateway: 连不上上游）"
   },
@@ -8,6 +8,7 @@
     "threadId": "<thread>",
     "turn": {
       "id": "<turn>",
+      "clientTurnId": null,
       "rootTurnId": "<turn>",
       "items": [],
       "itemsView": "notLoaded",
@@ -22,9 +23,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1794437434,
-      "completedAt": 1794437434,
-      "durationMs": 59
+      "startedAt": 1797897885,
+      "completedAt": 1797897885,
+      "durationMs": 27
     }
   }
 }

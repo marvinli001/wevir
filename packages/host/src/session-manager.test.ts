@@ -827,24 +827,28 @@ describe('SessionManager：审批规则（0.80.0）', () => {
     },
   );
 
-  it('引擎禁止长期授权时不匹配或提议 Host 命令规则', async () => {
-    const { h, rules } = setupRules();
-    rules.add(['git', 'status']);
-    const subscribe = h.adapter.subscribe.bind(h.adapter);
-    vi.spyOn(h.adapter, 'subscribe').mockImplementation((engineSessionId) =>
-      (async function* () {
-        for await (const event of subscribe(engineSessionId)) {
-          yield event.type === 'approval.requested'
-            ? { ...event, suppressAlwaysAllowRule: true }
-            : event;
-        }
-      })(),
-    );
-    const id = await create(h);
-    await send(h, id, 'approve: git status');
-    expect((await waitForApproval(h, id)).proposedRule).toBeUndefined();
-    await h.manager.cancel(id);
-  });
+  it.each(['suppressAlwaysAllowRule', 'humanOnly'] as const)(
+    '引擎要求 %s 时不复用或提议 Host 命令规则',
+    async (flag) => {
+      const { h, rules } = setupRules(
+        flag === 'humanOnly' ? { approvalPolicy: () => 'allow' } : {},
+      );
+      rules.add(['git', 'status']);
+      const subscribe = h.adapter.subscribe.bind(h.adapter);
+      vi.spyOn(h.adapter, 'subscribe').mockImplementation((engineSessionId) =>
+        (async function* () {
+          for await (const event of subscribe(engineSessionId)) {
+            yield event.type === 'approval.requested' ? { ...event, [flag]: true } : event;
+          }
+        })(),
+      );
+      const id = await create(h);
+      await send(h, id, 'approve: git status');
+      expect((await waitForApproval(h, id)).proposedRule).toBeUndefined();
+      expect(rules.list()[0]?.useCount).toBe(0);
+      await h.manager.cancel(id);
+    },
+  );
 
   it('没有规则时提议前缀；选总是允许（项目）后加规则，下一次同前缀的命令由 Host 允许', async () => {
     const { h, rules } = setupRules();

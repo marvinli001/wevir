@@ -2966,7 +2966,9 @@ export class CodexAdapter implements AgentRuntimeAdapter {
       options: choices
         ? [...choices.values()].map(({ option }) => option)
         : FILE_CHANGE_APPROVAL_OPTIONS.map((option) => ({ ...option })),
-      ...(command?.kind === 'humanCommand' && { humanOnly: true }),
+      // 沙箱重试与初次审批共用 itemId。带独立回调 ID 的命令不能沿用 Host 的自动批准或前缀规则。
+      ...((command?.kind === 'humanCommand' ||
+        (command?.kind === 'command' && command.approvalId != null)) && { humanOnly: true }),
     };
     const amendment = (params as CommandExecutionRequestApprovalParams).proposedExecpolicyAmendment;
     if (

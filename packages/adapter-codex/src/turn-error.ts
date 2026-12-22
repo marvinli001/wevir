@@ -41,6 +41,11 @@ const PROVIDER_ERRORS = new Set([
   'usageLimitExceeded',
   'contextWindowExceeded',
   'flexUnavailable',
+  'apiKeySpendLimitExceeded',
+  'projectSpendLimitExceeded',
+  'organizationSpendLimitExceeded',
+  'gatewaySpendLimitExceeded',
+  'bioPolicy',
   'cyberPolicy',
   'misalignmentPolicyViolation',
 ]);
