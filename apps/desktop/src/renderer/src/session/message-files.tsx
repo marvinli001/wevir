@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { ErrorNote } from '@/components/error-note';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { currentLocale, t } from '@/i18n';
+import { downloadBlob } from './download-file';
 import { formatFileSize } from './shared-files-model';
 
 export async function readAttachedFile(client: WevirClient, file: UserFilePart): Promise<Blob> {
@@ -57,12 +58,7 @@ function AttachedFile({ file }: { file: UserFilePart }) {
     setBusy(true);
     setError(undefined);
     try {
-      const url = URL.createObjectURL(await readAttachedFile(client, file));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = file.name.split(/[/\\]/).at(-1) || 'attachment';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(await readAttachedFile(client, file), file.name);
     } catch (reason) {
       setError(t('sharedFile.failed', { error: describe(reason) }));
     } finally {

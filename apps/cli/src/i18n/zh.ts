@@ -150,6 +150,44 @@ stdout 输出最后一条回答，--json 输出事件流并在要求检查时附
   'usage.missingWorkspace': '缺少 -w <路径>',
   'usage.missingWorkspace.hint': '示例：wevir session new -w . "<提示>"',
 
+  'cmd.host.remote.summary': '配置远程访问',
+  'cmd.host.remote.usage':
+    'wevir host remote enable --relay <official|wss://…> [--web-url <地址>] | status [--json] | disable',
+  'cmd.host.remote.help': '开启中继，保留已有直连接口设置。关闭远程访问时保留设备。',
+  'cmd.host.pair.summary': '配对浏览器（仅交互终端）',
+  'cmd.host.pair.usage': 'wevir host pair --web [--qr]',
+  'cmd.host.devices.summary': '管理已配对设备',
+  'cmd.host.devices.usage':
+    'wevir host devices list [--json] | update <ID> [--name <名称>] [--grant <权限>] [--remove <权限>] | revoke <ID>',
+  'cmd.host.devices.help':
+    '更改权限会断开该设备。terminal.write 可执行任意命令，policy.write 可开放完全访问。',
+  'hostRemote.address': '中继需使用 wss://，网页需使用 https://。地址不能包含凭据、查询或片段。',
+  'hostRemote.access': '远程访问',
+  'hostRemote.direct': '直连',
+  'hostRemote.relay': '中继',
+  'hostRemote.error': '中继错误',
+  'hostRemote.connections': '连接数',
+  'hostRemote.enabled': '已启用中继 {relay}',
+  'hostRemote.disabled': '远程访问已关闭',
+  'hostRemote.revoked': '已撤销设备 {id}',
+  'hostRemote.notFound': '找不到该设备',
+  'hostRemote.name': '名称',
+  'hostRemote.platform': '平台',
+  'hostRemote.seen': '最近在线',
+  'hostRemote.state': '状态',
+  'hostRemote.permissions': '权限',
+  'hostRemote.permission': '可用权限 {permissions}',
+  'hostRemote.tty': '浏览器配对需要交互终端，输入和输出均不能重定向',
+  'hostRemote.offline': '中继未连接，运行 wevir host remote status 查看状态',
+  'hostRemote.notWeb': '设备未声明为浏览器，已取消配对',
+  'hostRemote.approve': '设备「{name}」 ({platform}) 可操作会话并批准命令。允许配对？[y/N]',
+  'hostRemote.waiting': '等待浏览器配对，有效期至 {time}',
+  'hostRemote.ended': '配对已结束（{reason}）',
+  'hostRemote.disconnected': 'Host 连接中断，运行 wevir host devices list 核对设备',
+  'hostRemote.paired':
+    '配对成功 {id}\n允许新建对话：wevir host devices update {id} --grant provider.read',
+  'hostRemote.denied': '已拒绝配对',
+  'provider.images': '--images 仅接受 on 或 off',
   'cmd.host.start.summary': '在后台启动 Host',
   'cmd.host.start.usage': 'wevir host start [选项]',
   'cmd.host.start.help': `选项：
@@ -181,6 +219,7 @@ stdout 输出最后一条回答，--json 输出事件流并在要求检查时附
   --base-url <地址>        服务地址，例如 https://api.moonshot.cn/v1
   --model <模型 ID>        默认模型
   --context-window <数>    上下文长度（token）
+  --images <on|off>        默认模型的图片输入
   --no-key                 不设置 Key，保留已存的 Key
 
 示例：

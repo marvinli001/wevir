@@ -219,7 +219,11 @@ wevir session new -w ~/my-project "概括这个仓库"
 | 官方托管 | [web.wevir.si](https://web.wevir.si)，Wevir 中继位于同一域名 |
 | 自建 | 站点与中继部署于自有服务器的同一域名：[部署文档与 Agent 提示词](docs/self-hosting/web.zh-CN.md) |
 
-在**设置 → 设备**开启远程访问，选择**配对浏览器**。
+桌面端在**设置 → 设备**开启远程访问，选择**配对浏览器**。
+
+## Linux 服务器
+
+在 Linux VPS 上独立运行 **Host**，无需 Electron。通过 SSH 管理，经官方或自建中继配对浏览器。[Docker Compose 部署指南、支持矩阵与部署提示词](docs/self-hosting/host.zh-CN.md)。
 
 ## 从源码运行
 

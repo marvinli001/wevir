@@ -219,7 +219,11 @@ wevir session new -w ~/my-project "Summarize this repository"
 | Hosted | [web.wevir.si](https://web.wevir.si), with the Wevir relay on the same domain |
 | Self-hosted | Site and relay on one domain on your own server: [deployment guide and agent prompt](docs/self-hosting/web.md) |
 
-In **Settings → Devices**, enable remote access and select **Pair a browser**.
+On desktop, enable remote access in **Settings → Devices** and select **Pair a browser**.
+
+## Linux server
+
+Run the **Host** on a Linux VPS without Electron. Manage it over SSH and pair a browser through the hosted or self-hosted relay. [Docker Compose guide, support matrix and deployment prompt](docs/self-hosting/host.md).
 
 ## Run from source
 

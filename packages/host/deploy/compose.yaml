@@ -1,0 +1,24 @@
+services:
+  host:
+    image: wevir-host:${CLI_SOURCE:-source}-${WEVIR_VERSION:-local}
+    build:
+      context: ../../..
+      dockerfile: packages/host/Dockerfile
+      args:
+        CLI_SOURCE: ${CLI_SOURCE:-source}
+        WEVIR_VERSION: ${WEVIR_VERSION:-}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./codex-seccomp.json
+    volumes:
+      - state:/var/lib/wevir
+      - home:/home/wevir
+      - workspace:/workspace
+volumes:
+  state:
+  home:
+  workspace:

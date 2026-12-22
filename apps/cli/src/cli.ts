@@ -22,6 +22,7 @@ import {
 } from './commands/automation.js';
 import { exec } from './commands/exec.js';
 import { hostStart, hostStatus, hostStop } from './commands/host.js';
+import { hostDevices, hostPair, hostRemote } from './commands/host-remote.js';
 import { inboxDismiss, inboxList, inboxRespond } from './commands/inbox.js';
 import {
   type MemoryEditFlags,
@@ -455,6 +456,44 @@ const COMMANDS: Record<string, Record<string, CommandDef>> = {
     },
   },
   host: {
+    remote: {
+      summary: 'cmd.host.remote.summary',
+      usage: 'cmd.host.remote.usage',
+      help: 'cmd.host.remote.help',
+      options: { relay: { type: 'string' }, 'web-url': { type: 'string' }, ...json },
+      positionals: { min: 1, max: 1 },
+      run: (ctx, v, [action]) =>
+        hostRemote(ctx, action as string, str(v.relay), str(v['web-url']), v.json === true),
+    },
+    pair: {
+      summary: 'cmd.host.pair.summary',
+      usage: 'cmd.host.pair.usage',
+      options: { web: { type: 'boolean' }, qr: { type: 'boolean' } },
+      positionals: { min: 0, max: 0 },
+      run: (ctx, v) => hostPair(ctx, v.web === true, v.qr === true),
+    },
+    devices: {
+      summary: 'cmd.host.devices.summary',
+      usage: 'cmd.host.devices.usage',
+      help: 'cmd.host.devices.help',
+      options: {
+        name: { type: 'string' },
+        grant: { type: 'string' },
+        remove: { type: 'string' },
+        ...json,
+      },
+      positionals: { min: 1, max: 2 },
+      run: (ctx, v, [action, id]) =>
+        hostDevices(
+          ctx,
+          action as string,
+          id,
+          str(v.name),
+          str(v.grant),
+          str(v.remove),
+          v.json === true,
+        ),
+    },
     start: {
       summary: 'cmd.host.start.summary',
       usage: 'cmd.host.start.usage',
@@ -538,6 +577,7 @@ const COMMANDS: Record<string, Record<string, CommandDef>> = {
         'base-url': { type: 'string' },
         model: { type: 'string' },
         'context-window': { type: 'string' },
+        images: { type: 'string' },
         'no-key': { type: 'boolean' },
       },
       positionals: { min: 0, max: 0 },
@@ -551,6 +591,7 @@ const COMMANDS: Record<string, Record<string, CommandDef>> = {
           'base-url': 'baseUrl',
           model: 'model',
           'context-window': 'contextWindow',
+          images: 'images',
           'no-key': 'noKey',
         } as const;
         for (const [option, key] of Object.entries(map)) {
@@ -1638,6 +1679,9 @@ export async function runCli(io: CliIO): Promise<number> {
       );
     }
     if (positionals.length > def.positionals.max) {
+      if (group === 'provider' && name === 'add') {
+        throw new UsageError(t('cmd.provider.add.usage'), t('cmd.provider.add.help'));
+      }
       throw new UsageError(
         t('usage.extraArgs', { args: positionals.slice(def.positionals.max).join(' ') }),
         t('usage.seeCommandHelp', { command: `${group} ${name}`.trim() }),

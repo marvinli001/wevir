@@ -1,0 +1,11 @@
+# Codex system requirements apply even when a turn requests workspace-write.
+[permissions.filesystem]
+deny_read = [
+  "/var/lib/wevir/secrets.json", "/var/lib/wevir/.secrets.*.tmp",
+  "/var/lib/wevir/run",
+  # Codex needs its own tmp/arg0-linux at thread start.
+  "/var/lib/wevir/engines/*/auth.json", "/var/lib/wevir/accounts/*/codex/auth.json",
+  "/var/lib/wevir/accounts/*/cursor/auth.json",
+  "/var/lib/wevir/wevir.db*", "/var/lib/wevir/logs", "/var/lib/wevir/hooks",
+  "/home/wevir/.config", "/home/wevir/.local/share", "/home/wevir/.ssh"
+]

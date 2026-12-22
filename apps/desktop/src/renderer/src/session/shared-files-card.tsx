@@ -1,5 +1,5 @@
 import type { ChatPartOf } from '@wevir/client-sdk';
-import type { SharedFile } from '@wevir/protocol';
+import type { SessionId, SharedFile } from '@wevir/protocol';
 import { cn } from 'cn';
 import { Check, CircleAlert, Download, ExternalLink, FolderOpen } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
@@ -9,12 +9,14 @@ import { IconButton } from '@/components/icon-button';
 import { useFileContextMenu } from '@/files/file-link-menu';
 import { OpenSessionFile, SynchronizedFiles } from '@/files/file-links';
 import { useSyncArtifactsSupported } from '@/files/files-data';
-import { useHostConnection } from '@/host/host-connection';
+import { useCan, useHostConnection } from '@/host/host-connection';
 import { currentLocale, t } from '@/i18n';
 import { fileIcon } from '@/layout/panes/files-pane';
 import { IS_MAC } from '@/lib/shortcuts';
 import { capabilities, platformApi } from '@/platform/platform';
 import { canOpenExternally } from '../../../shared/open-path.js';
+import { downloadBlob, readSharedFile } from './download-file';
+import { useTranscriptSessionId } from './fold-state';
 import { fileTypeLabel, formatFileSize, sharedFilePath } from './shared-files-model';
 import { WorkspaceRoot } from './work-group';
 
@@ -57,11 +59,16 @@ function SharedFileRow({
 }) {
   const synchronized = useContext(SynchronizedFiles);
   const { client } = useHostConnection();
+  const sessionId = useTranscriptSessionId() as SessionId | undefined;
+  const canRead = useCan('workspace.read');
+  const [busy, setBusy] = useState(false);
   const artifactsSupported = useSyncArtifactsSupported();
   const openInPane = useContext(OpenSessionFile);
   const [state, setState] = useState<{ kind: 'saved' } | { kind: 'error'; message: string }>();
   // 系统应用、另存为与访达只对这台电脑上的文件有用（platform/platform.ts 的 `localFiles`）。
-  const local = !synchronized && capabilities().localFiles;
+  const { localFiles } = capabilities();
+  const local = !synchronized && localFiles;
+  const canDownload = sessionId && canRead && client?.supports('files_read');
   const external = local && canOpenExternally(absolute);
   const onContextMenu = useFileContextMenu(absolute);
   const Icon = state?.kind === 'error' ? CircleAlert : fileIcon(file.name);
@@ -91,6 +98,20 @@ function SharedFileRow({
   };
   const saveAs = () =>
     run(async () => {
+      if (!localFiles) {
+        if (!client || !sessionId || busy) return;
+        setBusy(true);
+        try {
+          const blob = await readSharedFile(
+            (params) => client.request('files.read', params, { queue: false }),
+            { sessionId, path: file.path, ...(synchronized && { artifactSeq: seq }) },
+          );
+          downloadBlob(blob, file.name);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       let source = absolute;
       if (synchronized) {
         const snapshot = await client?.request('workspace.fileUrl', {
@@ -148,9 +169,11 @@ function SharedFileRow({
           <ExternalLink />
         </IconButton>
       )}
-      {capabilities().localFiles && (!synchronized || artifactsSupported) && (
+      {(localFiles || canDownload) && (!synchronized || artifactsSupported) && (
         <IconButton
-          label={t('sharedFile.saveAs')}
+          label={localFiles ? t('sharedFile.saveAs') : t('source.download')}
+          disabled={busy}
+          aria-busy={busy || undefined}
           size="icon-xs"
           className="text-muted-foreground"
           onClick={saveAs}

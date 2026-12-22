@@ -145,6 +145,47 @@ Environment:
   'usage.missingWorkspace': 'Missing -w <path>',
   'usage.missingWorkspace.hint': 'Example: wevir session new -w . "<prompt>"',
 
+  'cmd.host.remote.summary': 'Manage remote access',
+  'cmd.host.remote.usage':
+    'wevir host remote enable --relay <official|wss://…> [--web-url <URL>] | status [--json] | disable',
+  'cmd.host.remote.help':
+    'Enable the relay and keep existing direct interfaces. Disabling remote access keeps paired devices.',
+  'cmd.host.pair.summary': 'Pair a browser in an interactive terminal',
+  'cmd.host.pair.usage': 'wevir host pair --web [--qr]',
+  'cmd.host.devices.summary': 'Manage paired devices',
+  'cmd.host.devices.usage':
+    'wevir host devices list [--json] | update <ID> [--name <name>] [--grant <permission>] [--remove <permission>] | revoke <ID>',
+  'cmd.host.devices.help':
+    'Permission changes disconnect the device. terminal.write allows arbitrary commands. policy.write enables full access.',
+  'hostRemote.address':
+    'Use wss:// for the relay and https:// for Web, without credentials, query or fragment.',
+  'hostRemote.access': 'Remote access',
+  'hostRemote.direct': 'Direct',
+  'hostRemote.relay': 'Relay',
+  'hostRemote.error': 'Relay error',
+  'hostRemote.connections': 'Connections',
+  'hostRemote.enabled': 'Relay enabled {relay}',
+  'hostRemote.disabled': 'Remote access disabled',
+  'hostRemote.revoked': 'Device revoked {id}',
+  'hostRemote.notFound': 'Device not found',
+  'hostRemote.name': 'Name',
+  'hostRemote.platform': 'Platform',
+  'hostRemote.seen': 'Last seen',
+  'hostRemote.state': 'Status',
+  'hostRemote.permissions': 'Permissions',
+  'hostRemote.permission': 'Available permissions {permissions}',
+  'hostRemote.tty': 'Browser pairing requires a terminal for both input and output',
+  'hostRemote.offline': 'Relay disconnected. Run wevir host remote status.',
+  'hostRemote.notWeb': 'Device did not identify as a browser. Pairing cancelled.',
+  'hostRemote.approve':
+    'Device “{name}” ({platform}) can control sessions and approve commands. Allow pairing? [y/N]',
+  'hostRemote.waiting': 'Waiting for browser until {time}',
+  'hostRemote.ended': 'Pairing ended ({reason})',
+  'hostRemote.disconnected': 'Host disconnected. Check wevir host devices list.',
+  'hostRemote.paired':
+    'Paired {id}\nEnable new conversations with wevir host devices update {id} --grant provider.read',
+  'hostRemote.denied': 'Pairing declined',
+  'provider.images': '--images must be on or off',
   'cmd.host.start.summary': 'Start the Host in the background',
   'cmd.host.start.usage': 'wevir host start [options]',
   'cmd.host.start.help': `Options:
@@ -177,6 +218,7 @@ Options:
   --base-url <address>       Service address, for example https://api.moonshot.cn/v1
   --model <model ID>         Default model
   --context-window <tokens>  Context window
+  --images <on|off>          Image input for this model
   --no-key                   Do not set a key (keep the stored one)
 
 Examples:

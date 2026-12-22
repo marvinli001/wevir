@@ -4,9 +4,10 @@
 
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type WevirClient, webSocketTransport } from '@wevir/client-sdk';
+import { pairRemoteHost, type WevirClient, webSocketTransport } from '@wevir/client-sdk';
 import { connectLocalHost } from '@wevir/client-sdk/node';
 import { createLogger, type RunningHost, startHost } from '@wevir/host';
+import { generateKeyPair } from '@wevir/noise';
 import {
   DEFAULT_REMOTE_SETTINGS,
   type InboxItem,
@@ -16,6 +17,7 @@ import {
 import { RelayServer } from '@wevir/relay';
 import { EchoAdapter } from '@wevir/runtime-adapter/echo';
 import { afterEach, describe, expect, it } from 'vitest';
+import { cliRelayRoute } from './remote/connect.js';
 import type { DiscoveredHost } from './remote/mdns.js';
 import { REMOTE_HOSTS_DIR } from './remote/store.js';
 import { run, runFake, useTempDir } from './test-utils.js';
@@ -173,6 +175,121 @@ async function pairByLink(other: Awaited<ReturnType<typeof otherComputer>>, cliH
 }
 
 describe('wevir remote', () => {
+  it('host remote、浏览器配对批准与拒绝、设备权限变更和撤销', async () => {
+    const relay = new RelayServer();
+    const relayPort = await relay.listen(0, '127.0.0.1');
+    cleanups.push(() => relay.close());
+    const relayUrl = `ws://127.0.0.1:${relayPort}`;
+    const other = await otherComputer();
+    const enabled = await run(
+      ['host', 'remote', 'enable', '--relay', relayUrl, '--web-url', 'https://web.example.test'],
+      { home: other.home },
+    );
+    expect(enabled.code, enabled.err).toBe(0);
+    await waitUntil(
+      async () => (await other.desktop.request('remote.status')).relay?.state === 'connected',
+    );
+    const status = await run(['host', 'remote', 'status', '--json'], { home: other.home });
+    expect(status.code, status.err).toBe(0);
+    expect(JSON.parse(status.out)).toMatchObject({
+      enabled: true,
+      webUrl: 'https://web.example.test',
+    });
+
+    const pair = async (qr: boolean) => {
+      const terminal = runFake(['host', 'pair', '--web', ...(qr ? ['--qr'] : [])], {
+        home: other.home,
+        tty: true,
+      });
+      cleanups.push(() => {
+        terminal.interrupt();
+        return terminal.exit;
+      });
+      // waitFor 超时会把整屏（含一次性链接与二维码）写进错误报告。
+      await waitUntil(async () => terminal.out().includes('https://web.example.test/pair#'));
+      expect(terminal.out().includes('█')).toBe(qr);
+      const payload = parsePairingUri(terminal.out().match(/https:\/\/\S+/)?.[0] ?? '');
+      if (!payload?.relayUrl) throw new Error('web pairing link has no relay');
+      const browser = pairRemoteHost({
+        host: { hostPublicKey: payload.hostPublicKey, routeId: payload.routeId },
+        device: generateKeyPair(),
+        secret: { kind: 'uri', secret: payload.secret },
+        routes: [cliRelayRoute(payload.relayUrl, payload.routeId)],
+        name: 'Browser\nDevice',
+        platform: 'web',
+        identity: { clientKind: 'mobile', deviceId: 'dev-webtest', clientId: 'cli-webtest' },
+      });
+      return { terminal, browser };
+    };
+    const { terminal: approve, browser } = await pair(true);
+    await waitUntil(async () => approve.out().includes('可操作会话'));
+    expect(approve.out().includes('Browser Device')).toBe(true);
+    approve.stdin.write('yes\r');
+    const paired = await browser;
+    expect(paired.hello.permissions).not.toContain('provider.read');
+    expect(await approve.exit).toBe(0);
+    const { devices } = await other.desktop.request('device.list');
+    const device = devices.at(0);
+    if (!device) throw new Error('paired device was not stored');
+    const id = device.id;
+
+    const updated = await run(
+      ['host', 'devices', 'update', id, '--name', 'Family Web', '--grant', 'provider.read'],
+      { home: other.home },
+    );
+    expect(updated.code, updated.err).toBe(0);
+    expect(updated.out).toContain('provider.read');
+    const listed = await run(['host', 'devices', 'list', '--json'], { home: other.home });
+    expect(JSON.parse(listed.out)).toMatchObject([
+      { id, name: 'Family Web', permissions: expect.arrayContaining(['provider.read']) },
+    ]);
+
+    const removed = await run(['host', 'devices', 'update', id, '--remove', 'provider.read'], {
+      home: other.home,
+    });
+    expect(removed.code, removed.err).toBe(0);
+    expect(removed.out).not.toContain('provider.read');
+    expect(removed.out).toContain('session.write');
+    const { terminal: deny, browser: deniedBrowser } = await pair(false);
+    const denial = expect(deniedBrowser).rejects.toThrow();
+    await waitUntil(async () => deny.out().includes('可操作会话'));
+    deny.stdin.write('\r');
+    await denial;
+    expect(await deny.exit).toBe(1);
+
+    const revoked = await run(['host', 'devices', 'revoke', id], { home: other.home });
+    expect(revoked.code, revoked.err).toBe(0);
+    expect(
+      JSON.parse((await run(['host', 'devices', 'list', '--json'], { home: other.home })).out),
+    ).toMatchObject([{ id, status: 'revoked' }]);
+
+    const disabled = await run(['host', 'remote', 'disable'], { home: other.home });
+    expect(disabled.code, disabled.err).toBe(0);
+    const disabledStatus = await run(['host', 'remote', 'status', '--json'], { home: other.home });
+    expect(JSON.parse(disabledStatus.out)).toMatchObject({ enabled: false });
+    const offline = await run(['host', 'pair', '--web'], { home: other.home, tty: true });
+    expect(offline.code).toBe(1);
+    expect(offline.out).toBe('');
+  }, 30_000);
+
+  it('非终端不生成配对链接，终端中断关闭配对窗口', async () => {
+    const relay = new RelayServer();
+    const port = await relay.listen(0, '127.0.0.1');
+    cleanups.push(() => relay.close());
+    const { home, host } = await otherComputer({ relayUrl: `ws://127.0.0.1:${port}` });
+    const args = ['host', 'pair', '--web'];
+    const piped = await run(args, { home });
+    expect(piped.code).toBe(1);
+    expect(piped.out).toBe('');
+    expect(host.remote.pairing.pairingId).toBeUndefined();
+    const terminal = runFake(args, { home, tty: true });
+    await waitUntil(async () => terminal.out().includes('等待浏览器配对'));
+    terminal.interrupt();
+    expect(await terminal.exit).toBe(130);
+    expect(host.remote.pairing.pairingId).toBeUndefined();
+    expect(terminal.err().includes('/pair#')).toBe(false);
+  });
+
   it('配对链接配对 → --remote 列会话、发消息、看收件箱、回答审批；只能本机跑的命令拒绝 --remote', async () => {
     const other = await otherComputer();
     const cliHome = join(tempDir(), 'laptop');

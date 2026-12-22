@@ -85,6 +85,44 @@ describe('工作区与 Provider', () => {
     expect(missing.err).toContain('缺少 --id');
   });
 
+  it('provider add 拒绝命令行 Key，并从 stdin 保存 Key 与图片能力', async () => {
+    const { home } = await setup();
+    const rejected = await run(
+      [
+        'provider',
+        'add',
+        '--kind',
+        'openai-compatible',
+        '--id',
+        'unsafe-key',
+        '--base-url',
+        'https://api.example.test/v1',
+        '--model',
+        'model',
+        '--api-key',
+        'sk-command-line-secret',
+      ],
+      { home, input: 'sk-unused-secret\n' },
+    );
+    expect(rejected.code).toBe(2);
+    expect(rejected.err).toContain('未知选项：--api-key');
+    expect(rejected.err).not.toContain('sk-command-line-secret');
+    const updated = await run(
+      ['provider', 'add', '--kind', 'openai-compatible', '--id', 'echo-test', '--images', 'on'],
+      { home, input: 'sk-piped-secret\n' },
+    );
+    expect(updated.code, updated.err).toBe(0);
+    expect(updated.out).not.toContain('sk-piped-secret');
+    const providers = JSON.parse((await run(['provider', 'list', '--json'], { home })).out);
+    expect(providers.find((provider: { id: string }) => provider.id === 'echo-test')).toMatchObject(
+      {
+        models: [{ id: 'echo-model', supportsImages: true }],
+        hasSecret: true,
+      },
+    );
+    expect(JSON.stringify(providers)).not.toContain('sk-piped-secret');
+  });
+
   it('provider add 在终端里逐项询问，Key 不回显', async () => {
     const { home } = await setup();
     const f = fake(['provider', 'add'], { home, tty: true });

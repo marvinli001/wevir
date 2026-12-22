@@ -20,6 +20,7 @@ export interface ProviderAddFlags {
   baseUrl?: string;
   model?: string;
   contextWindow?: string;
+  images?: string;
   noKey?: boolean;
 }
 
@@ -42,6 +43,10 @@ function parseKind(value: string): Kind | undefined {
  * 输入（或从管道读一行），不接受命令行参数，不会进 shell 历史。
  */
 export async function providerAdd(ctx: Context, flags: ProviderAddFlags): Promise<number> {
+  if (flags.images !== undefined && !['on', 'off'].includes(flags.images)) {
+    throw new UsageError(t('provider.images'));
+  }
+  const imageSetting = flags.images === undefined ? {} : { supportsImages: flags.images === 'on' };
   return withClient(ctx, async (client) => {
     const { providers } = await client.request('provider.list');
     const q = new Questioner(ctx.io);
@@ -91,6 +96,11 @@ export async function providerAdd(ctx: Context, flags: ProviderAddFlags): Promis
       let params: Exclude<MethodParams<'provider.upsert'>, { kind: 'chatgpt' }>;
       let existing: ProviderProfile | undefined;
       if (kind === 'deepseek-official') {
+        if (flags.baseUrl !== undefined) {
+          const problem = checkUrl(flags.baseUrl);
+          if (problem)
+            throw new UsageError(t('provider.flagProblem', { flag: 'base-url', problem }));
+        }
         existing = providers.find((p) => p.id === DEEPSEEK_ID);
         if (flags.id !== undefined && flags.id !== DEEPSEEK_ID) {
           throw new UsageError(t('provider.fixedId', { id: DEEPSEEK_ID }));
@@ -111,7 +121,13 @@ export async function providerAdd(ctx: Context, flags: ProviderAddFlags): Promis
           id: DEEPSEEK_ID,
           kind,
           displayName,
-          models: existing?.models ?? [],
+          models:
+            flags.images === undefined
+              ? (existing?.models ?? [])
+              : [
+                  { ...existing?.models.find((m) => m.id === model), id: model, ...imageSetting },
+                  ...(existing?.models.filter((m) => m.id !== model) ?? []),
+                ],
           defaultModelId: model,
           ...(flags.baseUrl !== undefined
             ? { baseURL: flags.baseUrl }
@@ -165,6 +181,7 @@ export async function providerAdd(ctx: Context, flags: ProviderAddFlags): Promis
         const contextWindow = parseContextWindow(contextText);
         const entry: ProviderModel = {
           ...previous,
+          ...imageSetting,
           id: model,
           ...(contextWindow !== undefined && { contextWindow }),
         };
