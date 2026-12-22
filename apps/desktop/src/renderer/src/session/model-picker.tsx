@@ -134,7 +134,7 @@ export function ModelPicker({
           data-testid="model-picker-fast"
         />
       )}
-      <span ref={anchorRef} className="inline-flex min-w-0 items-center gap-1.5">
+      <span ref={anchorRef} className="inline-flex min-w-0 items-center gap-1.5 overflow-hidden">
         {logo && <ProviderLogo logo={logo} className="size-3.5 shrink-0" />}
         <AccountBadge label={account?.label} size="sm" />
         <span className="truncate">{name}</span>
@@ -173,7 +173,7 @@ export function ModelPicker({
         data-testid="model-picker"
         data-source={source?.kind ?? 'api'}
         aria-label={t('model.picker.label', { model: name })}
-        render={<Button variant="ghost" size="xs" className="max-w-64 gap-1.5" />}
+        render={<Button variant="ghost" size="xs" className="max-w-64 shrink gap-1.5" />}
       >
         {chip(<ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />)}
       </PopoverTrigger>

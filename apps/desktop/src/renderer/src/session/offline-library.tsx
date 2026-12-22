@@ -9,7 +9,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ErrorNote } from '@/components/error-note';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  createDialogHandle,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import {
   browserConversations,
@@ -21,6 +27,8 @@ import {
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { capabilities } from '@/platform/platform';
+
+export const offlineLibraryDialog: ReturnType<typeof createDialogHandle> = createDialogHandle();
 
 export function OfflineLibrary() {
   const { client, view, identity, libraryStatus } = useHostConnection();
@@ -226,15 +234,7 @@ export function OfflineLibrary() {
   };
   return (
     <>
-      <Button
-        className="fixed right-4 bottom-4 z-(--layer-floating)"
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-      >
-        {t('portable.library')}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog handle={offlineLibraryDialog} open={open} onOpenChange={setOpen}>
         <DialogContent
           aria-describedby={undefined}
           className="flex max-h-[85dvh] flex-col sm:max-w-2xl"

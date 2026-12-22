@@ -900,77 +900,81 @@ export const Composer = memo(function Composer({
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
-            {dictationBar ? (
-              <DictationBar dictation={dictation} />
-            ) : (
-              <>
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                  {
-                    <ComposerPlusMenu
-                      commands={commands ?? []}
-                      disabled={disabled}
-                      canMention={canMention}
-                      canAttachFiles={input.canAttach}
-                      onHistory={input.onHistory}
-                      onSkill={catalog.available ? () => insertAtCursor('$') : undefined}
-                      onPaths={input.onPaths}
-                      canAttachImages={imagesEnabled}
-                      onAttachImages={input.onImages}
-                      canCommand={(commands?.length ?? 0) > 0 && text.trim() === ''}
-                      onAttach={input.onAttach}
-                      onMention={() => insertAtCursor('@')}
-                      onCommand={() => replaceRange(0, text.length, '/')}
-                      onRun={(command) => runCommand(command)}
-                      onClosed={() => window.setTimeout(() => textareaRef.current?.focus(), 0)}
-                    />
-                  }
-                  {leading}
-                  {plan?.active && (
-                    <PlanChip
-                      disabled={disabled}
-                      onExit={() => {
-                        plan.onToggle();
-                        textareaRef.current?.focus();
-                      }}
-                    />
-                  )}
-                  {busy && !redirect && busyDelivery !== undefined && onBusyDeliveryChange && (
-                    <DeliverySwitch
-                      value={busyDelivery}
-                      disabled={disabled}
-                      onChange={onBusyDeliveryChange}
-                    />
-                  )}
-                </div>
-                {model}
-                {canDictate && <DictationButton dictation={dictation} disabled={disabled} />}
-              </>
+          <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2.5">
+            {!dictationBar && (
+              <div className="flex max-w-full flex-wrap items-center gap-1.5 text-xs">
+                <ComposerPlusMenu
+                  commands={commands ?? []}
+                  disabled={disabled}
+                  canMention={canMention}
+                  canAttachFiles={input.canAttach}
+                  onHistory={input.onHistory}
+                  onSkill={catalog.available ? () => insertAtCursor('$') : undefined}
+                  onPaths={input.onPaths}
+                  canAttachImages={imagesEnabled}
+                  onAttachImages={input.onImages}
+                  canCommand={(commands?.length ?? 0) > 0 && text.trim() === ''}
+                  onAttach={input.onAttach}
+                  onMention={() => insertAtCursor('@')}
+                  onCommand={() => replaceRange(0, text.length, '/')}
+                  onRun={(command) => runCommand(command)}
+                  onClosed={() => window.setTimeout(() => textareaRef.current?.focus(), 0)}
+                />
+                {leading}
+                {plan?.active && (
+                  <PlanChip
+                    disabled={disabled}
+                    onExit={() => {
+                      plan.onToggle();
+                      textareaRef.current?.focus();
+                    }}
+                  />
+                )}
+                {busy && !redirect && busyDelivery !== undefined && onBusyDeliveryChange && (
+                  <DeliverySwitch
+                    value={busyDelivery}
+                    disabled={disabled}
+                    onChange={onBusyDeliveryChange}
+                  />
+                )}
+              </div>
             )}
-            {dictationBar ? (
-              <ComposerButton
-                action="send"
-                loading={dictation.phase === 'transcribing'}
-                disabled={disabled}
-                onClick={() => {
-                  sendAfterDictation.current = true;
-                  dictation.stop();
-                }}
-              />
-            ) : implementReady ? (
-              <ImplementButton
-                onImplement={followUp.onImplement}
-                {...(followUp.onImplementInNew && { onImplementInNew: followUp.onImplementInNew })}
-              />
-            ) : (
-              <ComposerButton
-                action={action}
-                // 发出之后、Host 接住之前（新会话要先启动引擎）：加载圈。
-                loading={sending && action !== 'stop'}
-                disabled={action === 'stop' ? disabled : !canSend && !sending}
-                onClick={() => (action === 'stop' ? onStop() : void send())}
-              />
-            )}
+            <div className="flex min-w-0 flex-auto items-center justify-end gap-1.5">
+              {dictationBar ? (
+                <DictationBar dictation={dictation} />
+              ) : (
+                <>
+                  {model}
+                  {canDictate && <DictationButton dictation={dictation} disabled={disabled} />}
+                </>
+              )}
+              {dictationBar ? (
+                <ComposerButton
+                  action="send"
+                  loading={dictation.phase === 'transcribing'}
+                  disabled={disabled}
+                  onClick={() => {
+                    sendAfterDictation.current = true;
+                    dictation.stop();
+                  }}
+                />
+              ) : implementReady ? (
+                <ImplementButton
+                  onImplement={followUp.onImplement}
+                  {...(followUp.onImplementInNew && {
+                    onImplementInNew: followUp.onImplementInNew,
+                  })}
+                />
+              ) : (
+                <ComposerButton
+                  action={action}
+                  // 发出之后、Host 接住之前（新会话要先启动引擎）：加载圈。
+                  loading={sending && action !== 'stop'}
+                  disabled={action === 'stop' ? disabled : !canSend && !sending}
+                  onClick={() => (action === 'stop' ? onStop() : void send())}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

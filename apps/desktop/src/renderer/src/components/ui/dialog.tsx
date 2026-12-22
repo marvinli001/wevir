@@ -11,6 +11,8 @@ import { t } from '@/i18n';
 import { withClasses } from './classes';
 import styles from './dialog.module.css';
 
+export const createDialogHandle = DialogPrimitive.createHandle;
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }

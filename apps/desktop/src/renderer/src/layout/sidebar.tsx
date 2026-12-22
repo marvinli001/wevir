@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
+  Library,
   Plus,
   Rows3,
   Search,
@@ -30,6 +31,7 @@ import { IconButton } from '@/components/icon-button';
 import { ArchiveIcon, PinIcon } from '@/components/session-icons';
 import { StatusDot, type StatusTone } from '@/components/status-dot';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { DialogTrigger } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDismissedWrapUps, useWrapUpDismissed } from '@/data/dismissed-wrap-ups';
 import { isUnread, useSeenSessions } from '@/data/seen-sessions';
@@ -58,7 +60,7 @@ import { turnOrb } from '@/fx/orb-state';
 import { useHostConnection } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
 import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
-import { platformSlots } from '@/platform/platform';
+import { capabilities, platformSlots } from '@/platform/platform';
 import { pluginsAvailability } from '@/plugins/plugins-model';
 import { workspaceLabel } from '@/projects/chats';
 import { openCreateProject } from '@/projects/create-project';
@@ -66,6 +68,7 @@ import { rememberWorkspace } from '@/routes/last-location';
 import { paths } from '@/routes/paths';
 import { searchOpen } from '@/search/search-model';
 import { ActivityText, RunClock } from '@/session/agent-status';
+import { offlineLibraryDialog } from '@/session/offline-library';
 import { tuningAvailability } from '@/tuning/tuning-model';
 import { UpdateEntryButton } from '@/updates/update-entry';
 import { usageAvailability } from '@/usage/usage-model';
@@ -208,6 +211,12 @@ export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNod
       <div className="shrink-0 p-2">
         <UpdateEntryButton className="mb-0.5" />
         {platformSlots().sidebarFooter?.()}
+        {!capabilities().localHost && (
+          <DialogTrigger handle={offlineLibraryDialog} className={cn(ROW, 'mb-0.5')}>
+            <Library className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {t('portable.library')}
+          </DialogTrigger>
+        )}
         {showUsage && (
           <NavLink
             to={paths.usage()}
