@@ -430,7 +430,7 @@ export function ModelsField({
   return (
     <fieldset className="space-y-1.5">
       <legend className="mb-1.5 text-sm font-medium">{t('provider.form.models')}</legend>
-      {/* 顶对齐：上下文长度下面的提示让行变高，居中会把两个输入框错开；单选、勾选和删除按钮放进与输入框同高的格子。 */}
+      {/* 顶对齐，避免校验错误把同一行的输入框错开。 */}
       <div className="overflow-x-auto">
         <RadioGroup
           value={String(form.defaultIndex)}
@@ -454,6 +454,10 @@ export function ModelsField({
           {form.models.map((row, index) => {
             const idError = placeholderError(row.id) ?? errors[`models.${index}.id`];
             const contextError = errors[`models.${index}.contextWindow`];
+            const contextHintId =
+              !contextError && contextWindowMissing(row)
+                ? `${id}-context-hint-${index}`
+                : undefined;
             const efforts = modelReasoningEfforts(row);
             const inferred = inferredReasoningEfforts(row.id.trim());
             const panelId = `${id}-reasoning-${index}`;
@@ -485,23 +489,11 @@ export function ModelsField({
                     value={row.contextWindow}
                     placeholder={t('provider.form.contextWindowPlaceholder')}
                     aria-label={t('provider.form.contextWindow')}
+                    aria-describedby={contextHintId}
                     aria-invalid={!!contextError}
                     onChange={(event) => setRow(index, { contextWindow: event.target.value })}
                   />
-                  {contextError ? (
-                    <ErrorNote className="mt-1 text-sm">{contextError}</ErrorNote>
-                  ) : (
-                    contextWindowMissing(row) && (
-                      <p
-                        className="mt-1 text-xs text-muted-foreground"
-                        data-context-missing={index}
-                      >
-                        {t('provider.form.contextWindowMissing', {
-                          size: formatTokens(ASSUMED_CONTEXT_WINDOW),
-                        })}
-                      </p>
-                    )
-                  )}
+                  {contextError && <ErrorNote className="mt-1 text-sm">{contextError}</ErrorNote>}
                 </div>
                 <div className="flex h-8 items-center justify-center">
                   <Checkbox
@@ -520,13 +512,16 @@ export function ModelsField({
                     <X />
                   </IconButton>
                 </div>
-                <div className="col-span-full" data-model-reasoning={index}>
+                <div
+                  className="col-start-2 -col-end-1 grid grid-cols-subgrid items-start"
+                  data-model-reasoning={index}
+                >
                   <button
                     type="button"
                     aria-expanded={open}
                     aria-controls={panelId}
                     onClick={() => setReasoning((current) => ({ ...current, [row.key]: !open }))}
-                    className="ml-10 flex h-7 items-center gap-1 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+                    className="flex min-h-7 items-center justify-self-start gap-1 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
                   >
                     <ChevronDown
                       aria-hidden
@@ -537,8 +532,19 @@ export function ModelsField({
                     />
                     {t('provider.form.reasoning')}
                   </button>
-                  <Collapse open={open} id={panelId}>
-                    <div className="mt-1.5 ml-10 flex flex-wrap items-center gap-3">
+                  {contextHintId && (
+                    <p
+                      id={contextHintId}
+                      className="col-span-3 self-center text-xs text-muted-foreground"
+                      data-context-missing={index}
+                    >
+                      {t('provider.form.contextWindowMissing', {
+                        size: formatTokens(ASSUMED_CONTEXT_WINDOW),
+                      })}
+                    </p>
+                  )}
+                  <Collapse open={open} id={panelId} className="col-span-full">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3">
                       <Select
                         className="w-auto min-w-28 max-w-48"
                         showValueTitle
