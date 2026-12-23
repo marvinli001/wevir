@@ -57,17 +57,22 @@ const ndjson = (file: string) =>
     .map((line) => JSON.parse(line));
 
 describe('Kiro V3 ACP', () => {
-  it.each(['0', '1'])(
-    'waits for the live model configuration (notification first: %s)',
-    async (order) => {
+  it.each([
+    { order: '0', effort: undefined },
+    { order: '1', effort: undefined },
+    { order: '0', effort: 'high' },
+    { order: '1', effort: 'high' },
+  ])(
+    'waits for the live model configuration (notification first: $order, effort: $effort)',
+    async ({ order, effort }) => {
       const { adapter, argv, log, sessions, config } = setup({ FAKE_KIRO_V3_UPDATE_FIRST: order });
       const { engineSessionId, modelId, reasoningEffort } = await adapter.createSession({
         ...config,
-        reasoningEffort: 'high',
+        reasoningEffort: effort,
       });
 
       expect(modelId).toBe(config.modelId);
-      expect(reasoningEffort).toBe('high');
+      expect(reasoningEffort).toBe(effort ?? 'medium');
       expect(ndjson(argv).find(({ args }) => args[0] === 'acp').args).toEqual([
         'acp',
         '--agent-engine=v3',
@@ -76,7 +81,8 @@ describe('Kiro V3 ACP', () => {
       const choices = readLog(log)
         .filter(({ method }) => method === 'session/set_config_option')
         .map(({ params }) => [params.configId, params.value]);
-      expect(choices).toContainEqual(['effortLevel', 'high']);
+      if (effort !== undefined) expect(choices).toContainEqual(['effortLevel', effort]);
+      else expect(choices.some(([id]) => id === 'effortLevel')).toBe(false);
 
       const events = new EventCollector(adapter.subscribe(engineSessionId));
       await adapter.configureSession(engineSessionId, {

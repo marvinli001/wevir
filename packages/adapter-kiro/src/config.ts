@@ -22,13 +22,12 @@ export async function applyKiroEffort(
   engineModelId: string | undefined,
   effort: string | undefined,
 ): Promise<void> {
-  if (effort === undefined) return;
-  const requested = fromKiroEffort(effort);
   const matches = (options: unknown) =>
     (engineModelId === undefined || modelOption(options)?.currentValue === engineModelId) &&
-    kiroSelectOption(options, 'effortLevel') !== undefined;
+    (effort === undefined || kiroSelectOption(options, 'effortLevel') !== undefined);
   const options = await readConfig(access, matches);
-  if (!matches(options)) return;
+  if (effort === undefined || !matches(options)) return;
+  const requested = fromKiroEffort(effort);
   const option = kiroSelectOption(options, 'effortLevel');
   if (option === undefined || kiroEffortValue(options) === requested) return;
   const advertised = option.values.find((value) => fromKiroEffort(value) === requested);

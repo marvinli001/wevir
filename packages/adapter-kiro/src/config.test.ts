@@ -30,6 +30,18 @@ function sessionConfig(initial: ReturnType<typeof select>[], updates = [initial]
 }
 
 describe('Kiro V3 session choices', () => {
+  it('waits for the selected model even when no effort is requested', async () => {
+    const initial = [select('model', 'old', ['old', 'new'])];
+    const ready = [select('model', 'new', ['old', 'new'])];
+    const access = sessionConfig(initial, [ready]);
+
+    await applyKiroEffort(access, 'new', undefined);
+
+    expect(access.waitFor).toHaveBeenCalledTimes(1);
+    expect(access.read()).toEqual(ready);
+    expect(access.set).not.toHaveBeenCalled();
+  });
+
   it('waits for effort options belonging to the selected model and maps off to none', async () => {
     const old = [select('model', 'old', ['old', 'new']), select('effortLevel', 'high', ['high'])];
     const switching = [select('model', 'new', ['old', 'new'])];

@@ -538,8 +538,9 @@ class KiroSessionAdapter extends AcpAdapter {
       const access = this.#configAccess(id);
       // A fork can return only its ID. Request the supervised state to get its options.
       if (access.read() === undefined) await access.set('autopilot', 'off');
-      await applyKiroAutopilot(access, config, 'plan');
+      // Finish the model update before it can invalidate another option's response.
       await this.#applyEffort(access, config);
+      await applyKiroAutopilot(access, config, 'plan');
       options = access.read();
     }
     this.#settings.set(id, { config });
