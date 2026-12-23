@@ -248,6 +248,19 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
     keyURL: 'https://www.redpill.ai/dashboard',
   },
   {
+    id: 'nokeep',
+    name: 'provider.catalog.nokeep',
+    group: 'global',
+    source: preset('nokeep'),
+    keyURL: 'https://nokeep.ai/console',
+  },
+  {
+    id: 'openference',
+    name: 'provider.catalog.openference',
+    group: 'global',
+    source: preset('openference'),
+  },
+  {
     id: 'ollama',
     name: 'provider.catalog.ollama',
     logo: 'ollama',

@@ -2207,6 +2207,8 @@ export const zhCN = {
   'provider.catalog.zhipu': '智谱 GLM',
   'provider.catalog.ollama': 'Ollama',
   'provider.catalog.redpill': 'RedPill',
+  'provider.catalog.nokeep': 'nokeep',
+  'provider.catalog.openference': 'Openference',
   'provider.catalog.openrouter': 'OpenRouter',
   'provider.catalog.vercel': 'Vercel AI Gateway',
   'provider.catalog.groq': 'Groq',

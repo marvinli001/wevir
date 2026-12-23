@@ -1,7 +1,15 @@
 // Responses 请求 → Chat Completions 请求。
 // 映射表见 docs/architecture/model-gateway.md §4.1（codex-notes §5.1 的表加上早期验证没做的部分）。
 
-import { effectiveCompat, isDeepSeekHost, isGeminiHost, isOpenAIOfficial } from '../providers.js';
+import { applyNokeepChatParameters } from '../nokeep.js';
+import { applyOpenferenceChatParameters } from '../openference.js';
+import {
+  effectiveCompat,
+  isDeepSeekHost,
+  isGeminiHost,
+  isOpenAIOfficial,
+  isOpenferenceHost,
+} from '../providers.js';
 import {
   compatibleToolChoice,
   customCallArguments,
@@ -166,7 +174,10 @@ export function toChatRequest(
   }
   if (typeof body.max_output_tokens === 'number') {
     const field =
-      compat.maxTokensField ?? (isOpenAIOfficial(baseURL) ? 'max_completion_tokens' : 'max_tokens');
+      compat.maxTokensField ??
+      (isOpenAIOfficial(baseURL) || isOpenferenceHost(baseURL)
+        ? 'max_completion_tokens'
+        : 'max_tokens');
     request[field] = body.max_output_tokens;
   }
   const effort = isObject(body.reasoning) ? body.reasoning.effort : undefined;
@@ -185,7 +196,14 @@ export function toChatRequest(
       },
     };
   }
-  for (const key of DROPPED_FIELDS) if (body[key] !== undefined) dropped.push(`field:${key}`);
+  applyNokeepChatParameters(request, body, provider);
+  applyOpenferenceChatParameters(request, body, provider);
+  for (const key of DROPPED_FIELDS) {
+    if (body[key] === undefined) continue;
+    if ((key === 'parallel_tool_calls' || key === 'prompt_cache_key') && request[key] !== undefined)
+      continue;
+    dropped.push(`field:${key}`);
+  }
   return { request, names, dropped, thinking, ...(signatures !== undefined && { signatures }) };
 }
 

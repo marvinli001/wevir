@@ -12,6 +12,7 @@ import {
   toMessagesRequest,
 } from './messages/request.js';
 import { MessagesStreamTranslator } from './messages/response.js';
+import { applyOpenferenceResponsesParameters } from './openference.js';
 import { isZuvApiHost, providerForModel, routeOf, toolSearchMode } from './providers.js';
 import { SseParser, sseEvent } from './sse.js';
 import { dispatchToolSearch } from './tool-search.js';
@@ -69,6 +70,7 @@ export function prepareUpstream(
   let body = replay?.body ?? request;
   const route = routeOf(provider, options.deepseekBaseURL, body.model);
   if (route.mode === 'unsupported') return { ok: false, status: 400, message: route.message };
+  if (route.mode === 'responses') body = applyOpenferenceResponsesParameters(body, provider);
   // Codex 的工具搜索：上游不认 `tool_search` 时先翻译成普通函数（三种协议共用），响应最后再还原。
   const search = toolSearchMode(provider) === 'native' ? undefined : dispatchToolSearch(body);
   if (search !== undefined) body = search.body;

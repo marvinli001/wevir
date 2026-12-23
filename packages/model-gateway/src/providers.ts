@@ -38,6 +38,11 @@ export const PROVIDER_COMPAT_DEFAULTS: readonly {
   },
   { matches: isDeepSeekHost, api: 'openai-responses', compat: { toolChoice: 'auto_only' } },
   { matches: isDeepSeekHost, api: 'openai-completions', compat: { toolChoice: 'auto_only' } },
+  {
+    matches: isOpenferenceHost,
+    api: 'openai-responses',
+    compat: { supportsNamespaceTools: false },
+  },
   { matches: isKimiHost, api: 'openai-responses', compat: { toolChoice: 'auto_only' } },
   {
     matches: isMimoHost,
@@ -322,6 +327,38 @@ function baseURLProblem(baseURL: string): string | undefined {
 /** compat 默认值按它判断（providers.md §2.3）。 */
 export function isOpenAIOfficial(baseURL: string): boolean {
   return hostnameOf(baseURL) === 'api.openai.com';
+}
+
+export function isNokeepHost(baseURL: string): boolean {
+  try {
+    const url = new URL(baseURL);
+    return (
+      url.origin === 'https://nokeep.ai' &&
+      /^\/v1\/*$/.test(url.pathname) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isOpenferenceHost(baseURL: string): boolean {
+  try {
+    const url = new URL(baseURL);
+    return (
+      url.origin === 'https://api.openference.com' &&
+      /^\/v1\/*$/.test(url.pathname) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Anthropic 按量 API；其他 Messages 兼容服务不套用 Claude 的模型限制。 */

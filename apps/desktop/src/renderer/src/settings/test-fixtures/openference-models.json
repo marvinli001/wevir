@@ -1,0 +1,98 @@
+{
+  "source": "https://api.openference.com/v1/models",
+  "checkedAt": "2026-12-23",
+  "catalogCount": 78,
+  "data": [
+    {
+      "id": "DeepSeek-V4.1-Flash-1214",
+      "context_length": 1048576,
+      "max_output_tokens": 384000,
+      "input_modalities": ["text", "image"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    },
+    {
+      "id": "DeepSeek-V4-Pro-0813",
+      "context_length": 655360,
+      "max_output_tokens": 384000,
+      "input_modalities": ["text"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high"]
+      }
+    },
+    {
+      "id": "GLM-5.4",
+      "context_length": 1048576,
+      "max_output_tokens": 128000,
+      "input_modalities": ["text", "image"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    },
+    {
+      "id": "GLM-5.3-Flash",
+      "context_length": 1048576,
+      "max_output_tokens": 128000,
+      "input_modalities": ["text", "image", "video"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    },
+    {
+      "id": "GLM-5.3",
+      "context_length": 524288,
+      "max_output_tokens": 128000,
+      "input_modalities": ["text"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    },
+    {
+      "id": "Kimi K3",
+      "context_length": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": ["text", "image"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    },
+    {
+      "id": "MiMo-V2.6-Pro",
+      "context_length": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": ["text", "image"],
+      "reasoning": { "supported": true, "control": "toggle" }
+    },
+    {
+      "id": "MiMo-V2.6-Flash",
+      "context_length": 1048576,
+      "max_output_tokens": 131072,
+      "input_modalities": ["text", "image"],
+      "reasoning": { "supported": true, "control": "toggle" }
+    },
+    {
+      "id": "Qwen4-35B-A3B-Uncensored",
+      "context_length": 262144,
+      "max_output_tokens": 65536,
+      "input_modalities": ["text", "image"],
+      "reasoning": {
+        "supported": true,
+        "control": "effort",
+        "supported_efforts": ["max", "high", "low"]
+      }
+    }
+  ]
+}

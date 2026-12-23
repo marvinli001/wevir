@@ -3,6 +3,8 @@ import {
   DEEPSEEK_RESPONSES_BASE_URL,
   effectiveCompat,
   isBailianHost,
+  isNokeepHost,
+  isOpenferenceHost,
   isXaiHost,
   routeOf,
   validateProvider,
@@ -21,6 +23,21 @@ const compatible = (patch: Partial<GatewayProvider>): GatewayProvider => ({
 });
 
 describe('routeOf', () => {
+  it('Nokeep 与 Openference 的专属默认值只匹配其 HTTPS /v1 地址', () => {
+    expect(isNokeepHost('https://nokeep.ai/v1')).toBe(true);
+    expect(isNokeepHost('https://nokeep.ai/v1/')).toBe(true);
+    expect(isNokeepHost('https://api.nokeep.ai/v1')).toBe(false);
+    expect(isNokeepHost('http://nokeep.ai/v1')).toBe(false);
+    expect(isNokeepHost('https://nokeep.ai/v2')).toBe(false);
+    expect(isOpenferenceHost('https://api.openference.com/v1')).toBe(true);
+    expect(isOpenferenceHost('https://api.openference.com/v1/')).toBe(true);
+    expect(isOpenferenceHost('https://openference.com/v1')).toBe(false);
+    expect(isOpenferenceHost('https://api.openference.com.evil.test/v1')).toBe(false);
+    expect(isOpenferenceHost('https://api.openference.com/v2')).toBe(false);
+    expect(isOpenferenceHost('https://api.openference.com/v1?proxy=1')).toBe(false);
+    expect(isOpenferenceHost('https://api.openference.com:8443/v1')).toBe(false);
+  });
+
   it('deepseek-official → Responses 透传到 DeepSeek 官方地址，不用 Provider 的 baseURL（那是 dsh 的 Messages 地址）', () => {
     const provider: GatewayProvider = {
       id: 'deepseek-official',
