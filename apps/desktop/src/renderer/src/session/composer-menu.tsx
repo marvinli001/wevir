@@ -1,7 +1,9 @@
+// 高亮交互参照 kuratlielia/uiarc registry/components/command-palette/command-palette.tsx
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli
 // 输入框上方的菜单（U33，照 T3 Code 的 ComposerCommandMenu，MIT，ec1313c；外形照 Codex 桌面端的斜杠菜单）：斜杠命令、命令
 // 的二级菜单与 @ 提及共用。焦点一直在输入框里（上下键、回车、Tab、Esc 由输入框处理），菜单只画列表；指针悬停换高亮，按下
-// 时不抢焦点。高亮是一块单独的指示（照 Arc command-palette 的 highlight，components/glide.tsx 的 useSelectionIndicator）：上下键
-// 与指针换项时 snap 弹簧滑过去，第一次出现时跳到位、只淡入。
+// 时不抢焦点。高亮是一块单独的指示（照 Arc command-palette 的 highlight，components/glide.tsx 的 useSelectionIndicator）：键盘换项
+// 直接定位，指针换项滑动，首次只淡入。
 
 import { cn } from 'cn';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -94,7 +96,7 @@ export function ComposerMenu({
         <span
           ref={indicator}
           aria-hidden
-          className="glide-mark rounded-lg bg-muted opacity-0 data-shown:opacity-100"
+          className="glide-mark [--arc-duration-glide:var(--arc-duration-press)] rounded-lg bg-muted opacity-0 data-shown:opacity-100"
         />
         {entries.length === 0 ? (
           <p className="px-2 py-2.5 text-xs text-muted-foreground">{empty}</p>

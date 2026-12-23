@@ -1,8 +1,8 @@
-// 样式来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/toast-stack/toast-stack.module.css · MIT License · Copyright (c) 2026 Elia Kuratli
-// 叠放的布局改写自 kuratlielia/arc-library registry/components/toast-stack/toast-stack.tsx 的 layoutStack
-// （MIT License，Copyright (c) 2026 Elia Kuratli，来源提交 fff39c044c6e3b86006e3a6acc9a32a821a80d99）。
+// 样式来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/toast-stack/toast-stack.module.css · MIT License · Copyright (c) 2026 Elia Kuratli
+// 叠放的布局改写自 kuratlielia/uiarc registry/components/toast-stack/toast-stack.tsx 的 layoutStack
+// （MIT License，Copyright (c) 2026 Elia Kuratli，来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b）。
 // 由 Wevir 修改：不用 motion，通知区量出各卡片的高度、把位置与缩放写进卡片的 CSS 变量，平移、缩放、高度走 theme.css 的
-// snap 弹簧；卡片仍由各自的组件挂在通知区里（连接、动作结果、会话通知），按出现的先后排；没有滑动关闭与点按展开。
+// 平滑过渡；卡片仍由各自的组件挂在通知区里（连接、动作结果、会话通知），按出现的先后排；没有滑动关闭与点按展开。
 
 import { cn } from 'cn';
 import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert, X } from 'lucide-react';
@@ -17,16 +17,17 @@ import {
 } from 'react';
 import { IconButton } from '@/components/icon-button';
 import { t } from '@/i18n';
+import { motionTokens } from '@/lib/motion-tokens';
 import styles from './ui/toast.module.css';
 
-/** 离场动画的时长（与 className 里的 duration-150 一致），动画事件没来时按它卸载。 */
-const EXIT_MS = 160;
+/** CSS 动画结束事件没来时也卸载。 */
+const EXIT_MS = motionTokens.duration.fast * 1000;
 
 /** 收起时后面的卡片各露出多少（px）、各缩小多少；最多叠几张（再往后的隐藏）；展开时卡片之间的间距。 */
-const PEEK = 10;
+const PEEK = 14;
 const STEP = 0.05;
 const VISIBLE = 3;
-const GAP = 8;
+const GAP = 12;
 
 /** 前面的图标：进行中是转动的圈，完成是对勾，出错是警示，等用户处理（U31 的审批、提问）是提醒。 */
 export type ToastTone = 'progress' | 'success' | 'danger' | 'attention';
@@ -180,7 +181,7 @@ export function Toast({
           ? CircleAlert
           : LoaderCircle;
   return (
-    // 外层是叠放的位置（通知区写的 --toast-*，snap 弹簧），里层是卡片本身与入场、离场动画，两边的过渡与动画互不干扰。
+    // 外层是叠放的位置（通知区写的 --toast-*，平滑过渡），里层是卡片本身与入场、离场动画，两边的过渡与动画互不干扰。
     // biome-ignore lint/a11y/noStaticElementInteractions: 指针与焦点的事件只为暂停自动关闭计时，卡片是 status / alert，本身不是控件。
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
@@ -189,7 +190,7 @@ export function Toast({
       data-toast
       data-toast-seq={seq.current}
       data-closing={open ? undefined : ''}
-      className="pointer-events-auto absolute inset-x-0 bottom-0 h-(--toast-h,auto) origin-top translate-y-(--toast-y,0) scale-(--toast-scale,1) transition-[translate,scale,height,opacity] duration-(--spring-snap-duration) ease-spring-snap data-hidden:opacity-0"
+      className="pointer-events-auto absolute inset-x-0 bottom-0 h-(--toast-h,auto) origin-top translate-y-(--toast-y,0) scale-(--toast-scale,1) transition-[translate,scale,height,opacity] duration-(--arc-duration-spring) ease-(--arc-ease-spring) data-hidden:opacity-0"
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -203,7 +204,7 @@ export function Toast({
       <div ref={card} className={cn(styles.card, !open && styles.closing)}>
         <div
           data-toast-body
-          className="flex items-start gap-2.5 py-3 pr-2.5 pl-3.5 transition-opacity duration-150 ease-smooth in-data-tucked:opacity-0"
+          className="flex items-start gap-2.5 py-3 pr-2.5 pl-3.5 transition-opacity duration-(--arc-duration-fast) ease-smooth in-data-tucked:opacity-0"
         >
           <Icon
             aria-hidden
@@ -221,8 +222,8 @@ export function Toast({
           </div>
           <IconButton
             label={t('common.close')}
-            size="icon-xs"
-            className="-my-0.5 shrink-0 text-muted-foreground"
+            size="icon-sm"
+            className="-my-1.5 -mr-1 shrink-0 text-muted-foreground"
             onClick={onClose}
           >
             <X />

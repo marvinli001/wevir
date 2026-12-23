@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEMABLE_TOKENS } from '@wevir/protocol';
 import { expect, it } from 'vitest';
+import { motionTokens } from '../lib/motion-tokens';
 
 const ui = fileURLToPath(new URL('../components/ui/', import.meta.url));
 const design = ['arc-tokens.css', 'tokens.css', 'theme.css'].map((file) =>
@@ -44,4 +45,14 @@ it('Arc 组件只引用已定义的设计令牌、公开主题色与原语的几
     }
   }
   expect(errors).toEqual([]);
+});
+
+it('Arc 的 CSS 时长与组件计时器一致，减弱动效时归零', () => {
+  const css = readFileSync(new URL('./arc-tokens.css', import.meta.url), 'utf8');
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  for (const [name, seconds] of Object.entries(motionTokens.duration)) {
+    const variable = `--arc-duration-${name}`;
+    expect(css).toContain(`${variable}: ${seconds * 1000}ms;`);
+    expect(reduced).toContain(`${variable}: 0s;`);
+  }
 });

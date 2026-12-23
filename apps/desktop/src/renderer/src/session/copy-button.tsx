@@ -1,15 +1,12 @@
 import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CopyGlyph } from '@/components/copy-glyph';
+import { COPIED_MS, CopyGlyph } from '@/components/copy-glyph';
 import { IconButton, type IconButtonProps } from '@/components/icon-button';
 import { t } from '@/i18n';
 import { platformApi } from '@/platform/platform';
 
-/** 复制结果的停留时长。 */
-const FEEDBACK_MS = 1500;
-
 /**
- * 复制一段文字（U36，消息的“复制”）：点了之后 1.5 s 内显示对勾，复制图标与对勾之间有过渡（components/copy-glyph.tsx）；
+ * 复制一段文字（U36，消息的“复制”）：点了之后 1.8 s 内显示对勾，复制图标与对勾之间有过渡（components/copy-glyph.tsx）；
  * 失败时同一段时间里显示警示图标，并通过 aria-live 读出结果。
  */
 export function CopyButton({
@@ -27,7 +24,7 @@ export function CopyButton({
   const flash = (next: 'copied' | 'failed') => {
     window.clearTimeout(timer.current);
     setState(next);
-    timer.current = window.setTimeout(() => setState('idle'), FEEDBACK_MS);
+    timer.current = window.setTimeout(() => setState('idle'), COPIED_MS);
   };
   const copy = () => {
     platformApi()

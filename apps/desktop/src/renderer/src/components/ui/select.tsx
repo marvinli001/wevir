@@ -1,5 +1,5 @@
-// 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/select/select.tsx
-// 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli
+// 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/select/select.tsx
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli
 
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { cn } from 'cn';
@@ -7,7 +7,6 @@ import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import menu from './dropdown-menu.module.css';
 import field from './field.module.css';
-import { MenuHighlight } from './menu-highlight';
 import styles from './select.module.css';
 
 export interface SelectOption<Value extends string = string> {
@@ -60,7 +59,11 @@ export function Select<Value extends string>({
         className={cn(field.field, styles.trigger, className)}
         {...rest}
       >
-        {selected?.icon !== undefined && <span className={styles.icon}>{selected.icon}</span>}
+        {selected?.icon !== undefined && (
+          <span aria-hidden className={styles.icon}>
+            {selected.icon}
+          </span>
+        )}
         <SelectPrimitive.Value className={styles.value} />
         <SelectPrimitive.Icon className={styles.chevron}>
           <ChevronDownIcon aria-hidden className="size-4" />
@@ -79,7 +82,6 @@ export function Select<Value extends string>({
             className={cn(menu.popup, styles.popup, popupClassName)}
           >
             <SelectPrimitive.List className={menu.list}>
-              <MenuHighlight />
               {options.map((option) => (
                 <SelectPrimitive.Item
                   key={option.value}
@@ -87,7 +89,11 @@ export function Select<Value extends string>({
                   data-slot="select-item"
                   className={cn(menu.item, menu.choice)}
                 >
-                  {option.icon !== undefined && <span className={styles.icon}>{option.icon}</span>}
+                  {option.icon !== undefined && (
+                    <span aria-hidden className={styles.icon}>
+                      {option.icon}
+                    </span>
+                  )}
                   <span className={styles.copy}>
                     <SelectPrimitive.ItemText className={styles.value}>
                       {option.label}

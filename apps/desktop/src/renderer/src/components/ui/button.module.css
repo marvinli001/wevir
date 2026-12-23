@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/button/button.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/button/button.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .button {
     position: relative;
@@ -8,8 +8,10 @@
     min-width: 0;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
-    padding-inline: 0.625rem;
+    gap: var(--arc-space-2);
+    padding-inline: var(--arc-space-4);
+    letter-spacing: 0;
+    touch-action: manipulation;
     border: 1px solid transparent;
     border-radius: var(--arc-radius-control);
     font-size: var(--arc-text-sm);
@@ -33,13 +35,11 @@
     [data-disabled],
     [aria-disabled="true"]
   ) {
-    scale: var(--press-scale);
+    scale: var(--arc-press-scale);
     transition-duration:
       var(--arc-duration-fast), var(--arc-duration-fast), var(--arc-duration-fast),
-      var(--arc-duration-fast), var(--arc-duration-fast), var(--press-duration);
-    transition-timing-function:
-      var(--arc-ease-standard), var(--arc-ease-standard), var(--arc-ease-standard),
-      var(--arc-ease-standard), var(--arc-ease-standard), var(--press-ease);
+      var(--arc-duration-fast), var(--arc-duration-fast), var(--arc-duration-instant);
+    transition-timing-function: var(--arc-ease-standard);
   }
   :where(:root:not([data-pointer-focus])) .button:focus-visible {
     border-color: var(--arc-focus-outline);
@@ -72,7 +72,7 @@
   .destructive {
     background: var(--arc-surface);
     color: var(--arc-surface-foreground);
-    border-color: var(--arc-border);
+    border-color: color-mix(in oklab, var(--arc-border) 65%, var(--arc-surface));
   }
   .secondary {
     background: var(--arc-secondary);
@@ -88,23 +88,41 @@
     color: var(--arc-accent);
     text-underline-offset: 4px;
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .default:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
-      opacity: 0.91;
-      box-shadow: var(--arc-shadow-resting);
+      background: color-mix(
+        in oklab,
+        var(--arc-accent),
+        var(--arc-hover-ink) var(--arc-hover-step)
+      );
     }
-    .outline:hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
-    .secondary:hover:not(:disabled, [data-disabled], [aria-disabled="true"]),
+    :is(.outline, .destructive, .ghost):hover:not(
+        :disabled,
+        [data-disabled],
+        [aria-disabled="true"]
+      ) {
+      background: color-mix(
+        in oklab,
+        var(--arc-surface),
+        var(--arc-hover-ink) calc(var(--arc-hover-step) / 2)
+      );
+    }
+    :is(.outline, .destructive):hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
+      border-color: color-mix(
+        in oklab,
+        var(--arc-border),
+        var(--arc-hover-ink) var(--arc-hover-step)
+      );
+    }
+    .secondary:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
+      background: color-mix(
+        in oklab,
+        var(--arc-secondary),
+        var(--arc-hover-ink) calc(var(--arc-hover-step) / 2)
+      );
+    }
     .ghost:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
       color: var(--arc-hover-foreground);
-      background: var(--arc-hover);
-    }
-    .outline:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
-      box-shadow: var(--arc-shadow-resting);
-    }
-    .destructive:hover:not(:disabled, [data-disabled], [aria-disabled="true"]) {
-      border-color: var(--arc-danger);
-      background: var(--arc-surface-muted);
     }
     .link:hover {
       text-decoration: underline;
@@ -131,8 +149,13 @@
   .size-icon-lg {
     height: var(--arc-control-height-lg);
   }
-  .size-xs,
+  .size-lg {
+    padding-inline: var(--arc-space-5);
+  }
   .size-sm {
+    padding-inline: var(--arc-space-3);
+  }
+  .size-xs {
     gap: 0.25rem;
     padding-inline: 0.5rem;
   }
@@ -175,7 +198,7 @@
     display: grid;
     place-items: center;
     opacity: 0;
-    scale: 0.65;
+    scale: 0.7;
     transition:
       opacity var(--arc-duration-fast),
       scale var(--arc-duration-press) var(--arc-ease-press);
@@ -187,6 +210,7 @@
   }
   .button[aria-busy="true"] .label {
     opacity: 0;
+    transition-duration: var(--arc-duration-instant);
   }
   .spinner {
     display: block;
@@ -202,6 +226,17 @@
   @keyframes spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+  @media (pointer: coarse) {
+    .button {
+      min-height: 44px;
+    }
+    :is(.size-icon, .size-icon-xs, .size-icon-sm, .size-icon-lg) {
+      min-width: 44px;
+    }
+    :is(.size-icon-xs, .size-icon-sm)::after {
+      content: none;
     }
   }
 }

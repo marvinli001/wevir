@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: MIT
-// 改写自 kuratlielia/arc-library registry/components/slot-text/slot-text.tsx
-// 来源提交 fff39c044c6e3b86006e3a6acc9a32a821a80d99
+// 改写自 kuratlielia/uiarc registry/components/slot-text/slot-text.tsx
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b
 // Copyright (c) 2026 Elia Kuratli
-// 由 Wevir 修改：不用 motion，每位数字是一列 0–9，用 CSS 的 translate 过渡滚到新值（snap 弹簧），从右往左每位晚 16 ms；
-// 宽度与基线由下面一层透明的原文决定，读屏、复制与 textContent 读的也是它（滚轮与上层字符都是 CSS 生成内容）；非数字的字符不滚。
+// 只滚动数字，保留原文的基线、复制和读屏内容。滚轮由 CSS 生成，不进入 textContent。
 
 import { cn } from 'cn';
+import { useState } from 'react';
 
-const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-/** 相邻两位开始滚动的间隔（ms）。 */
-const STAGGER_MS = 16;
+function amount(value: string) {
+  return Number(value.replace(/[^\d.-]/g, ''));
+}
 
-/**
- * 数字变化时逐位滚过去（照 Arc 的 slot-text）：`value` 是已经格式化好的文字（千分位、单位、百分号都可以），其中的数字
- * 各自是一列滚轮，其余字符原样显示。位置从右往左对齐，位数变了时新增的位直接出现。第一次显示不滚。
- */
+/** 只排出两位数字之间经过的格子，进位时 9 和 0 相邻。 */
+function strip(from: string | undefined, to: string, rising: boolean) {
+  if (!from || !/\d/.test(from) || from === to) return to;
+  const start = Number(rising ? from : to);
+  const end = Number(rising ? to : from);
+  const steps = (end - start + 10) % 10;
+  return Array.from({ length: steps + 1 }, (_, i) => (start + i) % 10).join('\n');
+}
+
 export function RollingNumber({ value, className }: { value: string; className?: string }) {
+  const [frame, setFrame] = useState({ value, previous: value });
+  if (frame.value !== value) setFrame({ value, previous: frame.value });
+  const rising = amount(value) >= amount(frame.previous);
+  const previous = Array.from(frame.previous);
   const chars = Array.from(value);
+  const first = chars.findIndex((char) => /\d/.test(char));
   return (
     <span className={cn('relative inline-block whitespace-nowrap tabular-nums', className)}>
       <span className="text-transparent">{value}</span>
@@ -26,20 +36,27 @@ export function RollingNumber({ value, className }: { value: string; className?:
       >
         {chars.map((char, index) => {
           const fromEnd = chars.length - 1 - index;
-          const digit = DIGITS.indexOf(char);
-          return digit < 0 ? (
-            <span
-              key={`c${fromEnd}`}
-              data-char={char}
-              className="before:content-[attr(data-char)]"
-            />
-          ) : (
-            <span key={`d${fromEnd}`} className="h-full overflow-hidden">
+          if (!/\d/.test(char)) {
+            return (
               <span
-                className="digit-reel transition-[translate] duration-(--spring-snap-duration) ease-spring-snap"
+                key={`c${fromEnd}`}
+                data-char={char}
+                className="before:content-[attr(data-char)]"
+              />
+            );
+          }
+          const digits = strip(previous.at(-1 - fromEnd), char, rising);
+          return (
+            <span
+              key={`d${fromEnd}-${char}`}
+              className="h-full overflow-hidden [mask-image:linear-gradient(transparent,currentColor_12%,currentColor_88%,transparent)]"
+            >
+              <span
+                className="digit-reel"
+                data-strip={digits}
+                data-falling={!rising || undefined}
                 style={{
-                  translate: `0 ${digit * -10}%`,
-                  transitionDelay: `${fromEnd * STAGGER_MS}ms`,
+                  animationDuration: digits.length > 1 ? `${600 + (index - first) * 70}ms` : '0s',
                 }}
               />
             </span>

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// 改写自 kuratlielia/arc-library registry/components/floating-button-group/floating-button-group.tsx 与
+// 改写自 kuratlielia/uiarc registry/components/floating-button-group/floating-button-group.tsx 与
 // registry/components/tabs/tabs.tsx（共享高亮与选中指示）
-// 来源提交 fff39c044c6e3b86006e3a6acc9a32a821a80d99
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b
 // Copyright (c) 2026 Elia Kuratli
-// 由 Wevir 修改：不用 motion 的 layoutId，量出目标按钮相对容器的位置写进 CSS 变量，平移与宽高走 theme.css 的 snap 弹簧；
+// 由 Wevir 修改：不用 motion 的 layoutId，量出目标按钮相对容器的位置写进 CSS 变量，平移与宽高用 resize 弹簧；
 // 第一次出现时跳到位、只淡入；颜色与圆角用 Wevir 的令牌，减弱动效时由全局规则瞬时完成。
 
 import { cn } from 'cn';
@@ -93,7 +93,7 @@ export function GlideGroup({ className, children, ...props }: ComponentProps<'di
     shown.current = true;
     highlight.dataset.shown = '';
   }, []);
-  const show = (target: EventTarget | null) => {
+  const show = (target: EventTarget | null, instant = false) => {
     const container = root.current;
     const highlight = mark.current;
     if (!container || !highlight || !(target instanceof Element)) return;
@@ -107,19 +107,21 @@ export function GlideGroup({ className, children, ...props }: ComponentProps<'di
     )
       return;
     active.current = button;
-    place();
+    place(instant);
   };
-  const hide = () => {
+  const hide = useCallback(() => {
     active.current = null;
     shown.current = false;
     delete mark.current?.dataset.shown;
-  };
+  }, []);
 
   useLayoutEffect(() => {
     const container = root.current;
     const highlight = mark.current;
     if (!container || !highlight) return;
     container.setAttribute(GROUP_SCOPE, '');
+    // Tooltip 的 portal 会沿 React 树冒泡，离开按钮组要以实际 DOM 边界为准。
+    container.addEventListener('pointerleave', hide);
     const observed = new Set<Element>();
     const resize = new ResizeObserver(() => place(true));
     const observe = (element: Element | null) => {
@@ -147,9 +149,10 @@ export function GlideGroup({ className, children, ...props }: ComponentProps<'di
       container.removeEventListener('scroll', onScroll, { capture: true });
       document.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', onScroll);
+      container.removeEventListener('pointerleave', hide);
       container.removeAttribute(GROUP_SCOPE);
     };
-  }, [place]);
+  }, [hide, place]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 指针与焦点的事件只为移动高亮，组本身不是控件。
@@ -159,10 +162,9 @@ export function GlideGroup({ className, children, ...props }: ComponentProps<'di
       onPointerOver={(event: PointerEvent) => {
         if (event.pointerType === 'mouse') show(event.target);
       }}
-      onPointerLeave={hide}
       onFocus={(event: FocusEvent) => {
         if (event.target instanceof Element && event.target.matches(':focus-visible'))
-          show(event.target);
+          show(event.target, true);
       }}
       onBlur={(event: FocusEvent<HTMLDivElement>) => {
         if (!event.currentTarget.contains(event.relatedTarget)) hide();
@@ -222,7 +224,10 @@ export function useSelectionIndicator(
         delete highlight.dataset.shown;
         return;
       }
-      placeMark(highlight, container, item, instant || !placed.current);
+      const keyboard =
+        item.matches(':focus-visible, :has(:focus-visible)') ||
+        (item.matches('[role="option"]') && !item.matches(':hover'));
+      placeMark(highlight, container, item, instant || keyboard || !placed.current);
       placed.current = true;
       highlight.dataset.shown = '';
     };

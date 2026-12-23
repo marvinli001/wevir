@@ -1,8 +1,17 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/context-menu/context-menu.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/context-menu/context-menu.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .menu {
-    min-width: min(12rem, var(--available-width));
+    min-width: min(13rem, var(--available-width));
+    max-height: min(300px, var(--available-height));
+    padding: 5px;
     width: max-content;
+  }
+  .menu [role^="menuitem"]:active:not([data-disabled]) {
+    background: color-mix(in oklab, var(--arc-foreground) 5%, transparent);
+  }
+  .menu [data-slot="menu-highlight"] {
+    --arc-duration-glide: var(--arc-duration-instant);
+    --arc-ease-glide: var(--arc-ease-standard);
   }
 }

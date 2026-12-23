@@ -1,15 +1,10 @@
-import { Button } from '@/components/ui/button';
-// 当前按钮外观取自 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/button/button.module.css
-// SPDX-License-Identifier: MIT
-// 改写自 kuratlielia/arc-library registry/components/button/button.tsx 与 button.module.css（primary 变体、按压、图标换场与加载）
-// 来源提交 fff39c044c6e3b86006e3a6acc9a32a821a80d99
-// Copyright (c) 2026 Elia Kuratli
-// 由 Wevir 修改：不用 motion 与 CSS modules，只留输入框主按钮要的圆形图标按钮。几个图标叠在同一格里用 CSS 过渡换场（Arc 的
-// iconIn / iconOut：缩到 60%、糊 2 px、淡出 160 ms，进来的走 press 弹簧），按压用 theme.css 的 pressable（图标按钮按 Arc
-// 缩到 96%），加载圈是 components/spinner.tsx 那一份；颜色用 Wevir 的令牌，减弱动效由 index.css 末尾的全局规则瞬时完成。
+// 改写自 kuratlielia/uiarc registry/components/button/button.tsx 与 button.module.css
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli
+// 圆形主按钮沿用 Wevir 的 Button，图标在同一格里换场。
 
 import { cn } from 'cn';
 import { ArrowUp, Square } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { t } from '@/i18n';
 import { composerPrefs, sendKeyLabel } from './composer-prefs';
@@ -27,17 +22,17 @@ const ACTION_LABELS = {
 
 type Glyph = 'send' | 'stop' | 'loading';
 
-/** 叠在同一格里的一个图标：在场时走 press 弹簧回到原样，离场时缩小、糊掉、淡出。 */
+/** 叠在同一格里的一个图标：进入时从 85% 放大，离开时快速淡出。 */
 function Phase({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
     <span
       aria-hidden
       data-on={on || undefined}
       className={cn(
-        'flex items-center justify-center transition-[opacity,scale,filter]',
+        'flex items-center justify-center transition-[opacity,scale]',
         on
-          ? 'duration-(--spring-press-duration) ease-spring-press'
-          : 'scale-60 opacity-0 blur-[2px] duration-160 ease-smooth',
+          ? 'duration-(--arc-duration-press) ease-(--arc-ease-press)'
+          : 'scale-85 opacity-0 duration-(--arc-duration-instant) ease-smooth',
       )}
     >
       {children}
@@ -45,10 +40,7 @@ function Phase({ on, children }: { on: boolean; children: React.ReactNode }) {
   );
 }
 
-/**
- * 输入框的主按钮（照 Arc 的 primary 按钮）：前景色的实心圆，悬停略淡并带一层静止阴影，按下更淡、缩到 96%。发送与停止之间
- * 图标原地换场；`loading`（消息已交出、Host 还没接住，例如新会话正在启动引擎）时换成加载圈，按钮仍可聚焦、点了不起作用。
- */
+/** 等待 Host 接收消息时保留焦点，阻止重复发送。 */
 export function ComposerButton({
   action,
   loading = false,

@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/drawer/drawer.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/drawer/drawer.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .sheet {
     position: fixed;
@@ -17,6 +17,9 @@
     transition:
       transform var(--arc-duration-spring) var(--arc-ease-spring),
       opacity var(--arc-duration-fast) var(--arc-ease-standard);
+  }
+  .sheet[data-ending-style] {
+    transition-duration: var(--arc-duration-exit);
   }
   .sheet[data-side="right"],
   .sheet[data-side="left"] {

@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/select/select.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/select/select.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .trigger {
     position: relative;
@@ -13,7 +13,7 @@
       border-color var(--arc-duration-fast);
   }
   .trigger[data-popup-open] {
-    border-color: var(--arc-border-strong);
+    border-color: var(--arc-link-accent);
     background: var(--arc-surface-muted);
   }
   .value {
@@ -35,7 +35,7 @@
     height: 1rem;
   }
   .chevron {
-    transition: transform var(--arc-duration-press) var(--arc-ease-press);
+    transition: transform var(--arc-duration-fast) var(--arc-ease-enter);
   }
   .trigger[data-popup-open] .chevron {
     transform: rotate(180deg);
@@ -43,6 +43,7 @@
   .popup {
     width: var(--anchor-width);
     min-width: 10rem;
+    padding: 6px;
   }
   .copy {
     display: grid;
@@ -52,5 +53,22 @@
   .description {
     font-size: var(--arc-text-xs);
     color: var(--arc-text-muted);
+  }
+  .popup [data-highlighted] {
+    background: var(--arc-surface-muted);
+  }
+  .popup [data-selected] {
+    background: var(--arc-accent-soft);
+  }
+  .popup [data-selected][data-highlighted] {
+    background: var(--arc-accent-soft-hover);
+  }
+  .popup [data-slot="select-item"] {
+    border-radius: var(--arc-radius-segment);
+  }
+  @media (pointer: coarse) {
+    .trigger {
+      min-height: 44px;
+    }
   }
 }

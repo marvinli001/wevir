@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/dropdown-menu/dropdown-menu.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/dropdown-menu/dropdown-menu.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .positioner {
     position: relative;
@@ -19,12 +19,12 @@
     border-radius: var(--arc-radius-popup);
     background: var(--arc-surface-raised);
     color: var(--arc-raised-foreground);
-    box-shadow: var(--arc-shadow-floating);
+    box-shadow: var(--arc-shadow-raised);
     outline: none;
     transform-origin: var(--transform-origin);
     transition:
       opacity var(--arc-duration-fast) var(--arc-ease-enter),
-      transform var(--arc-duration-spring) var(--arc-ease-spring);
+      transform var(--arc-duration-fast) var(--arc-ease-enter);
   }
   .popup[data-starting-style] {
     opacity: 0;
@@ -62,7 +62,7 @@
   }
   .menu {
     width: var(--anchor-width);
-    min-width: 8rem;
+    min-width: min(11rem, var(--available-width));
   }
   .submenu {
     width: auto;
@@ -73,12 +73,13 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: var(--arc-control-height-xs);
-    padding: 0.25rem 0.625rem;
+    min-height: 30px;
+    padding: 0 var(--arc-space-2);
+    overflow-wrap: anywhere;
     border-radius: var(--arc-radius-menu-item);
     color: inherit;
     font-size: var(--arc-text-sm);
-    line-height: 1.5;
+    line-height: var(--arc-leading-body);
     user-select: none;
     cursor: default;
     outline: none;
@@ -126,6 +127,8 @@
     padding-inline-end: 1.75rem;
   }
   .highlight {
+    --arc-duration-glide: 90ms;
+    --arc-ease-glide: cubic-bezier(0.2, 0.8, 0.2, 1);
     background: var(--arc-surface-muted);
     border-radius: var(--arc-radius-menu-item);
     opacity: 0;
@@ -141,6 +144,7 @@
     padding-inline-end: 2rem;
   }
   .indicator {
+    color: var(--arc-link-accent);
     position: absolute;
     inset-inline-end: 0.5rem;
     display: flex;
@@ -149,7 +153,7 @@
   }
   .separator {
     height: 1px;
-    margin: 0.25rem 0.375rem;
+    margin: var(--arc-space-1);
     background: var(--arc-border-subtle);
   }
   .label {
@@ -165,5 +169,10 @@
     margin-inline-start: auto;
     font-size: var(--arc-text-xs);
     color: var(--arc-text-muted);
+  }
+  @media (pointer: coarse), (max-width: 640px) {
+    .item {
+      min-height: 44px;
+    }
   }
 }

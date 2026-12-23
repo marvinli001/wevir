@@ -1,5 +1,5 @@
-// 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/dropdown-menu/dropdown-menu.tsx
-// 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli
+// 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/dropdown-menu/dropdown-menu.tsx
+// 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli
 import { cn } from 'cn';
 import { useLayoutEffect, useRef } from 'react';
 import { placeMark } from '@/components/glide';
@@ -54,5 +54,12 @@ export function MenuHighlight() {
       list.removeAttribute(SCOPE);
     };
   }, []);
-  return <span ref={ref} aria-hidden className={cn('glide-mark', styles.highlight)} />;
+  return (
+    <span
+      ref={ref}
+      data-slot="menu-highlight"
+      aria-hidden
+      className={cn('glide-mark', styles.highlight)}
+    />
+  );
 }

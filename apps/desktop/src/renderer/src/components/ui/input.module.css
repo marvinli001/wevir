@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/input/input.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/input/input.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .input {
     height: var(--arc-control-height-md);
@@ -21,7 +21,7 @@
     display: flex;
     align-items: center;
     padding-inline: var(--arc-space-3);
-    font-size: var(--arc-text-sm);
+    font-size: var(--arc-text-field);
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
@@ -30,5 +30,10 @@
   }
   .numberField[data-rolling-value] input:not(:focus) {
     color: transparent;
+  }
+  @media (pointer: coarse) {
+    .input {
+      min-height: 44px;
+    }
   }
 }

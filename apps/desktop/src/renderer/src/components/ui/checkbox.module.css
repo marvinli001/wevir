@@ -1,5 +1,5 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/checkbox/checkbox.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/checkbox/checkbox.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .box {
     position: relative;
@@ -37,7 +37,8 @@
     border-color: var(--arc-text-muted);
   }
   .box:active:not(:disabled, [data-disabled], [aria-disabled="true"]) {
-    scale: 0.95;
+    scale: var(--arc-press-scale);
+    transition-duration: var(--arc-duration-instant);
   }
   :where(:root:not([data-pointer-focus])) .box:focus-visible {
     outline: 1px solid var(--arc-focus-outline);
@@ -51,6 +52,7 @@
     border-color: var(--arc-danger);
   }
   .indicator {
+    animation: fill var(--arc-duration-press) var(--arc-ease-press);
     display: grid;
     place-items: center;
     width: 100%;
@@ -74,9 +76,23 @@
   .box[data-indeterminate] .dash {
     display: inline;
   }
+  @keyframes fill {
+    from {
+      scale: 0.85;
+      opacity: 0;
+    }
+  }
   @keyframes draw {
     from {
       stroke-dashoffset: 1;
+    }
+  }
+  @media (pointer: coarse) {
+    .box::before {
+      content: "";
+      position: absolute;
+      width: 44px;
+      height: 44px;
     }
   }
 }

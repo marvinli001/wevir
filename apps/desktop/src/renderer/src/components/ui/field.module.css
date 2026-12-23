@@ -1,3 +1,5 @@
+/* 改写自 kuratlielia/uiarc registry/components/{input,textarea,select} 的 CSS modules
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 /* 输入框、下拉触发框与多行文本框共用的外框：边框、圆角、表面色、悬停与焦点。 */
 @layer components {
   .field {
@@ -5,11 +7,11 @@
     width: 100%;
     min-width: 0;
     padding-inline: var(--arc-space-3);
-    border: 1px solid var(--arc-border);
+    border: 1px solid var(--arc-border-strong);
     border-radius: var(--arc-radius-control);
     background: var(--arc-surface);
     color: var(--arc-surface-foreground);
-    font-size: var(--arc-text-sm);
+    font-size: var(--arc-text-field);
     line-height: var(--arc-leading-body);
     letter-spacing: var(--arc-tracking-body);
     outline: none;
@@ -20,12 +22,13 @@
   .field::placeholder {
     color: var(--arc-text-muted);
   }
-  .field:where(:hover:not(:disabled, [data-disabled], [aria-disabled="true"])) {
-    border-color: var(--arc-border-strong);
+  @media (hover: hover) and (pointer: fine) {
+    .field:where(:hover:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+      border-color: color-mix(in oklab, var(--arc-text-muted) 70%, var(--arc-border-strong));
+    }
   }
-  :where(:root:not([data-pointer-focus])) .field:focus-visible {
-    border-color: var(--arc-focus-outline);
-    box-shadow: 0 0 0 2px var(--arc-focus-ring);
+  .field:focus:not([aria-invalid="true"]) {
+    border-color: var(--arc-link-accent);
   }
   .field[aria-invalid="true"] {
     border-color: var(--arc-danger);

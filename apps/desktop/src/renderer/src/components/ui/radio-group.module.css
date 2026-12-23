@@ -1,7 +1,8 @@
-/* 来源 https://github.com/kuratlielia/arc-library/blob/8302b52ed9dc79ae7ca699b158a98dfdf09656f7/registry/components/radio-group/radio-group.module.css
- * 来源提交 8302b52ed9dc79ae7ca699b158a98dfdf09656f7 · MIT License · Copyright (c) 2026 Elia Kuratli */
+/* 来源 https://github.com/kuratlielia/uiarc/blob/869eddfb43d9ceb2f51a32478e909944ad494e8b/registry/components/radio-group/radio-group.module.css
+ * 来源提交 869eddfb43d9ceb2f51a32478e909944ad494e8b · MIT License · Copyright (c) 2026 Elia Kuratli */
 @layer components {
   .radio {
+    position: relative;
     display: inline-grid;
     place-items: center;
     width: 1rem;
@@ -21,7 +22,8 @@
     border-color: var(--arc-control-on);
   }
   .radio:active:not(:disabled, [data-disabled], [aria-disabled="true"]) {
-    scale: 0.88;
+    scale: var(--arc-press-scale);
+    transition-duration: var(--arc-duration-instant);
   }
   :where(:root:not([data-pointer-focus])) .radio:focus-visible {
     outline: 1px solid var(--arc-focus-outline);
@@ -40,7 +42,16 @@
   }
   @keyframes arrive {
     from {
-      scale: 0;
+      scale: 0.4;
+      opacity: 0;
+    }
+  }
+  @media (pointer: coarse) {
+    .radio::before {
+      content: "";
+      position: absolute;
+      width: 44px;
+      height: 44px;
     }
   }
 }
