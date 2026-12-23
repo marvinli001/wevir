@@ -282,7 +282,10 @@ describe.skipIf(binary === undefined)(
               sessions.map(async ({ id, events, scope, cwd }) => {
                 const result = await runTurn(adapter, id, '[lookup]', events);
                 expect(result.filter(ofType('tool.finished'))).toMatchObject([
-                  { status: 'completed', output: expect.stringContaining(`${scope}@${cwd}`) },
+                  {
+                    status: 'completed',
+                    output: expect.stringContaining(JSON.stringify(`${scope}@${cwd}`)),
+                  },
                 ]);
                 expect(starts(cwd)).toHaveLength(cached && !shared ? 2 : 1);
                 if (shared) {
