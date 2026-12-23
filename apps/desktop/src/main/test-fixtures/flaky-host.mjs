@@ -6,8 +6,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createLogger, startHost } from '@wevir/host';
-import { EchoAdapter } from '@wevir/runtime-adapter/echo';
 
 const { values } = parseArgs({
   strict: false,
@@ -23,6 +21,9 @@ if (existsSync(join(home, 'crash-on-start'))) {
   process.stderr.write('simulated startup crash\n');
   process.exit(1);
 }
+
+const { createLogger, startHost } = await import('@wevir/host');
+const { EchoAdapter } = await import('@wevir/runtime-adapter/echo');
 
 const host = await startHost({
   home,
