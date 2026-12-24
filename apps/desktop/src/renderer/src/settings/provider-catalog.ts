@@ -10,7 +10,7 @@ export type CatalogGroup = 'global' | 'cn' | 'local';
 export interface CatalogEntry {
   id: string;
   name: PlainMessageKey;
-  logo?: ProviderLogoId;
+  logo: ProviderLogoId;
   group: CatalogGroup;
   /** 建 Provider 的方式；没有的是还没接上的服务。 */
   source?:
@@ -243,6 +243,7 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
   {
     id: 'redpill',
     name: 'provider.catalog.redpill',
+    logo: 'redpill',
     group: 'global',
     source: preset('redpill'),
     keyURL: 'https://www.redpill.ai/dashboard',
@@ -250,6 +251,7 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
   {
     id: 'nokeep',
     name: 'provider.catalog.nokeep',
+    logo: 'nokeep',
     group: 'global',
     source: preset('nokeep'),
     keyURL: 'https://nokeep.ai/console',
@@ -257,6 +259,7 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
   {
     id: 'openference',
     name: 'provider.catalog.openference',
+    logo: 'openference',
     group: 'global',
     source: preset('openference'),
   },
@@ -267,7 +270,13 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
     group: 'local',
     source: preset('local-ollama'),
   },
-  { id: 'custom', name: 'provider.catalog.custom', group: 'local', source: { kind: 'custom' } },
+  {
+    id: 'custom',
+    name: 'provider.catalog.custom',
+    logo: 'openai',
+    group: 'local',
+    source: { kind: 'custom' },
+  },
 ];
 
 /** 首次引导第一行的四个（照维护者 2026-10-14 定的顺序），其余在“更多”里。 */
@@ -286,6 +295,9 @@ export function catalogEntry(id: string): CatalogEntry | undefined {
 const HOST_LOGOS: [RegExp, ProviderLogoId][] = [
   [/^zuv\.wevir\.si$/, 'zuv'],
   [/^ollama\.com$/, 'ollama'],
+  [/^(api|tee)\.redpill\.ai$/, 'redpill'],
+  [/^nokeep\.ai$/, 'nokeep'],
+  [/^api\.openference\.com$/, 'openference'],
   [
     /^[a-z0-9-]+\.(openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)$/,
     'azure',

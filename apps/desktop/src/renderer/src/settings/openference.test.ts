@@ -1,6 +1,6 @@
 import { MethodSchemas } from '@wevir/protocol';
 import { describe, expect, it } from 'vitest';
-import { catalogEntry } from './provider-catalog';
+import { catalogEntry, providerLogo } from './provider-catalog';
 import { newOpenAIForm, toUpsertParams, validateForm } from './provider-form';
 import catalog from './test-fixtures/openference-models.json';
 
@@ -23,6 +23,8 @@ const expectedEfforts: Record<string, string[]> = {
 describe('Openference 模型服务', () => {
   it('目录使用 Openference 名称和官方 Responses 文档，不猜测 Key 地址', () => {
     expect(entry).toMatchObject({ group: 'global', name: 'provider.catalog.openference' });
+    expect(entry.logo).toBe('openference');
+    expect(providerLogo({ kind: 'openai-compatible', baseURL: preset.baseURL })).toBe(entry.logo);
     expect(entry.keyURL).toBeUndefined();
     expect(preset.docsURL).toBe('https://docs.openference.com/api-reference/responses');
   });

@@ -2,11 +2,19 @@
 
 `zuv.svg` 是 Wevir Zuv 自有品牌标志，取自同一维护者的 `wevir-zuv` 提交 `55105bd935b13931713c4df6b0262dd82a0f5d99` 的 `apps/web/src/components/zuv/mark.tsx`（`Mark tile`），使用固定群青 `oklch(0.5 0.24 268)`；经维护者授权用于指认 Zuv API 与订阅来源，不属于下列 LobeHub 图标集。
 
-首次引导与 Provider 列表（`components/provider-logo.tsx`）用的标志，原样取自 [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) 的 npm 包 `@lobehub/icons-static-svg@1.95.1`（`icons/` 目录），文件内容未改（下面注明的浅色版除外）。许可证 MIT，`Copyright (c) 2023 LobeHub`，署名在仓库根目录的 `NOTICE` 第 9 节。各标志是对应公司的商标，只用来指认服务。
+以下三个图标原样取自各服务官网，仅用于识别对应服务，不属于 LobeHub 图标集。
+
+| 文件 | 官网来源 |
+|---|---|
+| `nokeep-color.svg` | [nokeep](https://nokeep.ai/favicon.svg) |
+| `openference-color.svg` | [Openference](https://openference.com/brand/favicon.svg) |
+| `redpill-color.png` | [RedPill](https://www.redpill.ai/apple-touch-icon.png) |
+
+首次引导与 Provider 列表（`components/provider-logo.tsx`）用的其余标志，原样取自 [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) 的 npm 包 `@lobehub/icons-static-svg@1.95.1`（`icons/` 目录），文件内容未改（下面注明的浅色版除外）。许可证 MIT，`Copyright (c) 2023 LobeHub`，署名在仓库根目录的 `NOTICE` 第 9 节。各标志是对应公司的商标，只用来指认服务。
 
 | 文件 | 用于 | sha256 |
 |---|---|---|
-| `openai.svg` | OpenAI | `a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186` |
+| `openai.svg` | OpenAI、ChatGPT 与 OpenAI 兼容服务入口 | `a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186` |
 | `anthropic.svg` | Anthropic | `e833fdfa7e7187a86a05b870925067556a506dcd4239089aed73e1e58c9366a3` |
 | `gemini-color.svg` | Google AI Studio | `8ab0a9bafec11f7e69bcb9fc4ffd8f1bc927d1ddcbbb6ff36dee5ae8b5a9d602` |
 | `meta-color.svg` | Meta Llama | `adf9f2c1a646ccd3a37ca8c2e7e5985d64630cd633f4b95fba393d1d44e0578c` |

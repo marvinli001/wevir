@@ -22,12 +22,15 @@ import kiro from '@/assets/provider-logos/kiro-color.svg';
 import meta from '@/assets/provider-logos/meta-color.svg';
 import minimax from '@/assets/provider-logos/minimax-color.svg';
 import mistral from '@/assets/provider-logos/mistral-color.svg';
+import nokeep from '@/assets/provider-logos/nokeep-color.svg';
 import nova from '@/assets/provider-logos/nova-color.svg';
 import ollama from '@/assets/provider-logos/ollama.svg';
 import openai from '@/assets/provider-logos/openai.svg';
 import opencode from '@/assets/provider-logos/opencode.svg';
+import openference from '@/assets/provider-logos/openference-color.svg';
 import openrouter from '@/assets/provider-logos/openrouter.svg';
 import qwen from '@/assets/provider-logos/qwen-color.svg';
+import redpill from '@/assets/provider-logos/redpill-color.png';
 import stepfun from '@/assets/provider-logos/stepfun-color.svg';
 import tencent from '@/assets/provider-logos/tencentcloud-color.svg';
 import vercel from '@/assets/provider-logos/vercel.svg';
@@ -71,6 +74,9 @@ const LOGOS = {
   zai: { src: zai, mono: true },
   xai: { src: xai, mono: true },
   ollama: { src: ollama, mono: true },
+  nokeep: { src: nokeep, mono: false },
+  openference: { src: openference, mono: false },
+  redpill: { src: redpill, mono: false },
   openrouter: { src: openrouter, mono: true },
   vercel: { src: vercel, mono: true },
   groq: { src: groq, mono: true },

@@ -38,6 +38,10 @@ if (!kimi || !deepseekOpenAI || !ollama) throw new Error('缺少模板');
 
 const upsertSchema = MethodSchemas['provider.upsert'].params;
 
+it('OpenAI 兼容服务入口使用 ChatGPT 标志', () => {
+  expect(catalogEntry('custom')?.logo).toBe(providerLogo({ kind: 'chatgpt' }));
+});
+
 describe('第三方模型思考强度', () => {
   it('自动识别不落库，别名支持自定义档位和固定力度，重新编辑保留选择', () => {
     const form = newOpenAIForm(undefined, []);

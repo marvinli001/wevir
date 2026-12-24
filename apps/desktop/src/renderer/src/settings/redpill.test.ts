@@ -18,8 +18,11 @@ const preset = entry.source.preset;
 describe('RedPill 多模型入口', () => {
   it('国际目录和 Key 入口使用 RedPill', () => {
     expect(entry).toMatchObject({ group: 'global', keyURL: 'https://www.redpill.ai/dashboard' });
-    expect(entry.logo).toBeUndefined();
-    expect(providerLogo({ kind: 'openai-compatible', baseURL: preset.baseURL })).toBeUndefined();
+    expect(entry.logo).toBe('redpill');
+    expect(providerLogo({ kind: 'openai-compatible', baseURL: preset.baseURL })).toBe(entry.logo);
+    expect(providerLogo({ kind: 'openai-compatible', baseURL: 'https://tee.redpill.ai/v1' })).toBe(
+      entry.logo,
+    );
     expect(t(preset.name)).toBe('RedPill');
     expect(preset.note).toBeUndefined();
     expect(preset.docsURL).toBe(

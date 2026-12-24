@@ -18,8 +18,8 @@ const preset = entry.source.preset;
 describe('nokeep 模型服务', () => {
   it('国际目录提供官方 Key 与文档入口，全部语言使用 nokeep 名称', async () => {
     expect(entry).toMatchObject({ group: 'global', keyURL: 'https://nokeep.ai/console' });
-    expect(entry.logo).toBeUndefined();
-    expect(providerLogo({ kind: 'openai-compatible', baseURL: preset.baseURL })).toBeUndefined();
+    expect(entry.logo).toBe('nokeep');
+    expect(providerLogo({ kind: 'openai-compatible', baseURL: preset.baseURL })).toBe(entry.logo);
     expect(t(preset.name)).toBe('nokeep');
     expect(preset.note).toBeUndefined();
     expect(preset.docsURL).toBe('https://nokeep.ai/zh/docs');
