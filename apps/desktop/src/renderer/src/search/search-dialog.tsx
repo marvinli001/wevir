@@ -320,7 +320,7 @@ function SearchPanel() {
           data-search-input
         />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-2.5 pb-1">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-2.5 pb-1 max-sm:flex-col max-sm:items-stretch max-sm:gap-2 max-sm:px-2">
         <SegmentGroup
           value={kind}
           onChange={setKind}
@@ -328,12 +328,17 @@ function SearchPanel() {
           className="max-sm:flex max-sm:flex-wrap"
         >
           {KIND_FILTERS.map((value) => (
-            <Segment key={value} value={value} data-search-kind={value} className="px-2">
+            <Segment
+              key={value}
+              value={value}
+              data-search-kind={value}
+              className="px-2 pointer-coarse:min-h-8 max-sm:min-h-8 max-sm:min-w-fit max-sm:flex-auto max-sm:px-1"
+            >
               {t(KIND_LABELS[value])}
             </Segment>
           ))}
         </SegmentGroup>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="flex items-center gap-1 max-sm:gap-2 sm:ml-auto">
           {workspaceId !== undefined && (
             <Toggle pressed={projectOnly} onChange={setProjectOnly} name="project">
               {t('search.scope.project')}
@@ -409,7 +414,12 @@ function SearchPanel() {
         ))}
         {status}
       </div>
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <div
+        className={cn(
+          'flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t border-border px-4 py-1.5 text-xs text-muted-foreground',
+          notices.length === 0 && 'max-sm:hidden',
+        )}
+      >
         {notices.length > 0 && (
           <span className="mr-auto max-w-full truncate" data-search-notice>
             {notices.map(noticeText).join(' · ')}
@@ -456,6 +466,7 @@ function Toggle({
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
       data-search-toggle={name}
+      className="max-sm:min-h-8 max-sm:flex-1 max-sm:whitespace-normal"
     >
       {children}
     </Button>
@@ -464,7 +475,7 @@ function Toggle({
 
 function KeyHint({ keys, children }: { keys: string; children: ReactNode }) {
   return (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1 max-sm:hidden">
       {children}
       <kbd className="rounded border border-border px-1 font-sans leading-4">{keys}</kbd>
     </span>

@@ -67,7 +67,7 @@ export function ComposerButton({
             disabled={disabled}
             data-composer-action={action}
             onClick={loading ? undefined : onClick}
-            className="rounded-full"
+            className="rounded-full max-sm:min-h-9 max-sm:min-w-9"
           />
         }
       >

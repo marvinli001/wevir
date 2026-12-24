@@ -413,7 +413,7 @@ export function WorkbenchLayout() {
                 'max(0.75rem, calc(max(0.5rem, var(--traffic-lights-inset)) + var(--window-controls-width) + 0.5rem - var(--sidebar-shown)))',
             }}
           >
-            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <div className="flex min-w-0 flex-1 items-baseline gap-2 max-sm:gap-1">
               <h1 className="truncate text-sm font-medium" data-testid="header-title">
                 {header.session ? (
                   <GlyphReveal text={header.title} at={sessionMotion(header.session).titleAt} />
@@ -423,11 +423,13 @@ export function WorkbenchLayout() {
               </h1>
               {header.session && <EngineTrail sessionId={header.session.id} />}
               {header.subtitle && (
-                <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">
+                <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">
                   {header.subtitle}
                 </span>
               )}
-              {header.role && <RoleLabel role={header.role} data-testid="header-role" />}
+              {header.role && (
+                <RoleLabel role={header.role} className="max-sm:hidden" data-testid="header-role" />
+              )}
             </div>
             {!panes && header.homePanes && (
               <div className="flex shrink-0 items-center gap-0.5">
@@ -437,7 +439,7 @@ export function WorkbenchLayout() {
             {panes && (
               <div className="flex shrink-0 items-center gap-0.5">
                 <PaneLaunchers panes={panes} />
-                <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+                <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
                 {rail && (
                   <>
                     <RailToggle
@@ -445,7 +447,7 @@ export function WorkbenchLayout() {
                       shown={railDocked || railOverlay}
                       onToggle={toggleRail}
                     />
-                    <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+                    <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
                   </>
                 )}
                 <OpenTabsMenu open={openTabsOpen} onOpenChange={setOpenTabsOpen} />
@@ -649,7 +651,7 @@ export function WorkbenchLayout() {
 
         {/* 放在最后：盖在侧栏与顶栏的拖动区上面，按钮才点得到（拖动区按文档顺序计算）。 */}
         <WindowControls
-          className="app-drag absolute top-0 left-0 z-(--layer-chrome) h-11 pl-[max(0.5rem,var(--traffic-lights-inset))]"
+          className="workbench-controls app-drag absolute top-0 left-0 z-(--layer-chrome) h-11 pl-[max(0.5rem,var(--traffic-lights-inset))]"
           sidebar={{
             open: sidebarPlan.sidebar !== 'hidden',
             onToggle: () => toggleSidebar(sidebarPlan),

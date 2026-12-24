@@ -63,6 +63,9 @@
   --arc-control-height-sm: 28px;
   --arc-control-height-md: 32px;
   --arc-control-height-lg: 36px;
+  --arc-touch-xs: 32px;
+  --arc-touch-sm: 36px;
+  --arc-touch-size: 44px;
   --arc-tracking-display: -0.03em;
   --arc-tracking-body: -0.005em;
   --arc-leading-display: 1.1;

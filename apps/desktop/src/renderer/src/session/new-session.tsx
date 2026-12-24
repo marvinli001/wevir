@@ -21,11 +21,13 @@ export function NewSessionLayout({ hero, footer }: { hero: ReactNode; footer: Re
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex min-h-full flex-col items-center justify-center px-6 pt-10 pb-6">
+        <div className="flex min-h-full flex-col items-center justify-center px-6 pt-10 pb-6 max-sm:p-3">
           {hero}
         </div>
       </ScrollArea>
-      <div className="mx-auto w-full max-w-content shrink-0 px-6 pb-5">{footer}</div>
+      <div className="mx-auto w-full max-w-content shrink-0 px-6 pb-5 max-sm:px-2.5 max-sm:pb-2.5">
+        {footer}
+      </div>
     </div>
   );
 }

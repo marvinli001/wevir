@@ -805,7 +805,7 @@ export const Composer = memo(function Composer({
           <div
             data-composer-box
             className={cn(
-              'size-full rounded-3xl border border-border bg-card shadow-xs transition-colors',
+              'size-full rounded-3xl border border-border bg-card shadow-xs transition-colors max-sm:rounded-2xl',
               // 首页的焦点只用光束表示（方向稿），会话里的输入框聚焦时描边加深一档。
               !home && 'group-focus-within/composer:border-input',
               dragging && 'border-ring ring-2 ring-ring/30',
@@ -814,7 +814,7 @@ export const Composer = memo(function Composer({
         </Beam>
         {/* 容器名 composer：底栏按输入框自己的宽度收紧（子会话窗格、窄窗口），见权限芯片与插话/排队切换。透明的描边占住底板描边的
             那 1 px，内容的位置与底板对齐。 */}
-        <div className="@container/composer relative col-start-1 row-start-1 min-w-0 rounded-3xl border border-transparent">
+        <div className="@container/composer relative col-start-1 row-start-1 min-w-0 rounded-3xl border border-transparent max-sm:rounded-2xl">
           {dictation.errorKey && (
             <div className="flex items-center gap-2 px-4 pt-3 text-xs">
               <ErrorNote data-testid="composer-dictation-error">{dictation.error}</ErrorNote>
@@ -874,6 +874,7 @@ export const Composer = memo(function Composer({
                 'max-h-60 resize-none rounded-none border-0 bg-transparent px-4 pb-1 shadow-none focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent',
                 // 原语在 md 以上是 text-sm；首页大一档（方向稿 composer-big 比会话的输入框大 1px）。
                 home ? 'min-h-19 pt-4 text-base md:text-base' : 'min-h-13 pt-3.5 text-base',
+                'max-sm:max-h-[min(12rem,30dvh)] max-sm:min-h-11 max-sm:px-3 max-sm:pt-2.5',
               )}
             />
             {ghost !== undefined && (
@@ -883,6 +884,7 @@ export const Composer = memo(function Composer({
                 className={cn(
                   'pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-4 text-base leading-6 text-muted-foreground',
                   home ? 'pt-4' : 'pt-3.5',
+                  'max-sm:px-3 max-sm:pt-2.5',
                 )}
               >
                 <button
@@ -900,9 +902,9 @@ export const Composer = memo(function Composer({
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 px-2.5 pb-2.5 @max-[30rem]/composer:gap-1 @max-[30rem]/composer:px-2 @max-[30rem]/composer:pb-2">
             {!dictationBar && (
-              <div className="flex max-w-full flex-wrap items-center gap-1.5 text-xs">
+              <div className="flex max-w-full flex-wrap items-center gap-1.5 text-xs @max-[30rem]/composer:gap-1">
                 <ComposerPlusMenu
                   commands={commands ?? []}
                   disabled={disabled}
@@ -939,7 +941,8 @@ export const Composer = memo(function Composer({
                 )}
               </div>
             )}
-            <div className="flex min-w-0 flex-auto items-center justify-end gap-1.5">
+            {/* 换行按操作按钮需要的空间判断，长模型名在剩余宽度里省略。 */}
+            <div className="@container/actions flex min-w-0 flex-[1_1_12rem] items-center justify-end gap-1.5 @max-[30rem]/composer:gap-1">
               {dictationBar ? (
                 <DictationBar dictation={dictation} />
               ) : (

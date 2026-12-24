@@ -301,7 +301,7 @@ export function TranscriptView({
           className={cn(
             'mx-auto w-full max-w-content pb-4',
             showChapters ? 'pt-12' : 'pt-6',
-            compact ? 'px-4' : 'px-6',
+            compact ? 'px-4' : 'px-6 max-sm:px-3',
           )}
         >
           {hidden > 0 && (

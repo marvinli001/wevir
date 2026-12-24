@@ -44,8 +44,25 @@
 :root {
   --traffic-lights-inset: 0px;
   --caption-buttons-inset: 0px;
-  /* 紧跟红绿灯的后退、前进与侧栏开关（layout/window-controls.tsx）：三个 28 px 的按钮，间距 2 px。 */
-  --window-controls-width: 88px;
+  --window-control-size: var(--arc-control-height-sm);
+  --window-controls-width: calc(3 * var(--window-control-size) + 0.25rem);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --window-control-size: var(--arc-touch-sm);
+  }
+}
+
+@media (width < 40rem) {
+  :root {
+    --window-controls-width: var(--window-control-size);
+  }
+
+  /* 后退与前进仍在展开的侧栏里。 */
+  .workbench-controls [data-history-nav] {
+    display: none;
+  }
 }
 
 :root[data-traffic-lights] {

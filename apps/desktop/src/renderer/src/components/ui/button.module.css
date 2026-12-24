@@ -230,10 +230,18 @@
   }
   @media (pointer: coarse) {
     .button {
-      min-height: 44px;
+      min-height: var(--arc-touch-size);
+    }
+    .size-xs,
+    .size-icon-xs {
+      --arc-touch-size: var(--arc-touch-xs);
+    }
+    .size-sm,
+    .size-icon-sm {
+      --arc-touch-size: var(--arc-touch-sm);
     }
     :is(.size-icon, .size-icon-xs, .size-icon-sm, .size-icon-lg) {
-      min-width: 44px;
+      min-width: var(--arc-touch-size);
     }
     :is(.size-icon-xs, .size-icon-sm)::after {
       content: none;

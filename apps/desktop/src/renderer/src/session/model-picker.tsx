@@ -134,12 +134,19 @@ export function ModelPicker({
           data-testid="model-picker-fast"
         />
       )}
-      <span ref={anchorRef} className="inline-flex min-w-0 items-center gap-1.5 overflow-hidden">
+      <span
+        ref={anchorRef}
+        className="inline-flex min-w-0 items-center gap-1.5 self-stretch overflow-hidden @max-[30rem]/composer:gap-1"
+      >
         {logo && <ProviderLogo logo={logo} className="size-3.5 shrink-0" />}
         <AccountBadge label={account?.label} size="sm" />
-        <span className="truncate">{name}</span>
+        <span className="truncate" title={name}>
+          {name}
+        </span>
         {(efforts.length > 0 || effectiveEffort !== undefined) && (
-          <EffortChipLabel efforts={efforts} value={effectiveEffort} locked={open} />
+          <span className="shrink-0 @max-[16rem]/actions:hidden">
+            <EffortChipLabel efforts={efforts} value={effectiveEffort} locked={open} />
+          </span>
         )}
         {trailing}
       </span>
@@ -173,9 +180,20 @@ export function ModelPicker({
         data-testid="model-picker"
         data-source={source?.kind ?? 'api'}
         aria-label={t('model.picker.label', { model: name })}
-        render={<Button variant="ghost" size="xs" className="max-w-64 shrink gap-1.5" />}
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="max-w-64 shrink gap-1.5 @max-[30rem]/composer:gap-1 @max-[30rem]/composer:px-1"
+          />
+        }
       >
-        {chip(<ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />)}
+        {chip(
+          <ChevronDown
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground @max-[14rem]/actions:hidden"
+          />,
+        )}
       </PopoverTrigger>
       <PopoverContent
         side="top"

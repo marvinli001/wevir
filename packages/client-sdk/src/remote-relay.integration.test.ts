@@ -5,6 +5,7 @@
 
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import type { RunningHost } from '@wevir/host';
 import { generateKeyPair, type KeyPair } from '@wevir/noise';
 import {
@@ -12,6 +13,7 @@ import {
   type PairingOffer,
   parsePairingUri,
   RELAY_ACCEPT_PARAM,
+  RELAY_MAX_MESSAGE_BYTES,
   RELAY_PATHS,
   type RelayServerMessage,
   relayEndpoint,
@@ -20,7 +22,7 @@ import {
   type WevirEvent,
 } from '@wevir/protocol';
 import { type RelayLimits, RelayServer } from '@wevir/relay';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { type ConnectionState, WevirClient } from './client.js';
 import {
@@ -274,6 +276,29 @@ describe('远程隧道经中继', () => {
     expect(connected[0]?.host.relayUrl).toBe(relayUrl);
     // 直连一条 + 中继一条；中继 WebSocket 只建了一个。
     expect(sockets.filter((ws) => ws.url.startsWith(relayUrl))).toHaveLength(2);
+  });
+
+  it('经中继上传图片，压缩后的每片密文仍在旧 Host 的接收上限内', async () => {
+    const t = await setup();
+    const { host, device, relayUrl } = await pairViaRelay(t);
+    const { client } = await connectRemote(host, device, [
+      relayRoute(TrackedWebSocket, relayUrl, host.routeId),
+    ]);
+    const send = vi.spyOn(sockets.at(-1) as WebSocket, 'send');
+    const bytes = Buffer.alloc(128 * 1024);
+    bytes.write('GIF89a');
+    bytes.writeUInt16LE(1, 6);
+    bytes.writeUInt16LE(1, 8);
+    const data = bytes.toString('base64');
+    const { image } = await client.request('image.upload', { mimeType: 'image/gif', data });
+    expect(send.mock.calls.length).toBeGreaterThan(1);
+    for (const [piece] of send.mock.calls) {
+      if (!(piece instanceof Uint8Array)) throw new Error('expected a binary fragment');
+      expect(deflateRawSync(piece).length).toBeLessThanOrEqual(RELAY_MAX_MESSAGE_BYTES);
+    }
+    await expect(client.request('image.read', { imageId: image.imageId })).resolves.toMatchObject({
+      data,
+    });
   });
 
   it('经中继断网再连：订阅按 seq 补齐，无重复无缺口', async () => {

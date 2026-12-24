@@ -21,7 +21,14 @@ export function sealFrame(
   cipher: CipherState,
   frame: Uint8Array,
   maxFrameLength = MAX_FRAME_LENGTH,
+  fragmentLength = MAX_FRAGMENT_LENGTH,
 ): Uint8Array[] {
+  if (
+    !Number.isInteger(fragmentLength) ||
+    fragmentLength < 1 ||
+    fragmentLength > MAX_FRAGMENT_LENGTH
+  )
+    throw new RangeError('invalid fragment length');
   if (frame.length > maxFrameLength) {
     throw new NoiseError(
       'frame_too_large',
@@ -31,7 +38,7 @@ export function sealFrame(
   const messages: Uint8Array[] = [];
   let offset = 0;
   do {
-    const piece = frame.subarray(offset, offset + MAX_FRAGMENT_LENGTH);
+    const piece = frame.subarray(offset, offset + fragmentLength);
     offset += piece.length;
     const flag = offset < frame.length ? MORE : LAST;
     messages.push(cipher.encryptWithAd(NO_AD, concatBytes(Uint8Array.of(flag), piece)));

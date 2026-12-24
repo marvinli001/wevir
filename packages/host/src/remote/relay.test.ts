@@ -287,6 +287,12 @@ describe('经中继', () => {
     const marker = `PLAINTEXT-${randomBytes(8).toString('hex')}`;
     const sessionId = await createSession(desktop, marker);
     const { remote, device, offer, payload } = await pair();
+    const accept = Buffer.concat(sniffer.captured.toRelay)
+      .toString('latin1')
+      .split(`GET ${RELAY_PATHS.accept}?`)[1]
+      ?.split('\r\n\r\n')[0];
+    expect(accept).toBeDefined();
+    expect(accept).not.toMatch(/permessage-deflate/i);
     // 直连关着：二维码里没有直连地址，只有中继。
     expect(offer.candidates).toEqual([]);
     expect(payload.relayUrl).toBe(sniffer.url);

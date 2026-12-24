@@ -297,6 +297,8 @@ export class RelayClient {
     const ws = new WebSocket(
       relayEndpoint(url, RELAY_PATHS.accept, { [RELAY_ACCEPT_PARAM]: message.id }),
       {
+        // 数据连接只传密文。压缩会让满长分片膨胀，ws 在解压前就会按 maxPayload 断开。
+        perMessageDeflate: false,
         maxPayload: MAX_MESSAGE_LENGTH,
         handshakeTimeout: RELAY_CONNECT_TIMEOUT_MS,
       },

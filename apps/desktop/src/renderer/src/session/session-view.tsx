@@ -1181,7 +1181,7 @@ export function SessionView({
         <div
           className={cn(
             'mx-auto w-full max-w-content',
-            variant === 'pane' ? 'px-4 pb-4' : 'px-6 pb-5',
+            variant === 'pane' ? 'px-4 pb-4' : 'px-6 pb-5 max-sm:px-2.5 max-sm:pb-2.5',
           )}
         >
           {/* 输入框上方的提问、恢复、提示与待发区（U14）：最多占窗口高的 55%，再多在这一块里滚动，消息流不被挤没。 */}

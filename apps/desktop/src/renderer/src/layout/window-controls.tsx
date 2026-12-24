@@ -26,6 +26,7 @@ export function WindowControls({
     <div className={cn('flex items-center gap-0.5', className)}>
       <IconButton
         label={t('layout.back')}
+        data-history-nav
         shortcut={formatShortcut(bindings.back)}
         disabled={!canBack}
         onClick={() => (history.canBack ? history.back() : onBack?.())}
@@ -36,6 +37,7 @@ export function WindowControls({
       </IconButton>
       <IconButton
         label={t('layout.forward')}
+        data-history-nav
         shortcut={formatShortcut(bindings.forward)}
         disabled={!history.canForward}
         onClick={history.forward}

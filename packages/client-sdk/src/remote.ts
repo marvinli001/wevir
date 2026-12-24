@@ -462,6 +462,8 @@ class NoiseTunnel {
       queueMicrotask(() => handlers.onClose(info));
     }
     const send = (this.#ciphers as TransportCiphers).send;
+    // 旧 Host 会与中继协商 permessage-deflate，给压缩后的密文留余量，避免超过 ws 的 65535 字节上限。
+    const fragmentLength = this.route.kind === 'relay' ? 60 * 1024 : undefined;
     const maxFrameLength =
       this.host && compareProtocolVersions(this.host.protocolVersion, '0.199.0') >= 0
         ? MAX_RPC_FRAME_LENGTH
@@ -469,7 +471,7 @@ class NoiseTunnel {
     return {
       send: (text) => {
         if (this.#phase !== 'ready') return;
-        for (const message of sealFrame(send, encoder.encode(text), maxFrameLength))
+        for (const message of sealFrame(send, encoder.encode(text), maxFrameLength, fragmentLength))
           this.#link.send(message);
       },
       close: (code, reason) => this.#link.close(code, reason),
