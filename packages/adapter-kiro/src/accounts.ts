@@ -11,6 +11,7 @@ import {
   AdapterError,
   type EngineAccounts,
 } from '@wevir/runtime-adapter';
+import { KiroClientAuth, type KiroSecretStore } from './client-auth.js';
 import { KiroInstallCancelled, KiroInstaller, kiroArchive, type ManagedKiro } from './install.js';
 import {
   findKiro,
@@ -41,6 +42,7 @@ export const KIRO_SIGN_IN_HINT = 'Sign in to Kiro in Settings > Model services';
 
 export interface KiroAccountsOptions {
   workDir: string;
+  client?: { secrets: KiroSecretStore; stop: () => Promise<void> };
   /** Wevir 下载的 `kiro-cli` 放在哪里，默认 `<workDir>/runtime`。 */
   runtimeDir?: string;
   env?: NodeJS.ProcessEnv;
@@ -124,11 +126,11 @@ interface ActiveLogin {
  * 令牌。登录由设置里的按钮起 `kiro-cli login --use-device-flow` 完成（login.ts），登出是 `kiro-cli logout`。确认登录后用
  * `chat --list-models --format json` 预取模型，随后用会话的列表更新。
  *
- * 只有首个账号：Kiro 把登录存在用户目录下固定的 data.sqlite3 里（macOS `~/Library/Application Support/kiro-cli`），2.36.0 的
- * `KIRO_HOME` 与 `KIRO_DATA_DIR` 都不搬它。
+ * 添加的账号共用 CLI 安装，使用独立的客户端认证，不读写 CLI 的登录库。
  */
 export class KiroAccounts implements EngineAccounts {
   readonly kinds: readonly AccountKind[] = ['kiro'];
+  readonly clientAuth?: KiroClientAuth;
   readonly #options: KiroAccountsOptions;
   readonly #listeners = new Set<(state: AccountState) => void>();
   readonly #installer: KiroInstaller | undefined;
@@ -145,10 +147,18 @@ export class KiroAccounts implements EngineAccounts {
   #installError: string | undefined;
   #login: ActiveLogin | undefined;
   #loginError: string | undefined;
+  #stopping?: Promise<void>;
   #disposed = false;
 
   constructor(options: KiroAccountsOptions) {
     this.#options = options;
+    if (options.client) {
+      this.clientAuth = new KiroClientAuth(
+        options.client.secrets,
+        () => this.#now(),
+        () => this.markSignedOut(),
+      );
+    }
     this.#installer =
       options.installer === undefined ? this.#defaultInstaller() : (options.installer ?? undefined);
   }
@@ -179,8 +189,7 @@ export class KiroAccounts implements EngineAccounts {
   }
 
   /**
-   * 登录：起 `kiro-cli login --use-device-flow`（`option` 选 Builder ID、Google 或 GitHub，缺省 Builder ID），等它给出设备码就
-   * 返回 `signing_in`（带网址与码）。用户授权后 CLI 退出，再检测一次账号并通知。已登录时不调。
+   * 两种登录都在拿到设备码时返回 signing_in，授权完成后重新检测。
    */
   async login(
     kind: AccountKind,
@@ -192,6 +201,7 @@ export class KiroAccounts implements EngineAccounts {
     if (method !== 'device_code') {
       throw new AdapterError('invalid_input', 'Kiro signs in with a device code only');
     }
+    await this.#stopping;
     if (option !== undefined && !isKiroLoginOption(option)) {
       throw new AdapterError('invalid_input', `Unknown Kiro sign-in option: ${option}`);
     }
@@ -210,16 +220,26 @@ export class KiroAccounts implements EngineAccounts {
     this.#login?.flow.cancel();
     this.#login = undefined;
     this.#loginError = undefined;
-    const directory = join(this.#options.workDir, 'login');
-    mkdirSync(directory, { recursive: true });
     let flow: KiroLoginFlow;
     try {
-      flow = await (this.#options.startLogin ?? startKiroLogin)({
-        executable,
-        directory,
-        ...(option !== undefined && { option }),
-      });
+      if (this.clientAuth) {
+        flow = await this.clientAuth.startLogin(option);
+      } else {
+        const directory = join(this.#options.workDir, 'login');
+        mkdirSync(directory, { recursive: true });
+        flow = await (this.#options.startLogin ?? startKiroLogin)({
+          executable,
+          directory,
+          ...(option !== undefined && { option }),
+        });
+      }
     } catch (error) {
+      if (this.clientAuth) {
+        throw new AdapterError(
+          'engine_unavailable',
+          error instanceof Error ? error.message : 'Kiro sign-in failed.',
+        );
+      }
       throw new AdapterError(
         'engine_unavailable',
         `Could not start the Kiro sign-in: ${error instanceof Error ? error.message : String(error)}. You can also run ${state.loginCommand ?? 'kiro-cli login'} in a terminal.`,
@@ -257,6 +277,14 @@ export class KiroAccounts implements EngineAccounts {
    */
   async logout(kind: AccountKind): Promise<AccountState> {
     this.#check(kind);
+    if (this.clientAuth) {
+      this.#login?.flow.cancel();
+      this.#login = undefined;
+      this.#loginError = undefined;
+      this.markSignedOut();
+      await this.#stopping;
+      return this.read(kind, { refresh: true });
+    }
     await this.read(kind);
     const executable = this.#executable;
     if (executable === undefined) {
@@ -374,7 +402,22 @@ export class KiroAccounts implements EngineAccounts {
   }
 
   markSignedOut(): void {
-    if (this.#state === undefined || this.#disposed) return;
+    if (this.#disposed) return;
+    const client = this.#options.client;
+    if (this.clientAuth && client && !this.#stopping) {
+      this.#revision++;
+      this.#abort?.abort();
+      this.#stopping = Promise.all([this.clientAuth.logout(), client.stop()])
+        .then(() => {})
+        .finally(() => {
+          this.#stopping = undefined;
+        });
+      void this.#stopping.catch(() => {
+        this.#loginError = 'Could not sign out of Kiro. Retry sign-out.';
+        this.#emit();
+      });
+    }
+    if (this.#state === undefined) return;
     this.#models = KIRO_DEFAULT_MODELS;
     this.#checkedAt = this.#now();
     const { lastError: _stale, email: _email, ...rest } = this.#state;
@@ -385,7 +428,9 @@ export class KiroAccounts implements EngineAccounts {
   noteSessionModels(configOptions: unknown, models?: unknown): void {
     const next = kiroModels(configOptions, models, this.#models);
     if (next === undefined || this.#disposed) return;
+    const firstCatalog = this.clientAuth && this.#models === KIRO_DEFAULT_MODELS;
     this.#models = next;
+    if (firstCatalog) this.#emit();
   }
 
   async dispose(): Promise<void> {
@@ -396,6 +441,8 @@ export class KiroAccounts implements EngineAccounts {
     this.#login = undefined;
     this.#abort?.abort();
     this.#listeners.clear();
+    await this.#stopping?.catch(() => {});
+    await this.clientAuth?.dispose();
     await Promise.all([...this.#probes].map((run) => run.catch(() => {})));
   }
 
@@ -533,6 +580,11 @@ export class KiroAccounts implements EngineAccounts {
     const isManaged = managed !== undefined && executablePath === managed.path;
     const base = this.#base(customPath, executablePath, isManaged);
     const env = kiroEnv(parent, executablePath);
+    if (this.clientAuth) {
+      for (const key of Object.keys(env)) {
+        if (key.toUpperCase() === KIRO_API_KEY_ENV) delete env[key];
+      }
+    }
     const executable: KiroExecutable = {
       path: executablePath,
       env: isManaged ? managedKiroEnv(env) : env,
@@ -565,6 +617,32 @@ export class KiroAccounts implements EngineAccounts {
     }
     const version = parseKiroVersion(`${versionRun.stdout}\n${versionRun.stderr}`);
     const versioned = { ...installed, ...(version !== undefined && { version }) };
+
+    if (this.clientAuth) {
+      if (kiroGenerationForVersion(version) !== 'v3') {
+        return {
+          state: {
+            ...versioned,
+            lastError: 'Additional accounts require Kiro CLI 3.0.0 or later with V3 support.',
+          },
+        };
+      }
+      try {
+        const signedIn = await this.clientAuth.signedIn();
+        return {
+          executable,
+          state: { ...versioned, status: signedIn ? 'signed_in' : 'signed_out' },
+        };
+      } catch {
+        return {
+          executable,
+          state: {
+            ...versioned,
+            lastError: 'Could not read saved Kiro credentials. Sign in again.',
+          },
+        };
+      }
+    }
 
     const whoamiRun = await runKiro(
       executablePath,
@@ -621,7 +699,7 @@ export class KiroAccounts implements EngineAccounts {
       signIn: 'in_app',
       loginMethods: ['device_code'],
       loginOptions: KIRO_LOGIN_OPTIONS.map(({ id, label }) => ({ id, label })),
-      loginCommand: kiroLoginCommand(executablePath, managed),
+      ...(!this.clientAuth && { loginCommand: kiroLoginCommand(executablePath, managed) }),
       ...(customPath !== null && { customPath }),
     };
   }

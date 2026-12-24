@@ -66,7 +66,7 @@
 - **统一运行时**：OpenAI、Anthropic、Google AI Studio、Google Vertex AI、Azure OpenAI / Microsoft Foundry、SpaceXAI（Grok API）、DeepSeek、阿里云百炼、Kimi、Z.ai / 智谱 GLM、小米 MiMo、MiniMax、阶跃星辰、腾讯云 TokenHub、Azure Claude、RedPill、Ollama（本机与云端），以及任意 OpenAI 兼容接口。网关将请求转换为 OpenAI Responses、Chat Completions 或 Anthropic Messages，含推理与工具调用。
 - **密钥隔离**：API Key 存于 Host 密钥存储，不下发至运行时进程。
 - **订阅**：支持 ChatGPT 账号登录，以及 Claude、OpenCode、Grok、Antigravity、WorkBuddy、Devin、Cursor、GitHub Copilot、Kiro 订阅。Wevir 调用厂商官方客户端或 SDK，使用本机已有登录；客户端下载与登录均可在设置中完成。各来源要求见[状态](#状态)。
-- **多账号**：ChatGPT、Claude、Grok、OpenCode、Antigravity、Cursor、GitHub Copilot 支持多账号。凭据与会话按账号隔离存储，支持“工作”“个人”等标签，用量分别统计。WorkBuddy、Devin 与 Kiro 限单账号。
+- **多账号**：ChatGPT、Claude、Grok、OpenCode、Antigravity、Cursor、GitHub Copilot、Kiro 支持多账号，凭据按账号隔离，支持“工作”“个人”等标签。Kiro 保留本机 CLI 登录，添加的账号通过 Wevir 登录，需要支持 V3 的 Kiro CLI 3.0 或更高版本。WorkBuddy 与 Devin 限单账号。
 - **会话中切换**：回合之间切换模型与推理档位，切换点标注于时间线。
 
 <br clear="right" />

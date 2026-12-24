@@ -966,22 +966,27 @@ export class HostAccounts {
     const before = this.#last.get(id);
     const previous = before?.status;
     this.#last.set(id, raw);
-    // Antigravity 账号共用托管运行体，首装或升级后让附加账号重新检测。
+    // 共用托管运行体，首装或升级后让附加账号重新检测。
     const installed = before?.installed === false;
     const upgraded =
-      slot.kind === 'antigravity' &&
+      (slot.kind === 'antigravity' || slot.kind === 'kiro') &&
       before?.installed === true &&
       raw.customPath === undefined &&
       before.version !== raw.version;
     if (!slot.added && raw.installed === true && (installed || upgraded)) {
       for (const other of this.#slots.values()) {
         if (other.added && other.kind === slot.kind) {
-          this.read(other, installed ? { refresh: true } : undefined).catch(() => undefined);
+          this.read(other, installed || slot.kind === 'kiro' ? { refresh: true } : undefined).catch(
+            () => undefined,
+          );
         }
       }
     }
-    // 刚登录成功：建或刷新这个账号的 Provider（模型列表随账号的套餐变化）。
-    if (raw.status === 'signed_in' && previous !== 'signed_in') {
+    // Kiro 的新增账号在首次 ACP 会话建好后才能拿到该账号的模型列表。
+    if (
+      raw.status === 'signed_in' &&
+      (previous !== 'signed_in' || (slot.added && slot.kind === 'kiro'))
+    ) {
       this.#modelsRefreshedAt.delete(id);
       this.#refreshInBackground(slot);
     }

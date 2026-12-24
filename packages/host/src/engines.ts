@@ -27,6 +27,7 @@ import { OpenCodeAdapter } from '@wevir/adapter-opencode';
 import { WorkBuddyAdapter } from '@wevir/adapter-workbuddy';
 import type { AccountKind } from '@wevir/protocol';
 import type { AgentRuntimeAdapter } from '@wevir/runtime-adapter';
+import { FileSecretStore } from '@wevir/storage';
 import type { AdapterContext } from './cli.js';
 import type { AccountEngineFactory, EngineRoute } from './engine-router.js';
 
@@ -195,8 +196,7 @@ export function subscriptionEngines(
  * 有 Claude、Cursor、Grok、Antigravity、OpenCode 与 GitHub Copilot（ChatGPT 的在 cli.ts）；OpenCode 只分开数据目录，用户的配置与上游
  * 照旧共用；Copilot 换掉 `COPILOT_HOME`（它在里面记用哪个 GitHub 账号，令牌在系统钥匙串里按账号存），并给一个空的 GitHub CLI 配置
  * 目录，不退回首个账号的 `gh` 登录。
- * WorkBuddy 没有能换的登录位置、也不能登出，Devin 的登录、会话与配置在同一组用户目录里，Kiro 的登录存在用户目录下固定的
- * data.sqlite3 里（`KIRO_HOME`、`KIRO_DATA_DIR` 都不搬它），都只有首个账号。SDK 没有的种类不能添加；
+ * Kiro 添加的账号由 Host 保存凭据，V3 的客户端认证按进程绑定账号。WorkBuddy 与 Devin 只有首个账号。SDK 没有的种类不能添加；
  * Cursor 的 SDK 要下载时添加的账号与首个账号共用安装器，装好后一起能用。
  */
 export function subscriptionAccountEngines(
@@ -204,7 +204,8 @@ export function subscriptionAccountEngines(
   sdks: EngineSdks = engineSdks(context),
 ): AccountEngineFactory {
   const env = context.env ?? process.env;
-  const creators: Partial<Record<AccountKind, (root: string) => AgentRuntimeAdapter>> = {
+  type CreateAccount = (root: string, id: string) => AgentRuntimeAdapter;
+  const creators: Partial<Record<AccountKind, CreateAccount>> = {
     ...(sdks.claude && {
       claude: (root: string) =>
         new ClaudeAdapter({
@@ -263,13 +264,26 @@ export function subscriptionAccountEngines(
         ...(context.historyTool !== undefined && { historyTool: context.historyTool }),
         ...(context.appToolsBridge !== undefined && { appToolsBridge: context.appToolsBridge }),
       }),
+    kiro: (root, id) =>
+      new KiroAdapter({
+        home: context.home,
+        logger: context.logger,
+        env,
+        account: {
+          id,
+          workDir: join(root, 'work'),
+          secrets: new FileSecretStore(join(root, 'kiro')),
+        },
+        ...(context.historyTool !== undefined && { historyTool: context.historyTool }),
+        ...(context.appToolsBridge !== undefined && { appToolsBridge: context.appToolsBridge }),
+      }),
   };
   return {
     kinds: Object.keys(creators) as AccountKind[],
-    create: (kind, { root }) => {
+    create: (kind, { root, id }) => {
       const create = creators[kind];
       if (create === undefined) throw new Error(`${kind} accounts cannot be added`);
-      return create(root);
+      return create(root, id);
     },
   };
 }

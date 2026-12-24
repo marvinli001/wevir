@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CursorSdkInstaller, cursorSdkDirectory } from '@wevir/adapter-cursor';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { fakeKiroEnv } from '../../adapter-kiro/src/test-fixtures/harness.js';
+import { EngineRouter } from './engine-router.js';
 import { subscriptionAccountEngines, subscriptionEngines } from './engines.js';
 import { createLogger } from './logger.js';
 
@@ -81,7 +83,96 @@ describe('subscriptionEngines', () => {
 });
 
 describe('subscriptionAccountEngines（0.63.0）', () => {
-  it('能添加账号的是 Claude、Cursor、Grok、OpenCode、Antigravity、Copilot；SDK 没有的不能；建出的引擎只有这一种账号，构造时不起进程', async () => {
+  it('Kiro 本机和新增账号分别启动，重开账号后仍可恢复自己的历史，登出不影响本机', async () => {
+    const id = 'kiro-1001';
+    const root = join(home, 'accounts', id);
+    const context = {
+      home,
+      logger: createLogger({ mirror: () => {} }),
+      env: fakeKiroEnv({
+        KIRO_API_KEY: 'local-only',
+        FAKE_KIRO_VERSION: '3.14.0',
+        FAKE_KIRO_PROVIDER: 'Google',
+        FAKE_KIRO_ACCOUNT: id,
+        FAKE_KIRO_STORE: join(home, 'sessions'),
+      }),
+    };
+    const sdks = { claude: false, cursor: false } as const;
+    const router = new EngineRouter(subscriptionEngines(context, sdks), {
+      accountEngines: subscriptionAccountEngines(context, sdks),
+    });
+    const pool = router.accountPool;
+    if (!pool) throw new Error('Expected account pool');
+    const config = { providerId: id, cwd: home, modelId: 'kiro-default' };
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({
+            verificationUriComplete: 'https://app.kiro.dev/device',
+            userCode: 'FAKE-CODE',
+            deviceCode: 'private-code',
+            intervalInMilliseconds: 5,
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            status: 'authorized',
+            profileArn: 'profile',
+            accessToken: `fixture-${id}`,
+            refreshToken: 'refresh',
+          }),
+        ),
+    );
+    try {
+      const added = pool.open('kiro', { id, root });
+      expect((await router.accounts?.read('kiro'))?.status).toBe('signed_in');
+      expect((await added.read('kiro')).status).toBe('signed_out');
+      await added.login('kiro', 'device_code', { option: 'google' });
+      await vi.waitFor(async () => expect((await added.read('kiro')).status).toBe('signed_in'));
+      if (process.platform !== 'win32') {
+        expect(statSync(join(root, 'kiro', 'secrets.json')).mode & 0o777).toBe(0o600);
+      }
+      await router.configureProviders([
+        {
+          id: 'kiro',
+          kind: 'kiro',
+          displayName: 'Kiro',
+          models: [{ id: 'auto' }],
+          defaultModelId: 'auto',
+        },
+        {
+          id,
+          kind: 'kiro',
+          displayName: 'Kiro 2',
+          models: [{ id: 'kiro-default' }],
+          defaultModelId: 'kiro-default',
+        },
+      ]);
+      const [local, other] = await Promise.all([
+        router.createSession({ ...config, providerId: 'kiro', modelId: 'auto' }),
+        router.createSession(config),
+      ]);
+      expect(local.engineSessionId).toMatch(/^kiro-v3:/);
+      expect(other.engineSessionId).toMatch(/^kiro-account:kiro-1001:/);
+      await pool.close(id);
+      await expect(router.resumeSession(other.engineSessionId, config)).rejects.toThrow();
+      const reopened = pool.open('kiro', { id, root });
+      expect((await reopened.read('kiro')).status).toBe('signed_in');
+      expect((await router.resumeSession(other.engineSessionId, config)).engineSessionId).toBe(
+        other.engineSessionId,
+      );
+      await reopened.logout('kiro');
+      expect((await reopened.read('kiro')).status).toBe('signed_out');
+      expect((await router.accounts?.read('kiro', { refresh: true }))?.status).toBe('signed_in');
+    } finally {
+      vi.unstubAllGlobals();
+      await router.dispose();
+    }
+  });
+
+  it('能添加的账号包括 Kiro，缺 SDK 的不能添加；各引擎只有一种账号，构造时不起进程', async () => {
     const context = { home, logger: createLogger({ mirror: () => {} }), env: {} };
     expect(subscriptionAccountEngines(context).kinds).toEqual([
       'claude',
@@ -90,12 +181,14 @@ describe('subscriptionAccountEngines（0.63.0）', () => {
       'opencode',
       'antigravity',
       'copilot',
+      'kiro',
     ]);
     expect(subscriptionAccountEngines(context, { claude: false, cursor: false }).kinds).toEqual([
       'grok',
       'opencode',
       'antigravity',
       'copilot',
+      'kiro',
     ]);
     const factory = subscriptionAccountEngines(context);
     for (const kind of factory.kinds) {

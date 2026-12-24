@@ -41,6 +41,7 @@ import {
   writeHistoryToolScript,
 } from '@wevir/runtime-adapter/history-tool';
 import { KIRO_SIGN_IN_HINT, KiroAccounts, type KiroAccountsOptions } from './accounts.js';
+import { KIRO_GET_TOKEN, type KiroSecretStore } from './client-auth.js';
 import {
   applyKiroAutopilot,
   applyKiroEffort,
@@ -73,6 +74,7 @@ const LIVE_DURING_LOAD = new Set(['config_option_update', 'current_mode_update']
 
 export interface KiroAdapterOptions {
   home: string;
+  account?: { id: string; workDir: string; secrets: KiroSecretStore };
   env?: NodeJS.ProcessEnv;
   logger?: AdapterLogger;
   cancelTimeoutMs?: number;
@@ -143,7 +145,7 @@ class KiroSessionAdapter extends AcpAdapter {
   #compactions = 0;
 
   constructor(options: KiroAdapterOptions, accounts: KiroAccounts, generation: KiroGeneration) {
-    const workDir = `${options.home}/engines/kiro`;
+    const workDir = options.account?.workDir ?? `${options.home}/engines/kiro`;
     const settings = new Map<string, Settings>();
     const loading = new Set<string>();
     const prompts = new Map<string, PromptActivity>();
@@ -151,8 +153,10 @@ class KiroSessionAdapter extends AcpAdapter {
     const cloudConfigTools = new Set<string>();
     let processVersion: string | undefined;
     const dialect = generation === 'v3' ? KIRO_V3_ENGINE : KIRO_ENGINE;
+    const clientAuth = generation === 'v3' ? accounts.clientAuth : undefined;
     const engine = {
       ...dialect,
+      ...(clientAuth && { extensions: { requests: [KIRO_GET_TOKEN], duringInitialize: true } }),
       classifyTurnError: (error: unknown) => {
         const classified = dialect.classifyTurnError(error);
         if (classified.category === 'missing_credentials') accounts.markSignedOut();
@@ -168,18 +172,33 @@ class KiroSessionAdapter extends AcpAdapter {
       }),
       ...(options.appToolsBridge !== undefined && { appToolsBridge: options.appToolsBridge }),
       createProcess: (hooks) => {
+        let authenticated = false;
         const process = new AcpProcess({
           ...options.process,
           engine,
           launcher: new KiroLauncher(
             workDir,
             async () => {
+              authenticated = false;
               if (options.historyTool !== undefined) writeHistoryToolScript(options.historyTool);
               const executable = await accounts.executable();
-              return { ...executable, version: accounts.version };
+              return {
+                ...executable,
+                version: accounts.version,
+                clientAuth: !!accounts.clientAuth,
+              };
             },
             generation,
           ),
+          afterInitialize: async () => {
+            // 包装脚本可能吃掉 --auth-method，不能把会话交给未确认使用本账号的进程。
+            if (clientAuth && !authenticated) {
+              throw new AdapterError(
+                'missing_credentials',
+                'Kiro CLI did not request client authentication.',
+              );
+            }
+          },
           onSessionUpdate: (params) => {
             const fields = record(params);
             const update = record(fields?.update);
@@ -239,7 +258,15 @@ class KiroSessionAdapter extends AcpAdapter {
               : hooks.onRequestPermission({ ...params, options: choices }, signal);
           },
           onElicitation: hooks.onElicitation,
-          onExtRequest: hooks.onExtRequest,
+          onExtRequest: async (method, params, signal) => {
+            if (clientAuth && method === KIRO_GET_TOKEN) {
+              const result = await clientAuth.accessToken();
+              signal.throwIfAborted();
+              authenticated = true;
+              return result;
+            }
+            return hooks.onExtRequest(method, params, signal);
+          },
           onExtNotification: hooks.onExtNotification,
         });
         process.on('ready', ({ initialize }) => {
@@ -269,6 +296,11 @@ class KiroSessionAdapter extends AcpAdapter {
 
   override async createSession(config: SessionConfig): Promise<EngineSession> {
     return this.#versioned(await super.createSession(config));
+  }
+
+  async signedOut(): Promise<void> {
+    await this.stopEngine('config_changed');
+    this.#settings.clear();
   }
 
   supports(id: string, method: SessionCapability): boolean {
@@ -708,11 +740,20 @@ export class KiroAdapter implements AgentRuntimeAdapter {
   readonly permissionModes: readonly PermissionMode[] = ['on_request', 'full_access'];
   readonly #legacy: KiroSessionAdapter;
   readonly #modern: KiroSessionAdapter;
+  readonly #providerId: string;
+  readonly #prefix: string;
   #unsupportedV3?: { executablePath: string | undefined; version: string | undefined };
 
   constructor(options: KiroAdapterOptions) {
+    const { account } = options;
+    this.#providerId = account?.id ?? 'kiro';
+    this.#prefix = account ? `kiro-account:${account.id}:` : '';
     this.accounts = new KiroAccounts({
-      workDir: `${options.home}/engines/kiro`,
+      workDir: account?.workDir ?? `${options.home}/engines/kiro`,
+      ...(account && {
+        runtimeDir: `${options.home}/engines/kiro/runtime`,
+        client: { secrets: account.secrets, stop: () => this.#modern.signedOut() },
+      }),
       ...(options.env !== undefined && { env: options.env }),
       ...options.accounts,
     });
@@ -734,22 +775,26 @@ export class KiroAdapter implements AgentRuntimeAdapter {
     return true;
   }
 
-  async prewarm(_providerId: string): Promise<void> {
+  async prewarm(providerId: string): Promise<void> {
+    this.#checkProvider(providerId);
     await this.#forNewSession();
   }
 
   async createSession(config: SessionConfig): Promise<EngineSession> {
+    this.#checkProvider(config.providerId);
     if (!config.cwd) throw new AdapterError('invalid_input', 'cwd is required');
     const adapter = await this.#forNewSession();
     return this.#publicSession(await adapter.createSession(config), adapter.generation);
   }
 
   async resumeSession(engineSessionId: string, config: SessionConfig): Promise<EngineSession> {
+    this.#checkProvider(config.providerId);
     const { adapter, id } = this.#byId(engineSessionId);
     return this.#publicSession(await adapter.resumeSession(id, config), adapter.generation);
   }
 
   async fork(engineSessionId: string, config: SessionConfig, options?: ForkOptions) {
+    this.#checkProvider(config.providerId);
     const { adapter, id } = this.#byId(engineSessionId);
     return this.#publicSession(await adapter.fork(id, config, options), adapter.generation);
   }
@@ -838,7 +883,7 @@ export class KiroAdapter implements AgentRuntimeAdapter {
       ...legacy,
       ...modern.map((approval) => ({
         ...approval,
-        engineSessionId: encodeKiroSessionId(approval.engineSessionId, 'v3'),
+        engineSessionId: this.#prefix + encodeKiroSessionId(approval.engineSessionId, 'v3'),
       })),
     ];
   }
@@ -849,6 +894,7 @@ export class KiroAdapter implements AgentRuntimeAdapter {
   }
 
   #preferred(): KiroSessionAdapter {
+    if (this.accounts.clientAuth) return this.#modern;
     return kiroGenerationForVersion(this.accounts.version) === 'v3' &&
       this.#unsupportedV3?.version !== this.accounts.version
       ? this.#modern
@@ -864,6 +910,7 @@ export class KiroAdapter implements AgentRuntimeAdapter {
       return preferred;
     } catch (error) {
       if (
+        this.accounts.clientAuth ||
         preferred !== this.#modern ||
         !isAdapterError(error, 'engine_unavailable') ||
         !/V3 is currently not supported on this system/i.test(error.message)
@@ -875,15 +922,28 @@ export class KiroAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  #checkProvider(providerId: string): void {
+    if (providerId !== this.#providerId) {
+      throw new AdapterError('invalid_input', 'Kiro account does not match the selected provider.');
+    }
+  }
+
   #byId(engineSessionId: string) {
-    const { id, generation } = decodeKiroSessionId(engineSessionId);
+    const { id, generation } = decodeKiroSessionId(engineSessionId.slice(this.#prefix.length));
+    if (
+      this.#prefix
+        ? !engineSessionId.startsWith(this.#prefix) || generation !== 'v3'
+        : engineSessionId.startsWith('kiro-account:')
+    ) {
+      throw new AdapterError('session_not_found', 'This session belongs to another Kiro account.');
+    }
     return { id, adapter: generation === 'v3' ? this.#modern : this.#legacy };
   }
 
   #publicSession(session: EngineSession, generation: KiroGeneration): EngineSession {
     return {
       ...session,
-      engineSessionId: encodeKiroSessionId(session.engineSessionId, generation),
+      engineSessionId: this.#prefix + encodeKiroSessionId(session.engineSessionId, generation),
     };
   }
 }

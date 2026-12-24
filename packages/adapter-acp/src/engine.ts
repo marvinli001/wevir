@@ -88,6 +88,8 @@ export interface AcpEngine {
 
 export interface AcpExtensions {
   readonly requests?: readonly string[];
+  /** 初始化要等客户端回答的扩展请求，不能缓冲到 SDK 接管之后。 */
+  readonly duringInitialize?: boolean;
   readonly notifications?: readonly string[];
 }
 

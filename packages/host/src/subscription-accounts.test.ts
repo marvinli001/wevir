@@ -135,8 +135,15 @@ describe('订阅多账号（0.63.0）', () => {
     expect(byId.get('devin')).toMatchObject({ localLogin: true });
     expect(byId.get('devin')?.multiAccount).toBeUndefined();
     expect(byId.get('copilot')).toMatchObject({ localLogin: true, multiAccount: true });
-    expect(byId.get('kiro')).toMatchObject({ localLogin: true });
-    expect(byId.get('kiro')?.multiAccount).toBeUndefined();
+    expect(byId.get('kiro')).toMatchObject({ localLogin: true, multiAccount: true });
+    const { account } = await client.request('account.add', { kind: 'kiro' });
+    expect(account).toMatchObject({
+      kind: 'kiro',
+      multiAccount: true,
+      status: 'signed_out',
+      loginMethods: ['device_code'],
+    });
+    expect(account.localLogin).toBeUndefined();
   });
 
   it('OpenCode 添加的账号（0.104.0）：上游按账号读、接、断，首个账号不受影响', async () => {

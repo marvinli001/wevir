@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const env = process.env;
 const args = process.argv.slice(2);
+const clientAuth = args.includes('--auth-method=client');
 if (env.FAKE_KIRO_ARGV_LOG) {
   appendFileSync(
     env.FAKE_KIRO_ARGV_LOG,
@@ -100,7 +101,7 @@ if (args[0] === 'login') {
     process.stderr.write('V3 is currently not supported on this system\n');
     process.exit(1);
   }
-  if (!signedIn()) {
+  if (clientAuth ? env.KIRO_API_KEY || !args.includes('--agent-engine=v3') : !signedIn()) {
     process.stderr.write(
       'Not logged in. Set the KIRO_API_KEY environment variable or run `kiro-cli login` first.\n',
     );
@@ -147,6 +148,16 @@ function serve() {
     const id = ++nextRequest;
     send({ id, method, params });
     return new Promise((resolve) => pending.set(id, resolve));
+  }
+  async function checkToken() {
+    const { result } = await request('_kiro/auth/getAccessToken', {});
+    return (
+      result?.accessToken === `fixture-${env.FAKE_KIRO_ACCOUNT}` &&
+      result.provider === env.FAKE_KIRO_PROVIDER &&
+      result.profileArn &&
+      Date.parse(result.expiresAt) > Date.now() &&
+      Object.keys(result).length === 4
+    );
   }
   function persist(id, state) {
     if (!env.FAKE_KIRO_STORE) return;
@@ -527,10 +538,11 @@ function serve() {
   }
 
   const rl = createInterface({ input: process.stdin });
-  rl.on('line', (line) => {
+  rl.on('line', async (line) => {
     if (!line.trim()) return;
     const message = JSON.parse(line);
-    if (env.FAKE_KIRO_LOG) appendFileSync(env.FAKE_KIRO_LOG, `${line}\n`);
+    if (env.FAKE_KIRO_LOG && !(clientAuth && message.method === undefined))
+      appendFileSync(env.FAKE_KIRO_LOG, `${line}\n`);
     if (message.method === undefined) {
       pending.get(message.id)?.(message);
       pending.delete(message.id);
@@ -542,6 +554,17 @@ function serve() {
       return;
     }
     if (message.id === undefined) return;
+    if (
+      clientAuth &&
+      env.FAKE_KIRO_IGNORE_CLIENT !== '1' &&
+      ['initialize', 'session/prompt'].includes(message.method) &&
+      !(await checkToken())
+    ) {
+      return send({
+        id: message.id,
+        error: { code: -32000, message: 'Client authentication failed' },
+      });
+    }
     if (message.method === 'authenticate')
       return send({
         id: message.id,

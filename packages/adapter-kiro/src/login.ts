@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// 应用内登录：Wevir 不碰令牌，登录由 Kiro CLI 自己完成（AWS 的 OIDC 设备码，令牌存进它自己的 data.sqlite3）。ACP 没有登录方法
+// 本机账号的应用内登录由 Kiro CLI 自己完成（AWS 的 OIDC 设备码，令牌存进它自己的 data.sqlite3）。ACP 没有登录方法
 // （没登录时 `kiro-cli acp` 直接退出），所以这里起一次 `kiro-cli login --use-device-flow`。2.36.0 不论 Builder ID、Google 还是
 // GitHub 都打印 “Confirm the following code in the browser” / “Code: XXXX-XXXX” / “Open this URL: https://view.awsapps.com/start/
 // #/device?user_code=XXXX-XXXX”，然后等用户授权。成功时的输出与退出码没有账号核对过，按 0 退出算成功。

@@ -77,6 +77,32 @@ export class AcpTransport {
             }
             if ('result' in value) return value.result;
           }
+          const { engine, onExtRequest } = this.#hooks;
+          if (
+            engine.extensions?.duringInitialize &&
+            onExtRequest &&
+            !Array.isArray(value) &&
+            'method' in value &&
+            'id' in value &&
+            (typeof value.id === 'number' || typeof value.id === 'string') &&
+            engine.extensions.requests?.includes(value.method)
+          ) {
+            try {
+              const result = await onExtRequest(value.method, value.params, signal);
+              signal.throwIfAborted();
+              await writer.write({ jsonrpc: '2.0', id: value.id, result });
+            } catch (error) {
+              if (!signal.aborted) {
+                await writer.write({
+                  jsonrpc: '2.0',
+                  id: value.id,
+                  error: { code: -32603, message: 'Client request failed' },
+                });
+              }
+              throw error;
+            }
+            continue;
+          }
           if (buffered.length === 128) throw new Error('ACP 在 initialize 期间发送了过多消息');
           buffered.push(value);
         }

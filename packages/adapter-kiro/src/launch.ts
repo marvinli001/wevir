@@ -259,20 +259,26 @@ export function decodeKiroSessionId(id: string): { id: string; generation: KiroG
 }
 
 export const KIRO_ACP_ARGS: readonly string[] = ['acp', '--agent-engine', 'v2'];
-const KIRO_V3_ACP_ARGS: readonly string[] = ['acp', '--agent-engine=v3', '--auth-method=cli'];
-
-function acpArgs(generation: KiroGeneration, version: string | undefined): readonly string[] {
+function acpArgs(
+  generation: KiroGeneration,
+  version: string | undefined,
+  clientAuth: boolean,
+): readonly string[] {
   if (generation === 'v3') {
     if (kiroGenerationForVersion(version) !== 'v3') {
       throw new Error(`This Kiro session requires Kiro CLI ${KIRO_V3_MIN_VERSION} or later.`);
     }
-    return KIRO_V3_ACP_ARGS;
+    return ['acp', '--agent-engine=v3', clientAuth ? '--auth-method=client' : '--auth-method=cli'];
   }
+  if (clientAuth) throw new Error('Kiro client authentication requires V3.');
   // `acp --agent-engine` was added in 2.36. Older CLI versions use their built-in harness.
   return version !== undefined && compareVersions(version, '2.36.0') >= 0 ? KIRO_ACP_ARGS : ['acp'];
 }
 
-type VersionedKiroExecutable = KiroExecutable & { version: string | undefined };
+type VersionedKiroExecutable = KiroExecutable & {
+  version: string | undefined;
+  clientAuth?: boolean;
+};
 
 /**
  * 官方的 `kiro-cli acp` 进程的启动器（`AcpLauncher`）：每次启动前重新取可执行文件（用户可能刚换了路径或装上 Kiro），工作
@@ -296,7 +302,7 @@ export class KiroLauncher implements AcpLauncher {
 
   async prepare(): Promise<AcpPreparedLaunch> {
     const executable = await this.#resolve();
-    const args = acpArgs(this.#generation, executable.version);
+    const args = acpArgs(this.#generation, executable.version, executable.clientAuth === true);
     mkdirSync(this.#workDir, { recursive: true });
     return {
       spawnSpec: () => ({

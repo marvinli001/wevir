@@ -1323,7 +1323,7 @@ export const copilotProvider: ProviderProfile = {
   createdAt: TS,
   updatedAt: TS,
 };
-/** Kiro（0.141.0）：设备码登录的 Kiro CLI，Wevir 下载的；只有首个账号，可选 Builder ID、Google 或 GitHub。 */
+/** Kiro（0.141.0）：设备码登录的 Kiro CLI，Wevir 下载的；这里是本机账号，可选 Builder ID、Google 或 GitHub。 */
 export const kiroAccount: AccountState = {
   kind: 'kiro',
   status: 'signed_in',
