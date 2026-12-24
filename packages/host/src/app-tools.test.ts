@@ -106,7 +106,7 @@ async function setup(
   });
   const errors: unknown[] = [];
   const events = new EventStore({ storage, deltaWindowMs: 5, onError: (e) => errors.push(e) });
-  const adapter = new ToolEcho({ stepDelayMs });
+  const adapter = new ToolEcho({ stepDelayMs, ...(stepDelayMs === 0 && { chunkSize: 4096 }) });
   let tools: AppTools | undefined;
   let mcp: AppMcpServer | undefined;
   const manager = new SessionManager({

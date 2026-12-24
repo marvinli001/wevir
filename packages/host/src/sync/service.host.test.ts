@@ -58,7 +58,7 @@ const DIRECTORY_EVENT_TIMEOUT = process.platform === 'win32' ? 30_000 : 15_000;
 const cleanups: Array<() => Promise<void> | void> = [];
 class SummaryEcho extends EchoAdapter {
   constructor(readonly appTools = false) {
-    super();
+    super({ stepDelayMs: 0, chunkSize: 4096 });
   }
   readonly endpoints = new Map<string, AppToolsEndpoint | undefined>();
   override async createSession(config: SessionConfig) {
@@ -193,7 +193,7 @@ async function waitForBundleText(
           })
         ).text;
       },
-      { timeout: 10000 },
+      { timeout: DIRECTORY_EVENT_TIMEOUT },
     )
     .toBe(text);
 }
@@ -583,7 +583,7 @@ describe('full Host material synchronization with synthetic identities', () => {
       expect(records).toContain('Synthetic allowed after');
       expect(records).not.toContain('Synthetic withheld event');
     },
-    20000,
+    process.platform === 'win32' ? 45_000 : 20_000,
   );
 
   it('restores an imported rule through its explicit native target with new chunks and retained newer files', async () => {
@@ -1311,7 +1311,9 @@ describe('full Host material synchronization with synthetic identities', () => {
     expect(second.adapter.endpoints.size).toBe(0);
     expect(mock.errors).toEqual([]);
   }, 40000);
-  it('binds one rule package on two Hosts, returns native edits and retains the replaced local resource', async () => {
+  it('binds one rule package on two Hosts, returns native edits and retains the replaced local resource', {
+    timeout: process.platform === 'win32' ? 60_000 : 30_000,
+  }, async () => {
     const { first, second, mock } = await fixture();
     await writeFile(join(first.project, 'AGENTS.md'), 'Initial first rule');
     await writeFile(join(second.project, 'AGENTS.md'), 'Original second rule');
@@ -1502,7 +1504,7 @@ describe('full Host material synchronization with synthetic identities', () => {
     expect(first.adapter.endpoints.size).toBe(0);
     expect(second.adapter.endpoints.size).toBe(0);
     expect(mock.errors).toEqual([]);
-  }, 30000);
+  });
   it('merges a conflicting preference field explicitly without replacing unrelated or excluded settings', async () => {
     const { mock, first, second } = await fixture();
     const scope = { enabled: true, categories: ['settings'], projects: [], includeHistory: false };

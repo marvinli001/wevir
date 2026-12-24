@@ -70,7 +70,8 @@ async function setup(
   mkdirSync(dataDir, { recursive: true });
   const storage = storages.open(dataDir);
   const events = new EventStore({ storage, deltaWindowMs: 5 });
-  const adapter = new EchoAdapter({ stepDelayMs: 0 });
+  // 协调者的信封很长，默认每 4 个字符等一次计时器，Windows 上每次唤醒要多等数秒。
+  const adapter = new EchoAdapter({ stepDelayMs: 0, chunkSize: 4096 });
   const assistants = new AssistantFolders({ dir: join(dataDir, 'assistants') });
   await assistants.load();
   const images = new ImageStore({ dir: join(dataDir, 'images') });

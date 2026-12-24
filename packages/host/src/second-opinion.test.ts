@@ -95,7 +95,7 @@ function setup(options: { git?: boolean; wire?: boolean; stepDelayMs?: number } 
   const manager = new SessionManager({
     storage,
     events,
-    adapter: new EchoAdapter({ stepDelayMs: options.stepDelayMs ?? 0 }),
+    adapter: new EchoAdapter({ stepDelayMs: options.stepDelayMs ?? 0, chunkSize: 4096 }),
     worktreesDir: join(dataDir, 'worktrees'),
     onTurnFinished: (info) => {
       if (options.wire !== false) opinions?.onTurnFinished(info);

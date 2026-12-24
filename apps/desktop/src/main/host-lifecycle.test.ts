@@ -358,7 +358,9 @@ describe('HostLifecycle', () => {
     expect(readRuntime(home).pid).not.toBe(gone.pid);
   });
 
-  it('拉起的 Host 以退出码 3 结束（别的 Host 先占住了数据目录）：等它就绪后附着', async () => {
+  it('拉起的 Host 以退出码 3 结束（别的 Host 先占住了数据目录）：等它就绪后附着', {
+    timeout: process.platform === 'win32' ? 45_000 : 15_000,
+  }, async () => {
     const home = join(tempDir, 'home');
     // 占位：一个活着的进程（本测试进程）正在启动 Host，还没有地址。
     const placeholder = {
@@ -372,18 +374,16 @@ describe('HostLifecycle', () => {
     mkdirSync(join(home, 'run'), { recursive: true });
     writeFileSync(runtimeFile(home), JSON.stringify(placeholder));
 
-    const { lifecycle: host, logs } = lifecycle(home);
-    const ready = host.start();
-    await until(
-      () =>
-        logs.some((l) => l.message === 'another host owns the data directory; waiting to attach'),
-      process.platform === 'win32' ? 30_000 : 15_000,
-    );
-    // “别的 Host”就绪：写出完整的 host.json（借另一个数据目录里真实 Host 的地址与令牌）。
-    const { url, token } = JSON.parse(readFileSync(runtimeFile(otherHome), 'utf8'));
-    writeFileSync(runtimeFile(home), JSON.stringify({ ...placeholder, url, token }));
-
-    expect((await ready).ownership).toEqual({
+    // 退出码 3 触发附着时才补全地址。直接等 start，保留启动错误，避免轮询先超时。
+    const { url, token } = readRuntime(otherHome);
+    const { lifecycle: host } = lifecycle(home, {
+      log: (_, message) => {
+        if (message === 'another host owns the data directory; waiting to attach') {
+          writeFileSync(runtimeFile(home), JSON.stringify({ ...placeholder, url, token }));
+        }
+      },
+    });
+    expect((await host.start()).ownership).toEqual({
       kind: 'attached',
       pid: process.pid,
       startedAt: placeholder.startedAt,
