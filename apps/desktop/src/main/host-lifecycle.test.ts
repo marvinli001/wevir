@@ -23,7 +23,7 @@ import {
   type SessionId,
   type WevirEvent,
 } from '@wevir/protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HostLifecycle,
   type HostLifecycleOptions,
@@ -36,6 +36,8 @@ import {
   resolveHostEntry,
   resolveIosSimulatorBinary,
 } from './host-lifecycle.js';
+
+vi.mock('node:timers/promises', { spy: true });
 
 const identity: ClientIdentity = {
   clientKind: 'desktop',
@@ -778,14 +780,48 @@ describe('HostLifecycle：意外退出与重新拉起（T5.5）', () => {
       timeouts: { restartDelaysMs: [3000, 3000, 3000] },
     });
     const first = await host.start();
-    process.kill(first.ownership.pid, 'SIGKILL');
-    await until(() => host.status.phase === 'restarting');
+    const { setTimeout: realSleep } =
+      await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises');
+    let resumeRestart!: () => void;
+    const restartAllowed = new Promise<void>((resolve) => {
+      resumeRestart = resolve;
+    });
+    let resolveRestarting!: () => void;
+    let resolveRunning!: () => void;
+    const restarting = new Promise<void>((resolve) => {
+      resolveRestarting = resolve;
+    });
+    const running = new Promise<void>((resolve) => {
+      resolveRunning = resolve;
+    });
+    const unsubscribe = host.onStatus((status) => {
+      if (status.phase === 'restarting') resolveRestarting();
+      if (status.phase === 'running') resolveRunning();
+    });
 
-    const other = await startDetachedHost(home);
-    await until(() => host.status.phase === 'running');
-    expect(host.ownership).toMatchObject({ kind: 'attached', pid: other });
-    expect(logs.filter((l) => l.message === 'launching host')).toHaveLength(1);
-    await host.stop();
+    // 等真实的外部 Host 就绪后再结束退避，避免 Windows 启动耗时超过退避窗口。
+    vi.mocked(sleep).mockImplementationOnce(async (delay, value, options) => {
+      expect(delay).toBe(3000);
+      await restartAllowed;
+      return realSleep(0, value, options);
+    });
+    let other!: number;
+    try {
+      process.kill(first.ownership.pid, 'SIGKILL');
+      await restarting;
+
+      other = await startDetachedHost(home);
+      expect(host.status.phase).toBe('restarting');
+      resumeRestart();
+      await running;
+      expect(host.ownership).toMatchObject({ kind: 'attached', pid: other });
+      expect(logs.filter((l) => l.message === 'launching host')).toHaveLength(1);
+    } finally {
+      unsubscribe();
+      resumeRestart();
+      vi.mocked(sleep).mockRestore();
+      await host.stop();
+    }
     expect(isProcessAlive(other)).toBe(true);
   });
 

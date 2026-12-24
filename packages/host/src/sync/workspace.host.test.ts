@@ -39,7 +39,7 @@ async function fixture() {
       project = join(root, 'repo');
     await mkdir(userHome);
     await mkdir(project);
-    const adapter = new TrackedEcho({ stepDelayMs: 0 });
+    const adapter = new TrackedEcho({ stepDelayMs: 0, chunkSize: 4096 });
     const options = {
       home,
       userHome,
@@ -47,7 +47,7 @@ async function fixture() {
       importEnv: {},
       adapter,
       engine: 'echo',
-      zuv: { origin: mock.origin, allowLoopback: true, syncIntervalMs: 30 },
+      zuv: { origin: mock.origin, allowLoopback: true },
       logger: createLogger({ mirror: () => {} }),
     };
     let host = await startHost(options);
@@ -191,10 +191,14 @@ async function linked() {
     { timeout: 10000 },
   );
   let mirrored: { id: SessionId } | undefined;
+  let published = false;
   await expect
     .poll(
       async () => {
-        await first.rpc.request('sync.retry');
+        if (!published) {
+          published = (await first.rpc.request('sync.retry')).pending === 0;
+          if (!published) return 0;
+        }
         await second.rpc.request('sync.retry');
         mirrored = (await second.rpc.request('session.list', {})).sessions.find(
           (session: { origin?: { kind: string; sessionId: string } }) =>
@@ -233,10 +237,14 @@ describe('workspace handoff through two isolated Hosts', () => {
         untracked: ['selected.txt', 'AGENTS.md'],
       })
     ).snapshot;
+    let published = false;
     await expect
       .poll(
         async () => {
-          await first.rpc.request('sync.retry');
+          if (!published) {
+            published = (await first.rpc.request('sync.retry')).pending === 0;
+            if (!published) return false;
+          }
           await second.rpc.request('sync.retry');
           return (
             await second.rpc.request('sync.workspaceSnapshots', { sessionId: mirrored.id })
@@ -280,10 +288,14 @@ describe('workspace handoff through two isolated Hosts', () => {
     expect(await workspaceGit(second.project, ['ls-files', '--stage', '-z'])).toEqual(index);
     expect(second.adapter.created).toBe(created);
     expect(restored.recoveredFrom).toMatchObject({ opId: snapshot.opId, source: snapshot.source });
+    let restoredPublished = false;
     await expect
       .poll(
         async () => {
-          await second.rpc.request('sync.retry');
+          if (!restoredPublished) {
+            restoredPublished = (await second.rpc.request('sync.retry')).pending === 0;
+            if (!restoredPublished) return false;
+          }
           await first.rpc.request('sync.retry');
           return (
             await first.rpc.request('sync.workspaceSnapshots', { sessionId: source.id })
