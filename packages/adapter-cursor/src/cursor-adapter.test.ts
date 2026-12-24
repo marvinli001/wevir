@@ -778,6 +778,30 @@ describe('CursorAdapter', () => {
     });
   });
 
+  it('从 Auto 切到 Gemini 时即使还没缓存模型目录，下一条消息也带所选档位', async () => {
+    const { adapter, sdk, home } = setup();
+    const modelId = 'gemini-4-carbon';
+    sdk.models = [
+      {
+        id: modelId,
+        displayName: 'Gemini Carbon',
+        parameters: [{ id: 'reasoning_effort', values: [{ value: 'low' }, { value: 'high' }] }],
+      },
+    ];
+    const { engineSessionId } = await adapter.createSession({
+      cwd: home,
+      providerId: 'cursor',
+      modelId: 'auto',
+    });
+    expect(sdk.modelCalls).toBe(0);
+    await adapter.configureSession(engineSessionId, { modelId, reasoningEffort: 'low' });
+    await adapter.send(engineSessionId, text('Say hello'));
+    expect(sdk.agent(engineSessionId).sent[0]?.options?.model).toEqual({
+      id: modelId,
+      params: [{ id: 'reasoning_effort', value: 'low' }],
+    });
+  });
+
   it('换模型只影响下一个回合的 send；换权限模式在下一个回合前按新设置重新打开 agent', async () => {
     const { adapter, sdk, home } = setup();
     const { engineSessionId } = await adapter.createSession({

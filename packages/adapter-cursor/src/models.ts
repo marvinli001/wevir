@@ -2,7 +2,7 @@
 // 移植自 pingdotgg/t3code packages/provider-cursor/src/server/status.ts（buildCursorDiscoveredModelsFromSdk）、sdkModel.ts（cursorSdkModelSelection）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；跟进 d3ef7e8e527ce2076ee858fc4c5360955da54b8a（没选的参数带上目录里的默认值）
 // Copyright (c) 2026 T3 Tools Inc.
-// 修改：T3 把每个模型参数做成一个选项；Wevir 的模型只有推理档位与快速模式，只取 effort / reasoning 参数里 Wevir 认识的档位与 `fast`
+// 修改：T3 把每个模型参数做成一个选项；Wevir 的模型只有推理档位与快速模式，只取 Wevir 认识的档位与 `fast`
 // 开关（T3 的 fastMode），其余参数明确带上默认变体的值；列表第一个是 Auto。
 //
 // Cursor 的模型列表（`Cursor.models.list`）→ Wevir 的模型，以及会话的模型与推理档位 → SDK 的 `ModelSelection`
@@ -15,14 +15,20 @@ import type { AccountModels, ProviderModelConfig } from '@wevir/runtime-adapter'
 export const AUTO_MODEL_ID = 'auto';
 const SDK_AUTO_MODEL_ID = 'default';
 
-/** 当作推理档位的参数（T3 的 cursorSdkParameterPriority 排在最前的两种）。 */
-const EFFORT_PARAMETERS = ['effort', 'reasoning'];
+const EFFORT_PARAMETERS = ['effort', 'reasoning', 'reasoning_effort'];
 
 /** protocol 的 ProviderReasoningLevel，按顺序。 */
-const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 function effortParameter(model: SDKModel) {
   return model.parameters?.find((parameter) => EFFORT_PARAMETERS.includes(parameter.id.trim()));
+}
+
+function effortLevel(value: string): string {
+  const level = value.trim().toLowerCase();
+  if (level === 'none') return 'off';
+  if (level === 'extra-high') return 'xhigh';
+  return level;
 }
 
 /** 快速模式的参数（0.148.0，T3 sdkModel.ts 的 `fast` ↔ `fastMode`）：值是字符串 `true` / `false`。 */
@@ -44,7 +50,7 @@ function fastByDefault(model: SDKModel): boolean {
 
 function reasoningEfforts(model: SDKModel): string[] | undefined {
   const values = new Set(
-    (effortParameter(model)?.values ?? []).map((entry) => entry.value.trim().toLowerCase()),
+    (effortParameter(model)?.values ?? []).map((entry) => effortLevel(entry.value)),
   );
   const levels = REASONING_LEVELS.filter((level) => values.has(level));
   return levels.length > 0 ? levels : undefined;
@@ -90,9 +96,7 @@ export function modelSelection(
   const params: NonNullable<ModelSelection['params']> = [];
   const chosen = new Set<string>();
   const parameter = reasoningEffort === undefined ? undefined : effortParameter(model);
-  const value = parameter?.values.find(
-    (entry) => entry.value.trim().toLowerCase() === reasoningEffort,
-  );
+  const value = parameter?.values.find((entry) => effortLevel(entry.value) === reasoningEffort);
   if (parameter !== undefined && value !== undefined) {
     params.push({ id: parameter.id, value: value.value });
     chosen.add(parameter.id.trim());

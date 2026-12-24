@@ -523,7 +523,10 @@ export class CursorAdapter implements AgentRuntimeAdapter {
     session.turn = turn;
     try {
       const apiKey = await this.accounts.requireApiKey();
-      const agent = await this.#openAgent(session, apiKey);
+      // 从 Auto 换到具体模型时不会重开 agent，目录可能还没读过。
+      const catalog =
+        compact && !session.reopen ? undefined : await this.#catalog(apiKey, session.settings);
+      const agent = await this.#openAgent(session, apiKey, catalog);
       const dropped = compact ? undefined : await this.#droppedRequest(session);
       const prompt =
         dropped === undefined
@@ -553,7 +556,7 @@ export class CursorAdapter implements AgentRuntimeAdapter {
                 session.settings.modelId,
                 session.settings.reasoningEffort,
                 session.settings.fast,
-                this.accounts.cachedModels(apiKey),
+                catalog,
               ),
               mode: 'agent',
               ...(mcpServers !== undefined && { mcpServers }),
@@ -979,7 +982,11 @@ export class CursorAdapter implements AgentRuntimeAdapter {
   }
 
   /** 会话的 agent；权限模式变了时按新设置重新打开（`Agent.resume`）。 */
-  async #openAgent(session: Session, apiKey: string): Promise<CursorAgentHandle> {
+  async #openAgent(
+    session: Session,
+    apiKey: string,
+    catalog: SDKModel[] | undefined,
+  ): Promise<CursorAgentHandle> {
     const agent = session.agent;
     if (agent === undefined) throw new AdapterError('session_closed', 'the Cursor agent is closed');
     if (!session.reopen) return agent;
@@ -988,7 +995,7 @@ export class CursorAdapter implements AgentRuntimeAdapter {
       apiKey,
       cwd: session.cwd,
       ...session.settings,
-      catalog: await this.#catalog(apiKey, session.settings),
+      catalog,
       ...(session.appTools !== undefined && { appTools: session.appTools }),
       ...(session.deniedTools !== undefined && { deniedTools: session.deniedTools }),
     });

@@ -31,6 +31,54 @@ describe('Cursor 的模型', () => {
     });
   });
 
+  it.each([
+    ['claude-opus-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
+    ['claude-sonnet-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
+    ['gemini-4-carbon', ['low', 'medium', 'high']],
+    ['gemini-helium', ['minimal', 'low', 'medium', 'high', 'xhigh']],
+  ] as const)('%s 按目录列出 reasoning_effort，换档保留默认上下文', (id, levels) => {
+    const catalog = [
+      {
+        id,
+        displayName: id,
+        parameters: [
+          { id: 'context', values: [{ value: '300k' }, { value: '1m' }] },
+          { id: 'reasoning_effort', values: levels.map((value) => ({ value })) },
+        ],
+        variants: [
+          {
+            displayName: id,
+            isDefault: true,
+            params: [
+              { id: 'context', value: '1m' },
+              { id: 'reasoning_effort', value: 'high' },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(accountModels(catalog).models[1]?.reasoningEfforts).toEqual(levels);
+    for (const value of levels) {
+      expect(modelSelection(id, value, undefined, catalog).params).toEqual([
+        { id: 'reasoning_effort', value },
+        { id: 'context', value: '1m' },
+      ]);
+    }
+  });
+
+  it('Cursor 的 none 和 extra-high 显示为 off 和 xhigh，发给 SDK 时用原值', () => {
+    const id = 'gpt-5.5';
+    const values = [{ value: 'none' }, { value: 'high' }, { value: 'extra-high' }];
+    const catalog = [{ id, displayName: id, parameters: [{ id: 'reasoning', values }] }];
+    expect(accountModels(catalog).models[1]?.reasoningEfforts).toEqual(['off', 'high', 'xhigh']);
+    expect(modelSelection(id, 'off', undefined, catalog).params).toEqual([
+      { id: 'reasoning', value: 'none' },
+    ]);
+    expect(modelSelection(id, 'xhigh', undefined, catalog).params).toEqual([
+      { id: 'reasoning', value: 'extra-high' },
+    ]);
+  });
+
   it('选择：auto 交给 SDK 是 default；档位换成模型自己的参数 ID 与原值，模型没有这个参数或不认识时不带', () => {
     expect(modelSelection('auto', undefined, undefined, FAKE_MODELS)).toEqual({ id: 'default' });
     expect(modelSelection('composer-2', 'high', undefined, FAKE_MODELS)).toEqual({
