@@ -4,6 +4,7 @@
 # - 正式版：维护者决定发布时在 master 的提交上打 tag `vX.Y.Z` 并推送；要求这个提交在 master 上、CI 已经通过。
 #   正式版另建 GitHub Release（备用下载）。
 #
+# 桌面发布成功后，命令行包和 Android 包各自发布。可选包构建失败时跳过该包，上传失败时不执行收尾。
 # 命令行包（cli 作业，apps/cli/scripts/package.ts）在同样三条线路的 cli/ 下，布局见 release.ts 的 publishCli。
 # Android 的 APK（android 作业，apps/mobile/scripts/android-release.sh）版本与桌面端相同，在三条线路的 android/ 下，布局见 release.ts
 # 的 ANDROID_PLATFORM_DIR。
@@ -209,7 +210,7 @@ jobs:
             apps/desktop/release/beta*.yml
 
   # 命令行包（apps/cli/scripts/package.ts，自带 Node，不装桌面端也能用）：每个平台在自己的 runner 上打，解开跑一遍
-  # host start / status / stop（echo 引擎，不用模型），产物交给 publish。macOS 的 x64 包在 arm64 的 runner 上打，不跑。
+  # host start / status / stop（echo 引擎，不用模型），产物交给 publish_cli。macOS 的 x64 包在 arm64 的 runner 上打，不跑。
   cli:
     name: 命令行包 ${{ matrix.dir }}
     needs: plan
@@ -360,30 +361,33 @@ jobs:
           retention-days: 7
           path: apps/mobile/build/android/Wevir-*-android.apk
 
+  # 桌面端五个包都通过就发布，不等 CLI 和 Android 编译。
   publish:
-    name: 上传（${{ needs.plan.outputs.channel }} ${{ needs.plan.outputs.version }}）
-    needs: [plan, build, cli, android]
-    # 命令行包或 Android 包打失败时桌面端照发，只是不传它们（下面带 needs.cli.result、needs.android.result 的几步）。
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    name: 上传桌面（${{ needs.plan.outputs.channel }} ${{ needs.plan.outputs.version }}）
+    needs: [plan, build]
     runs-on: ubuntu-latest
     # 全球线路要经 CDN 核对每个安装包，再等其他地区的存储副本跟上（release.ts 的 waitForCdn、CDN_SETTLE_MS）。
     timeout-minutes: 60
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - &publish-checkout
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
 
-      - uses: pnpm/action-setup@v6
+      - &publish-pnpm
+        uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v7
+      - &publish-node-pnpm
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
 
       # release-dir.ts 用到桌面端的 js-yaml、semver。
-      - name: 安装依赖
+      - &publish-install
+        name: 安装依赖
         run: pnpm install --frozen-lockfile --filter @wevir/desktop
 
       - uses: actions/download-artifact@v8
@@ -391,21 +395,8 @@ jobs:
           pattern: release-*
           path: release
 
-      - uses: actions/download-artifact@v8
-        if: needs.cli.result == 'success'
-        with:
-          pattern: cli-*
-          path: cli-release
-          merge-multiple: true
-
-      - uses: actions/download-artifact@v8
-        if: needs.android.result == 'success'
-        with:
-          name: android
-          path: android-release
-
       # 每个平台的产物放回 apps/desktop/release/，由 release-dir.ts 整理成 site/desktop/<平台>-<架构>/ 并签清单
-      # （用 keys.ts 的公钥核对，对不上就失败）。私钥只进这个作业。
+      # （用 keys.ts 的公钥核对，对不上就失败）。私钥只交给签名步骤。
       - name: 整理发布目录、签更新清单
         env:
           WEVIR_UPDATE_SIGNING_KEY: ${{ secrets.WEVIR_UPDATE_SIGNING_KEY }}
@@ -418,7 +409,7 @@ jobs:
           ls -lR site
 
       - name: 上传到 GitHub Release、dl.edgeweir.com（R2）与 download.wevir.si（Bunny）
-        env:
+        env: &upload-env
           GH_TOKEN: ${{ github.token }}
           WEVIR_RELEASE_SHA: ${{ needs.plan.outputs.sha }}
           WEVIR_R2_S3_ENDPOINT: ${{ vars.WEVIR_R2_S3_ENDPOINT }}
@@ -437,53 +428,92 @@ jobs:
           node apps/desktop/scripts/release.ts publish --channel ${{ needs.plan.outputs.channel }} \
             --version ${{ needs.plan.outputs.version }} --dir site/desktop --skip-prune
 
-      # 命令行包传到同样三条线路的 cli/（GitHub 线路是 tag cli 的 Release），写校验和、安装脚本与通道文件（release.ts cli）。
-      - name: 上传命令行包
-        if: needs.cli.result == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEVIR_RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-          WEVIR_R2_S3_ENDPOINT: ${{ vars.WEVIR_R2_S3_ENDPOINT }}
-          WEVIR_R2_S3_REGION: ${{ vars.WEVIR_R2_S3_REGION || 'auto' }}
-          WEVIR_R2_S3_BUCKET: ${{ vars.WEVIR_R2_S3_BUCKET }}
-          WEVIR_R2_S3_ACCESS_KEY_ID: ${{ secrets.WEVIR_R2_S3_ACCESS_KEY_ID }}
-          WEVIR_R2_S3_SECRET_ACCESS_KEY: ${{ secrets.WEVIR_R2_S3_SECRET_ACCESS_KEY }}
-          WEVIR_GLOBAL_S3_ENDPOINT: ${{ vars.WEVIR_GLOBAL_S3_ENDPOINT }}
-          WEVIR_GLOBAL_S3_REGION: ${{ vars.WEVIR_GLOBAL_S3_REGION }}
-          WEVIR_GLOBAL_S3_BUCKET: ${{ vars.WEVIR_GLOBAL_S3_BUCKET }}
-          WEVIR_GLOBAL_S3_ACCESS_KEY_ID: ${{ vars.WEVIR_GLOBAL_S3_BUCKET }}
-          WEVIR_GLOBAL_S3_SECRET_ACCESS_KEY: ${{ secrets.WEVIR_GLOBAL_S3_SECRET_ACCESS_KEY }}
-          BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
+      # 收尾按实际发布的平台清理，开发版无需再次下载大包。
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-manifests
+          if-no-files-found: error
+          retention-days: 7
+          path: site/desktop/*/*.yml
+
+  # 两个可选包各自等待桌面发布和自己的打包结果，目录与滚动 Release 相互独立。
+  publish_cli:
+    name: 上传命令行包
+    needs: [plan, publish, cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - *publish-checkout
+      - &publish-node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: cli-release
+          merge-multiple: true
+      - name: 发布命令行包
+        env: *upload-env
         run: |
-          ls -l cli-release
           node apps/desktop/scripts/release.ts cli --channel ${{ needs.plan.outputs.channel }} \
             --version ${{ needs.plan.outputs.version }} --dir cli-release
 
-      # APK 放进 site-android/android/ 并签清单（release-dir.ts --android），再照桌面端的顺序传到三条线路的 android/
-      # （GitHub 线路是 tag android 的 Release），最后清理旧版本。
-      - name: 上传 Android 包
-        if: needs.android.result == 'success'
+      # 正式版连同原始 cli-* 包一起取回。校验和由 release.ts cli 生成。
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.channel == 'stable'
+        with:
+          name: cli-checksums
+          if-no-files-found: error
+          retention-days: 7
+          path: cli-release/wevir-cli-*-checksums.txt
+
+  publish_android:
+    name: 上传 Android 包
+    needs: [plan, publish, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - *publish-checkout
+      - *publish-pnpm
+      - *publish-node-pnpm
+      - *publish-install
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: android-release
+
+      - name: 签 Android 更新清单
         env:
           WEVIR_UPDATE_SIGNING_KEY: ${{ secrets.WEVIR_UPDATE_SIGNING_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          WEVIR_RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-          WEVIR_R2_S3_ENDPOINT: ${{ vars.WEVIR_R2_S3_ENDPOINT }}
-          WEVIR_R2_S3_REGION: ${{ vars.WEVIR_R2_S3_REGION || 'auto' }}
-          WEVIR_R2_S3_BUCKET: ${{ vars.WEVIR_R2_S3_BUCKET }}
-          WEVIR_R2_S3_ACCESS_KEY_ID: ${{ secrets.WEVIR_R2_S3_ACCESS_KEY_ID }}
-          WEVIR_R2_S3_SECRET_ACCESS_KEY: ${{ secrets.WEVIR_R2_S3_SECRET_ACCESS_KEY }}
-          WEVIR_GLOBAL_S3_ENDPOINT: ${{ vars.WEVIR_GLOBAL_S3_ENDPOINT }}
-          WEVIR_GLOBAL_S3_REGION: ${{ vars.WEVIR_GLOBAL_S3_REGION }}
-          WEVIR_GLOBAL_S3_BUCKET: ${{ vars.WEVIR_GLOBAL_S3_BUCKET }}
-          WEVIR_GLOBAL_S3_ACCESS_KEY_ID: ${{ vars.WEVIR_GLOBAL_S3_BUCKET }}
-          WEVIR_GLOBAL_S3_SECRET_ACCESS_KEY: ${{ secrets.WEVIR_GLOBAL_S3_SECRET_ACCESS_KEY }}
-          BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
         run: |
-          ls -l android-release
           node apps/desktop/scripts/release-dir.ts --out site-android \
             --android android-release/Wevir-${{ needs.plan.outputs.version }}-android.apk --key -
+      - name: 发布 Android 包
+        env: *upload-env
+        run: |
           node apps/desktop/scripts/release.ts android --channel ${{ needs.plan.outputs.channel }} \
             --version ${{ needs.plan.outputs.version }} --dir site-android
+
+  finish:
+    name: 重建官网、发布正式版与清理
+    needs: [plan, publish, cli, android, publish_cli, publish_android]
+    # 可选包没打成时照常收尾。打成的每一个包都必须上传成功。
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      (needs.cli.result != 'success' || needs.publish_cli.result == 'success') &&
+      (needs.android.result != 'success' || needs.publish_android.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - *publish-checkout
+      - *publish-node
 
       # 官网下载页在构建时读清单写进链接（线路不许跨域读时就只用它），所以每次发布后重建一次。清单一写完就触发，
       # 不等最后的清理（清理只删清单不再引用的旧版本）。
@@ -498,19 +528,48 @@ jobs:
           curl -fsS -X POST "$WEVIR_SITE_DEPLOY_HOOK" > /dev/null
           echo "官网已触发重建"
 
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.channel == 'stable'
+        with:
+          pattern: release-*
+          path: release
+
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.channel == 'stable' && needs.publish_cli.result == 'success'
+        with:
+          pattern: cli-*
+          path: cli-release
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.channel == 'stable' && needs.publish_android.result == 'success'
+        with:
+          name: android
+          path: android-release
+
       - name: GitHub Release（正式版）
         if: needs.plan.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s nullglob
-          extra=(cli-release/wevir-cli-* android-release/Wevir-*-android.apk)
+          extra=()
+          if [ "${{ needs.publish_cli.result }}" = success ]; then
+            (cd cli-release && sha256sum -c "wevir-cli-${{ needs.plan.outputs.version }}-checksums.txt")
+            extra+=(cli-release/wevir-cli-*)
+          fi
+          if [ "${{ needs.publish_android.result }}" = success ]; then
+            extra+=("android-release/Wevir-${{ needs.plan.outputs.version }}-android.apk")
+          fi
           gh release create "v${{ needs.plan.outputs.version }}" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "Wevir ${{ needs.plan.outputs.version }}" --generate-notes \
             release/release-*/Wevir-*.dmg release/release-*/Wevir-*.exe \
             release/release-*/Wevir-*.AppImage release/release-*/Wevir-*.deb "${extra[@]}"
 
       # 最后清理旧版本（每个平台开发版、正式版各留最新 2 个，再加清单引用的），放在官网重建之后，不拖慢新版本上线。
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-manifests
+          path: site/desktop
       - name: 清理旧版本
         env:
           GH_TOKEN: ${{ github.token }}
