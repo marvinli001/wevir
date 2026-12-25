@@ -86,9 +86,9 @@ const SESSION_ICONS: Record<SessionToolKind, LucideIcon> = {
   session_read: Eye,
 };
 
-const LINE_TONES: Partial<Record<WorkLineView['tone'], string>> = {
-  running: 'shimmer',
-};
+const LINE_LABEL = 'min-w-0 truncate font-medium text-foreground/85';
+const LINE_ARROW =
+  'size-3 shrink-0 transition-[opacity,transform] duration-200 ease-expand opacity-0 group-hover/line:opacity-75 group-focus-visible/line:opacity-75 group-focus-within/line:opacity-75';
 
 const ICON_TONES: Partial<Record<WorkLineView['tone'], string>> = {
   awaiting: 'text-icon-warning',
@@ -418,16 +418,19 @@ function WorkLine({
             disabled={!hasDetail}
             onClick={() => setOpen(!open)}
             onContextMenu={onContextMenu}
-            className="group/line flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
+            className="group/line -mx-1.5 flex min-h-6 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm text-muted-foreground outline-none transition-colors enabled:hover:bg-muted/60 focus-visible:focus-ring"
           >
             <Icon
               aria-hidden
               className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
             />
-            <span className={cn('shrink-0', LINE_TONES[view.tone])}>{view.label}</span>
+            <span className={cn(LINE_LABEL, 'shrink-0')}>{view.label}</span>
             {view.target && (
-              <code className="min-w-0 truncate font-mono text-xs">{view.target}</code>
+              <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                {view.target}
+              </code>
             )}
+            {!view.target && <span className="ml-auto" />}
             {stats && <DiffStat stats={stats} />}
             {view.duration && (
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -438,13 +441,10 @@ function WorkLine({
             {hasDetail && (
               <ChevronRight
                 aria-hidden
-                className={cn(
-                  'size-3 shrink-0 opacity-70 transition-transform duration-200 ease-expand',
-                  open && 'rotate-90',
-                )}
+                className={cn(LINE_ARROW, open && 'rotate-90 opacity-75')}
               />
             )}
-            {thumb && <ToolThumb image={thumb} className="ml-auto" />}
+            {thumb && <ToolThumb image={thumb} />}
           </button>
         </Hint>
       )}
@@ -496,7 +496,7 @@ function SessionWorkLine({
 }) {
   const session = view.session;
   return (
-    <div className="flex min-h-6 min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <div className="group/line -mx-1.5 flex min-h-6 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60">
       <button
         type="button"
         aria-expanded={hasDetail ? open : undefined}
@@ -509,7 +509,7 @@ function SessionWorkLine({
           aria-hidden
           className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
         />
-        <span className={LINE_TONES[view.tone]}>{view.label}</span>
+        <span className={LINE_LABEL}>{view.label}</span>
       </button>
       {session && (
         <SessionLink
@@ -518,6 +518,7 @@ function SessionWorkLine({
           className="min-w-0 truncate text-xs"
         />
       )}
+      <span className="ml-auto" />
       <LineState tone={view.tone} />
       {hasDetail && (
         <button
@@ -527,12 +528,7 @@ function SessionWorkLine({
           onClick={onToggle}
           className="flex size-4 shrink-0 items-center justify-center rounded-sm outline-none hover:text-foreground"
         >
-          <ChevronRight
-            className={cn(
-              'size-3 opacity-70 transition-transform duration-200 ease-expand',
-              open && 'rotate-90',
-            )}
-          />
+          <ChevronRight className={cn(LINE_ARROW, open && 'rotate-90 opacity-75')} />
         </button>
       )}
     </div>
