@@ -1335,6 +1335,13 @@ export const messages: Messages = {
   'approval.claudeProviderCheck':
     'Проверка безопасности или политика разрешений Claude требует подтверждения.',
   'approval.allLines': 'Показать все строки ({count})',
+  'turn.kind.code': 'Код',
+  'turn.kind.tests': 'Тесты',
+  'turn.kind.mock': 'Моки и снимки',
+  'turn.kind.generated': 'Сгенерированные',
+  'turn.kind.docs': 'Документация',
+  'turn.openChanges': 'Открыть на панели изменений',
+  'turn.openFile': 'Открыть на панели файлов',
   'approval.preview': 'Предпросмотр',
   'approval.previewMore': '…',
   'approval.details': 'Все параметры · {tool}',

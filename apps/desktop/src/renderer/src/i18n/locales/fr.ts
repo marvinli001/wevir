@@ -1322,6 +1322,13 @@ export const messages: Messages = {
   'approval.claudeProviderCheck':
     'Les contrôles de sécurité ou la politique de permissions de Claude exigent une approbation.',
   'approval.allLines': 'Afficher les {count} lignes',
+  'turn.kind.code': 'Code',
+  'turn.kind.tests': 'Tests',
+  'turn.kind.mock': 'Mocks et instantanés',
+  'turn.kind.generated': 'Générés',
+  'turn.kind.docs': 'Documentation',
+  'turn.openChanges': 'Ouvrir dans le volet Modifications',
+  'turn.openFile': 'Ouvrir dans le volet Fichiers',
   'approval.preview': 'Aperçu du contenu',
   'approval.previewMore': '…',
   'approval.details': 'Paramètres complets · {tool}',

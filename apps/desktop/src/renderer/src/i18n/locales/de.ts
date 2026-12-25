@@ -1318,6 +1318,13 @@ export const messages: Messages = {
   'approval.claudeProviderCheck':
     'Claudes Sicherheitsprüfungen oder Berechtigungsrichtlinien erfordern eine Bestätigung.',
   'approval.allLines': 'Alle {count} Zeilen anzeigen',
+  'turn.kind.code': 'Code',
+  'turn.kind.tests': 'Tests',
+  'turn.kind.mock': 'Mocks und Snapshots',
+  'turn.kind.generated': 'Generiert',
+  'turn.kind.docs': 'Dokumentation',
+  'turn.openChanges': 'Im Änderungsbereich öffnen',
+  'turn.openFile': 'Im Dateibereich öffnen',
   'approval.preview': 'Vorschau',
   'approval.previewMore': '…',
   'approval.details': 'Alle Parameter · {tool}',

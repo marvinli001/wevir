@@ -1320,6 +1320,13 @@ export const messages: Messages = {
   'approval.claudeProviderCheck':
     'I controlli di sicurezza o i criteri di autorizzazione di Claude richiedono approvazione.',
   'approval.allLines': 'Mostra tutte le {count} righe',
+  'turn.kind.code': 'Codice',
+  'turn.kind.tests': 'Test',
+  'turn.kind.mock': 'Mock e snapshot',
+  'turn.kind.generated': 'Generati',
+  'turn.kind.docs': 'Documenti',
+  'turn.openChanges': 'Apri nel pannello Modifiche',
+  'turn.openFile': 'Apri nel pannello File',
   'approval.preview': 'Anteprima contenuto',
   'approval.previewMore': '…',
   'approval.details': 'Parametri completi · {tool}',
