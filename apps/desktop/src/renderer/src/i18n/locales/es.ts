@@ -1332,6 +1332,7 @@ export const messages: Messages = {
   'turn.openFile': 'Abrir en el panel de archivos',
   'transcript.jumpNew': 'Ir al final · {count} nuevos',
   'transcript.jumpRunning': 'Ir al final · En curso',
+  'transcript.newMessages': 'Mensajes nuevos',
   'approval.preview': 'Vista previa del contenido',
   'approval.previewMore': '…',
   'approval.details': 'Parámetros completos · {tool}',

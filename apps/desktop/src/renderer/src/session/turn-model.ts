@@ -72,6 +72,17 @@ export function groupTurns(messages: readonly ChatMessage[]): TranscriptBlock[] 
   return blocks;
 }
 
+export function firstUnreadBlock(
+  messages: readonly ChatMessage[],
+  after: number,
+): string | undefined {
+  return groupTurns(messages).find((block, index) => {
+    if (index === 0 || blockSeqRange(block)[1] <= after) return false;
+    const first = block.kind === 'turn' ? block.messages[0] : block.message;
+    return !(first?.role === 'user' && first.sentBy && first.seqRange[0] > after);
+  })?.key;
+}
+
 /** 标题栏的来源：按首次进入顺序去重，同一订阅的多个账号共用一个图标。 */
 export function engineSources(
   segments: readonly TranscriptEngineSegment[],

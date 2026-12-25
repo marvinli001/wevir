@@ -1329,6 +1329,7 @@ export const messages: Messages = {
   'turn.openFile': 'Apri nel pannello File',
   'transcript.jumpNew': 'Vai in fondo · {count} nuovi',
   'transcript.jumpRunning': 'Vai in fondo · In corso',
+  'transcript.newMessages': 'Nuovi messaggi',
   'approval.preview': 'Anteprima contenuto',
   'approval.previewMore': '…',
   'approval.details': 'Parametri completi · {tool}',

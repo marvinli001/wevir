@@ -1315,6 +1315,7 @@ export const messages: Messages = {
   'turn.openFile': 'Open in Files pane',
   'transcript.jumpNew': 'Jump to latest · {count} new',
   'transcript.jumpRunning': 'Jump to latest · Running',
+  'transcript.newMessages': 'New messages',
   'approval.preview': 'Preview',
   'approval.previewMore': '…',
   'approval.details': 'Full input · {tool}',

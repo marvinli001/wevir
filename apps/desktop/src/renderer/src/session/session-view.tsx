@@ -5,6 +5,7 @@ import {
   hostSupports,
   isRpcError,
   rewindSupported,
+  sessionActivitySeq,
   type UserChatMessage,
   undoSupported,
 } from '@wevir/client-sdk';
@@ -33,7 +34,7 @@ import { ErrorNote } from '@/components/error-note';
 import { Button } from '@/components/ui/button';
 import { reportActionFailure } from '@/data/action-notices';
 import { useHostSettings } from '@/data/host-settings';
-import { markSeen } from '@/data/seen-sessions';
+import { getSeenSeq, markSeen } from '@/data/seen-sessions';
 import { archiveSession, requestRename, useSessionManagement } from '@/data/session-actions';
 import {
   useReadTranscript,
@@ -199,6 +200,15 @@ export function SessionView({
   const fromHistorySupported =
     view.status === 'connected' && hostSupports(view.hello.features, 'session_from_history');
 
+  const captureUnread = () => {
+    const seq = getSeenSeq(session.id);
+    return {
+      id: session.id,
+      after: seq !== undefined && seq < sessionActivitySeq(session) ? seq : undefined,
+    };
+  };
+  const [unread, setUnread] = useState(captureUnread);
+  if (unread.id !== session.id) setUnread(captureUnread);
   useEffect(() => markSeen(session), [session]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 换会话时清掉上一个会话的提示。
   useEffect(() => setNotice(undefined), [session.id]);
@@ -384,6 +394,9 @@ export function SessionView({
           await client.request('session.resume', { sessionId: session.id });
         }
         await sendText(client, session.id, text, delivery, images, mode, redirect);
+        setUnread((previous) =>
+          previous.id === session.id ? { id: session.id, after: undefined } : previous,
+        );
         transcriptRef.current?.jumpToLatest('auto');
         return true;
       } catch (error) {
@@ -503,6 +516,9 @@ export function SessionView({
         };
         await saveEdit(editScope, saved);
         await sendSavedEdit(client, editScope, saved, true);
+        setUnread((previous) =>
+          previous.id === session.id ? { id: session.id, after: undefined } : previous,
+        );
         transcriptRef.current?.jumpToLatest('auto');
         return true;
       } catch (error) {
@@ -1162,6 +1178,7 @@ export function SessionView({
                   <SessionTranscript
                     key={session.id}
                     session={session}
+                    unreadAfterSeq={unread.after}
                     onReady={onReady}
                     compact={variant === 'pane'}
                     {...(quote && { quote })}

@@ -33,6 +33,7 @@ import {
   adjoinsNotice,
   blockSeqRange,
   continuesAgent,
+  firstUnreadBlock,
   groupTurns,
   isActiveTurn,
   isReportOnly,
@@ -72,6 +73,7 @@ export function TranscriptView({
   cwd,
   onReady,
   compact = false,
+  unreadAfterSeq,
   quote,
   footer,
 }: {
@@ -83,6 +85,7 @@ export function TranscriptView({
   onReady?: (handle: TranscriptViewHandle) => void;
   /** 窗格里（U23.1 的支线）：左右内边距收成 16 px。 */
   compact?: boolean;
+  unreadAfterSeq?: number | undefined;
   /** 选中消息里的文字时工具条的操作（只读的会话没有）。 */
   quote?: QuoteActions;
   /** 画在消息流末尾、随消息一起滚动的内容（待审批的卡片，照 Claude Code 放在消息里）。 */
@@ -131,6 +134,10 @@ export function TranscriptView({
   hasLaterRef.current = hasLater;
   const hidden = start;
   const firstRendered = messages[start]?.id;
+  const unreadKey = useMemo(
+    () => (unreadAfterSeq === undefined ? undefined : firstUnreadBlock(messages, unreadAfterSeq)),
+    [messages, unreadAfterSeq],
+  );
   const blocks = groupTurns(messages.slice(start, end));
   // 最后一个回合之前的回合都“后面还有回合”：它们的下一步卡片不再画。
   const lastTurnIndex = blocks.findLastIndex((block) => block.kind === 'turn');
@@ -351,6 +358,13 @@ export function TranscriptView({
                     data-seq-first={seqFirst}
                     data-seq-last={seqLast}
                   >
+                    {block.key === unreadKey && (
+                      <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="h-px flex-1 bg-border" />
+                        {t('transcript.newMessages')}
+                        <span className="h-px flex-1 bg-border" />
+                      </div>
+                    )}
                     {block.kind === 'turn' ? (
                       <TurnView
                         turnId={block.turnId}

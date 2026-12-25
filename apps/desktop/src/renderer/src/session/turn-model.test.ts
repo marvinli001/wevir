@@ -18,6 +18,7 @@ import {
   engineSources,
   filesAfterAnswer,
   finalAnswer,
+  firstUnreadBlock,
   foldedParts,
   foldItems,
   foldsAsProcess,
@@ -950,4 +951,20 @@ describe('钩子结果的执行过程', () => {
       });
     }
   });
+});
+
+it('未读线以完整会话为准，跳过首块与新发的用户消息', () => {
+  const s = session();
+  s.turn();
+  s.say(TURN, 'a');
+  s.finish(TURN, 'completed');
+  const seen = s.list.length;
+  s.turn(TURN2);
+  const after = s.list.length;
+  s.say(TURN2, 'b');
+  const messages = s.project().messages;
+  expect(firstUnreadBlock(messages, seen)).toBeUndefined();
+  expect(firstUnreadBlock(messages, after)).toBe(groupTurns(messages)[1]?.key);
+  expect(firstUnreadBlock(messages, s.list.length)).toBeUndefined();
+  expect(firstUnreadBlock(messages, 0)).toBeUndefined();
 });

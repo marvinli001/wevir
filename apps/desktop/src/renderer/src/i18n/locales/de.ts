@@ -1327,6 +1327,7 @@ export const messages: Messages = {
   'turn.openFile': 'Im Dateibereich öffnen',
   'transcript.jumpNew': 'Zum Ende · {count} neu',
   'transcript.jumpRunning': 'Zum Ende · Läuft',
+  'transcript.newMessages': 'Neue Nachrichten',
   'approval.preview': 'Vorschau',
   'approval.previewMore': '…',
   'approval.details': 'Alle Parameter · {tool}',

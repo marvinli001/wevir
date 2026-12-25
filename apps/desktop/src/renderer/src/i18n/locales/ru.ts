@@ -1344,6 +1344,7 @@ export const messages: Messages = {
   'turn.openFile': 'Открыть на панели файлов',
   'transcript.jumpNew': 'Вниз · новых сообщений {count}',
   'transcript.jumpRunning': 'Вниз · выполняется',
+  'transcript.newMessages': 'Новые сообщения',
   'approval.preview': 'Предпросмотр',
   'approval.previewMore': '…',
   'approval.details': 'Все параметры · {tool}',

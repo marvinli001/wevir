@@ -1301,6 +1301,7 @@ export const messages: Messages = {
   'turn.openFile': '파일 창에서 열기',
   'transcript.jumpNew': '맨 아래로 · 새 메시지 {count}개',
   'transcript.jumpRunning': '맨 아래로 · 실행 중',
+  'transcript.newMessages': '새 메시지',
   'approval.preview': '내용 미리 보기',
   'approval.previewMore': '…',
   'approval.details': '전체 인수 · {tool}',

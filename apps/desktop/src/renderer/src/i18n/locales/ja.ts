@@ -1305,6 +1305,7 @@ export const messages: Messages = {
   'turn.openFile': 'ファイルペインで開く',
   'transcript.jumpNew': '末尾へ・新着 {count} 件',
   'transcript.jumpRunning': '末尾へ・実行中',
+  'transcript.newMessages': '新着メッセージ',
   'approval.preview': '内容のプレビュー',
   'approval.previewMore': '…',
   'approval.details': '全引数 · {tool}',
