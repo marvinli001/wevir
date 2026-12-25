@@ -126,3 +126,18 @@ it('结构化参数只省略完整可见的单行目标，链接仅限网页', (
   expect(show({ $truncated: true, preview: 'raw', originalLength: 80 })).toContain('<pre');
   expect(show('raw')).toContain('<pre');
 });
+
+it('大输出按字符折叠，保留复制按钮并标注字节和超大警示', () => {
+  const show = (text: string) =>
+    renderToStaticMarkup(
+      createElement(ToolDetails, { part: command({ output: { text, truncated: false } }) }),
+    );
+  expect(show('x'.repeat(7999) + '尾')).toContain('尾');
+  const html = show('😀'.repeat(2000) + 'x'.repeat(6001));
+  expect(html).toContain('😀'.repeat(2000));
+  expect(html).not.toContain('xxx');
+  expect(html).toContain('14 KB');
+  expect(html.match(/data-action="copy-message"/g)).toHaveLength(2);
+  expect(show('x'.repeat(50000))).not.toContain('lucide-triangle-alert');
+  expect(show('x'.repeat(50001))).toContain('lucide-triangle-alert');
+});

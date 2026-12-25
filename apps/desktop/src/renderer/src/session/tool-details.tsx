@@ -1,12 +1,14 @@
 import { cn } from 'cn';
-import { CircleAlert } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
-import { t } from '@/i18n';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { currentLocale, t } from '@/i18n';
 import { platformApi } from '@/platform/platform';
 import { CopyButton } from './copy-button';
 import { FilePreviewBlock } from './file-preview';
 import { filePreviews } from './file-preview-model';
 import { formatJson } from './format';
+import { formatFileSize } from './shared-files-model';
 import { ToolImageList } from './tool-images';
 import { type ToolPart, toolParameters } from './tool-model';
 
@@ -32,7 +34,9 @@ export function ToolDetails({
           // biome-ignore lint/suspicious/noArrayIndexKey: 同一次改动里的文件列表不变。
           <FilePreviewBlock key={index} preview={preview} root={root} />
         ))}
-        {part.status !== 'completed' && part.output && <Pre text={part.output.text} />}
+        {part.status !== 'completed' && part.output && (
+          <OutputText id={part.toolCallId} text={part.output.text} />
+        )}
       </div>
     );
   }
@@ -54,7 +58,7 @@ export function ToolDetails({
           <p className="font-mono text-xs break-all text-muted-foreground select-text">{path}</p>
         )}
         <ToolImageList images={images} />
-        {part.output?.text.trim() && <Pre text={part.output.text} />}
+        {part.output?.text.trim() && <OutputText id={part.toolCallId} text={part.output.text} />}
       </div>
     );
   }
@@ -142,7 +146,7 @@ function ToolOutput({ part }: { part: ToolPart }) {
   return (
     <>
       {output?.text ? (
-        <Pre text={output.text} />
+        <OutputText id={part.toolCallId} text={output.text} />
       ) : images.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t('tool.noOutput')}</p>
       ) : null}
@@ -231,15 +235,56 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Pre({ text }: { text: string }) {
+function OutputText({ id, text }: { id: string; text: string }) {
+  return text.length > 8000 ? (
+    <LargeOutput key={`${id}:${text.length}`} text={text} />
+  ) : (
+    <Pre text={text} />
+  );
+}
+
+function LargeOutput({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const info = useMemo(() => {
+    let chars = 0;
+    let end = 0;
+    for (const char of text) {
+      if (++chars <= 2000) end += char.length;
+      if (chars > 50000) break;
+    }
+    return { chars, end, bytes: new TextEncoder().encode(text).byteLength };
+  }, [text]);
+  if (info.chars <= 8000) return <Pre text={text} />;
+  return (
+    <>
+      <Pre text={text} limit={open ? undefined : info.end} />
+      <div className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
+        {info.chars > 50000 && (
+          <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-icon-warning" />
+        )}
+        {formatFileSize(info.bytes, currentLocale())}
+        <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t('message.collapse') : t('changes.expandAll')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function Pre({ text, limit }: { text: string; limit?: number | undefined }) {
   return (
     <div className="group/pre relative">
       <pre
         // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
         tabIndex={0}
-        className="max-h-80 overflow-auto rounded-md border border-border bg-muted/40 py-1.5 pr-9 pl-2 font-mono text-xs whitespace-pre-wrap break-words outline-none focus-visible:focus-field"
+        className={cn(
+          'rounded-md border border-border bg-muted/40 py-1.5 pr-9 pl-2 font-mono text-xs whitespace-pre-wrap break-words outline-none focus-visible:focus-field',
+          limit === undefined
+            ? 'max-h-80 overflow-auto'
+            : 'max-h-48 overflow-clip [mask-image:linear-gradient(to_top,transparent,black_3rem)]',
+        )}
       >
-        {text}
+        {limit === undefined ? text : text.slice(0, limit)}
       </pre>
       {text !== '' && (
         <CopyButton
