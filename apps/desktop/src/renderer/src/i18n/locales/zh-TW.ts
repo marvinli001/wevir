@@ -1287,6 +1287,7 @@ export const messages: Messages = {
   'approval.permission.fullAccess': '完整存取',
   'approval.claudeAskRule': 'Claude 的 ask 規則要求確認。',
   'approval.claudeProviderCheck': 'Claude 的安全檢查或權限原則要求確認。',
+  'approval.allLines': '顯示全部 {count} 行',
   'approval.preview': '內容預覽',
   'approval.previewMore': '…',
   'approval.details': '完整參數 · {tool}',

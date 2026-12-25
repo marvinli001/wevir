@@ -1291,6 +1291,7 @@ export const messages: Messages = {
   'approval.permission.fullAccess': '전체 액세스',
   'approval.claudeAskRule': 'Claude의 ask 규칙에 따라 승인이 필요합니다.',
   'approval.claudeProviderCheck': 'Claude의 안전 검사 또는 권한 정책에 따라 승인이 필요합니다.',
+  'approval.allLines': '전체 {count}줄 표시',
   'approval.preview': '내용 미리 보기',
   'approval.previewMore': '…',
   'approval.details': '전체 인수 · {tool}',

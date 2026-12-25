@@ -1295,6 +1295,7 @@ export const messages: Messages = {
   'approval.permission.fullAccess': 'フルアクセス',
   'approval.claudeAskRule': 'Claude の ask ルールにより承認が必要です。',
   'approval.claudeProviderCheck': 'Claude の安全性チェックまたは権限ポリシーにより承認が必要です。',
+  'approval.allLines': '全 {count} 行を表示',
   'approval.preview': '内容のプレビュー',
   'approval.previewMore': '…',
   'approval.details': '全引数 · {tool}',

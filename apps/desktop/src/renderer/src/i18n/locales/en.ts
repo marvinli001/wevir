@@ -1305,6 +1305,7 @@ export const messages: Messages = {
   'approval.permission.fullAccess': 'Full access',
   'approval.claudeAskRule': 'Claude’s ask rule requires approval.',
   'approval.claudeProviderCheck': 'Claude’s safety checks or permission policy require approval.',
+  'approval.allLines': 'Show all {count} lines',
   'approval.preview': 'Preview',
   'approval.previewMore': '…',
   'approval.details': 'Full input · {tool}',

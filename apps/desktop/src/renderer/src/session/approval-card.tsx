@@ -12,7 +12,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { hostSupports, isRpcError, type Transcript, type WevirClient } from '@wevir/client-sdk';
 import type {
   ApprovalId,
-  ApprovalOption,
   ApprovalRequest,
   ApprovalRuleScope,
   ClientIdentity,
@@ -21,11 +20,20 @@ import type {
 } from '@wevir/protocol';
 import { cn } from 'cn';
 import { ChevronDown, ChevronRight, MessageSquareText } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from 'react-router';
 import { Disclosure } from '@/components/disclosure';
 import { ErrorNote } from '@/components/error-note';
 import { Hint } from '@/components/hint';
+import { Spinner } from '@/components/spinner';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -41,7 +49,6 @@ import { IS_MAC } from '@/lib/shortcuts';
 import { platformApi } from '@/platform/platform';
 import { OtherApprovalDecisions } from './approval-decisions';
 import {
-  type ApprovalLayout,
   type ApprovalScope,
   alwaysAllow,
   approvalLayout,
@@ -52,6 +59,7 @@ import {
   presentApproval,
   resolutionText,
 } from './approval-model';
+import { CopyButton } from './copy-button';
 import { formatJson } from './format';
 import { Kbd } from './kbd';
 import { SubagentAvatar } from './subagent-avatar';
@@ -252,8 +260,10 @@ function ApprovalCard({
   const titleId = `approval-${approval.id}`;
   const cardRef = useRef<HTMLElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const respond = useRef(onRespond);
-  respond.current = onRespond;
+  const [shownAt] = useState(() => performance.now());
+  const [selected, setSelected] = useState(0);
+  const count = layout.numbered.length + Number(!!always);
+  const rememberIndex = layout.numbered.length;
   const canNote = feedback && layout.reject !== undefined;
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
@@ -267,6 +277,7 @@ function ApprovalCard({
   };
   const reject = () => {
     if (!layout.reject) return;
+    setSelected(layout.numbered.indexOf(layout.reject));
     const message = note.trim();
     onRespond(layout.reject.optionId, undefined, noting && message !== '' ? message : undefined);
   };
@@ -281,60 +292,95 @@ function ApprovalCard({
     cardRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // 捕获阶段：先于输入框的 Esc 停止（它见到 defaultPrevented 就不再处理）。
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (busy || event.defaultPrevented || event.isComposing) return;
-      const target = event.target instanceof Element ? event.target : null;
-      const card = cardRef.current;
-      const scope = target?.closest('[data-keyboard-scope]');
-      if (scope && scope !== card) return;
-      // 附言输入框里打字不触发快捷键（它自己处理回车与 Esc）。
-      if (isEditable(target)) return;
-      if (target?.closest('[role="menu"]') || document.querySelector('[role="dialog"]')) return;
-      // Tab 只在焦点在卡片本身时展开附言，焦点在卡片里的按钮上时照常移动焦点。
-      if (canNote && target === card && event.key === 'Tab' && !hasModifier(event)) {
-        event.preventDefault();
-        setNoting(true);
-        window.setTimeout(() => noteRef.current?.focus(), 0);
-        return;
-      }
-      // 数字键 3：总是允许，只对这个项目（“所有项目”要从按钮的菜单里选）。
-      if (always && event.key === '3' && !hasModifier(event)) {
-        event.preventDefault();
-        respond.current(always.option.optionId, 'project');
-        return;
-      }
-      const option = shortcutOption(event, layout);
-      if (!option) return;
+  const choose = (index: number, scope: ApprovalRuleScope = 'project') => {
+    if (busy) return;
+    setSelected(index);
+    if (index === rememberIndex && always) onRespond(always.option.optionId, scope);
+    else {
+      const option = layout.numbered[index];
+      if (option === layout.reject) reject();
+      else if (option) onRespond(option.optionId);
+    }
+  };
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (busy || event.defaultPrevented || event.isComposing || noting) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const card = cardRef.current;
+    const scope = target?.closest('[data-keyboard-scope]');
+    if (scope && scope !== card) return;
+    // 附言输入框里打字不触发快捷键（它自己处理回车与 Esc）。
+    if (isEditable(target)) return;
+    if (target?.closest('[role="menu"]') || document.querySelector('[role="dialog"]')) return;
+    // Tab 只在焦点在卡片本身时展开附言，焦点在卡片里的按钮上时照常移动焦点。
+    if (canNote && target === card && event.key === 'Tab' && !hasModifier(event)) {
       event.preventDefault();
-      respond.current(option.optionId);
-    };
+      setNoting(true);
+      window.setTimeout(() => noteRef.current?.focus(), 0);
+      return;
+    }
+    const plain = !hasModifier(event);
+    const key = event.key;
+    if (plain && count && (key === 'ArrowUp' || key === 'ArrowDown') && !target?.closest('pre')) {
+      event.preventDefault();
+      const index = (selected + (key === 'ArrowUp' ? -1 : 1) + count) % count;
+      setSelected(index);
+      card?.querySelector<HTMLButtonElement>(`[data-decision="${index}"]`)?.focus();
+      return;
+    }
+    if (
+      plain &&
+      key === 'Enter' &&
+      target?.closest('button,a,summary') &&
+      !target.closest('[data-decision]')
+    )
+      return;
+    let index = -1;
+    if (
+      key === 'Enter' &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      layout.allow
+    )
+      index = layout.numbered.indexOf(layout.allow);
+    else if (plain && key === 'Escape' && layout.reject)
+      index = layout.numbered.indexOf(layout.reject);
+    else if (
+      plain &&
+      key === 'Enter' &&
+      (target === card || target?.closest('[data-decision]') || target === document.body || !target)
+    )
+      index = selected;
+    else if (plain && /^[123]$/.test(key)) index = Number(key) - 1;
+    if (index < 0 || index >= count) return;
+    event.preventDefault();
+    if (event.repeat || (plain && performance.now() - shownAt < 300)) return;
+    choose(index);
+  });
+  useEffect(() => {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [busy, layout, always, canNote]);
-
-  const button = (option: ApprovalOption | undefined) => {
-    if (option === undefined) return null;
-    const primary = option === layout.allow;
-    return (
-      <Button
-        key={option.optionId}
-        size="sm"
-        variant={primary ? 'default' : 'secondary'}
-        disabled={busy}
-        data-option-kind={option.kind}
-        onClick={() => (primary ? onRespond(option.optionId) : reject())}
-        className="h-8 gap-1.5 pr-1.5 pl-3"
-      >
-        {optionLabel(option)}
-        <span className="flex gap-0.5">
-          <Kbd primary={primary}>{layout.numbered.indexOf(option) + 1}</Kbd>
-          {primary ? <Kbd primary>{IS_MAC ? '⌘↵' : 'Ctrl ↵'}</Kbd> : <Kbd>Esc</Kbd>}
-        </span>
-      </Button>
-    );
-  };
+  }, []);
+  const row = (index: number, label: ReactNode, kind?: string) => (
+    <button
+      type="button"
+      data-decision={index}
+      data-option-kind={kind}
+      disabled={busy}
+      onFocus={() => setSelected(index)}
+      onClick={() => choose(index)}
+      className={cn(
+        'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm outline-none focus-visible:focus-ring',
+        selected === index
+          ? 'bg-selected ring-1 ring-selected-border ring-inset'
+          : 'bg-muted/50 hover:bg-muted',
+      )}
+    >
+      <Kbd>{index + 1}</Kbd>
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      {busy && selected === index && <Spinner className="size-3.5 shrink-0" />}
+    </button>
+  );
 
   return (
     <section
@@ -367,23 +413,14 @@ function ApprovalCard({
           <p className="mt-1.5 whitespace-pre-wrap text-soft-foreground">{presentation.reason}</p>
         )}
         {presentation.justification && (
-          <p className="mt-1.5 text-soft-foreground">{presentation.justification}</p>
+          <p className="mt-1.5 font-medium break-words">{presentation.justification}</p>
         )}
         {presentation.permission && (
           <ErrorNote tone="warning" className="mt-1.5 text-sm">
             {t('approval.permission', { permission: presentation.permission })}
           </ErrorNote>
         )}
-        {presentation.target && (
-          <pre
-            data-approval-target
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
-            tabIndex={0}
-            className="mt-3 max-h-[min(11rem,22vh)] overflow-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-soft-foreground outline-none focus-visible:focus-field"
-          >
-            {presentation.target}
-          </pre>
-        )}
+        {presentation.target && <ApprovalTarget text={presentation.target} />}
         {presentation.directory && (
           <Hint label={presentation.directory.path}>
             <p
@@ -448,69 +485,77 @@ function ApprovalCard({
           />
         )}
       </div>
-      <footer className="mt-3.5 flex flex-wrap items-center gap-2 px-3 pb-3">
-        {button(layout.reject)}
-        {canNote && !noting && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            data-testid="approval-feedback-open"
-            onClick={openNote}
-            className="h-8 gap-1.5 pr-1.5 pl-2.5 text-muted-foreground"
-          >
-            <MessageSquareText aria-hidden className="size-3.5" />
-            {t('approval.feedback')}
-            <Kbd>Tab</Kbd>
-          </Button>
-        )}
-        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <OtherApprovalDecisions
-            layout={layout}
-            busy={busy}
-            onChoose={(option) =>
-              onRespond(
-                option.optionId,
-                undefined,
-                option.category === 'reject' && noting ? note.trim() || undefined : undefined,
-              )
-            }
-          />
-          {always && (
+      <footer className="mt-3 flex flex-col gap-1 px-3 pb-3">
+        {layout.numbered.map((option, index) => (
+          <div key={option.optionId} className="flex">
+            {row(index, optionLabel(option), option.kind)}
+          </div>
+        ))}
+        {always && (
+          <div className="flex items-center gap-1">
+            {row(
+              rememberIndex,
+              <>
+                {t('approval.alwaysAllow')}{' '}
+                <code className="font-mono text-xs break-all">{always.prefix}</code>
+              </>,
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger
                 disabled={busy}
                 data-testid="approval-always"
-                className={cn(
-                  buttonVariants({ size: 'sm', variant: 'secondary' }),
-                  'h-8 min-w-0 gap-1.5 pr-1.5 pl-3',
-                )}
+                className={buttonVariants({ size: 'sm', variant: 'ghost' })}
               >
-                <span className="truncate">
-                  {t('approval.alwaysAllow')}{' '}
-                  <code className="font-mono text-xs">{always.prefix}</code>
-                </span>
-                <Kbd>3</Kbd>
-                <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                {t('approval.scope.project')} <ChevronDown aria-hidden className="size-3.5" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-auto min-w-36">
-                <DropdownMenuItem
-                  closeOnClick
-                  onClick={() => onRespond(always.option.optionId, 'project')}
-                >
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem closeOnClick onClick={() => choose(rememberIndex, 'project')}>
                   {t('approval.scope.project')}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  closeOnClick
-                  onClick={() => onRespond(always.option.optionId, 'global')}
-                >
+                <DropdownMenuItem closeOnClick onClick={() => choose(rememberIndex, 'global')}>
                   {t('approval.scope.global')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-1 text-xs">
+          {!!count && (
+            <>
+              <Kbd>↑↓</Kbd>
+              <Kbd>↵</Kbd>
+            </>
           )}
-          {button(layout.allow)}
-        </span>
+          {layout.allow && <Kbd>{IS_MAC ? '⌘↵' : 'Ctrl ↵'}</Kbd>}
+          {layout.reject && <Kbd>Esc</Kbd>}
+          {canNote && !noting && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              data-testid="approval-feedback-open"
+              onClick={openNote}
+              className="h-8 gap-1.5 pr-1.5 pl-2.5 text-muted-foreground"
+            >
+              <MessageSquareText aria-hidden className="size-3.5" />
+              {t('approval.feedback')}
+              <Kbd>Tab</Kbd>
+            </Button>
+          )}
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <OtherApprovalDecisions
+              layout={layout}
+              busy={busy}
+              onChoose={(option) =>
+                onRespond(
+                  option.optionId,
+                  undefined,
+                  option.category === 'reject' && noting ? note.trim() || undefined : undefined,
+                )
+              }
+            />
+          </span>
+        </div>
       </footer>
     </section>
   );
@@ -520,14 +565,52 @@ function hasModifier(event: KeyboardEvent): boolean {
   return event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
 }
 
-/** 这次按键选哪个选项：数字键、⌘↵（允许）、Esc（拒绝）。 */
-function shortcutOption(event: KeyboardEvent, layout: ApprovalLayout): ApprovalOption | undefined {
-  const modified = hasModifier(event);
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) return layout.allow;
-  if (modified) return undefined;
-  if (event.key === 'Escape') return layout.reject;
-  const digit = Number.parseInt(event.key, 10);
-  return digit >= 1 ? layout.numbered[digit - 1] : undefined;
+function ApprovalTarget({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [lines, setLines] = useState(() => text.split('\n').length);
+  const content = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => {
+    const node = content.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const height = Number.parseFloat(getComputedStyle(node).lineHeight);
+      if (height > 0) setLines(Math.round(node.scrollHeight / height));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="group/target relative mt-3 rounded-lg bg-muted px-3 py-2.5">
+      <div
+        className={cn(
+          'font-mono text-xs leading-relaxed',
+          expanded ? 'max-h-[45vh] overflow-auto' : 'max-h-[12lh] overflow-clip',
+        )}
+      >
+        <pre
+          ref={content}
+          data-approval-target
+          className="pr-6 whitespace-pre-wrap break-all text-soft-foreground"
+        >
+          {text}
+        </pre>
+      </div>
+      <CopyButton
+        text={text}
+        className="absolute top-1.5 right-1.5 opacity-0 group-hover/target:opacity-100 focus-visible:opacity-100"
+      />
+      {lines > 12 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? t('message.collapse') : t('approval.allLines', { count: lines })}
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function isEditable(element: Element | null | undefined): boolean {

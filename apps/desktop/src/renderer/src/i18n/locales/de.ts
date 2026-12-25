@@ -1317,6 +1317,7 @@ export const messages: Messages = {
   'approval.claudeAskRule': 'Eine ask-Regel von Claude erfordert eine Bestätigung.',
   'approval.claudeProviderCheck':
     'Claudes Sicherheitsprüfungen oder Berechtigungsrichtlinien erfordern eine Bestätigung.',
+  'approval.allLines': 'Alle {count} Zeilen anzeigen',
   'approval.preview': 'Vorschau',
   'approval.previewMore': '…',
   'approval.details': 'Alle Parameter · {tool}',

@@ -48,6 +48,23 @@ const codex: ApprovalScope = { roots: ['/repo'], sandboxed: true };
 const claude: ApprovalScope = { roots: ['/repo', '/wt/repo-feature'], sandboxed: false };
 
 describe('presentApproval（acp-event-mapping.md §5.5）', () => {
+  it('命令说明补足空理由且不重复目标或原因', () => {
+    const show = (description: string, justification?: string) =>
+      presentApproval(
+        approval({
+          toolName: 'Bash',
+          display: { kind: 'shell', command: 'pwd' },
+          input: { description },
+          reason: 'Review',
+          ...(justification && { justification }),
+        }),
+        claude,
+      ).justification;
+    expect(show(' Location ', ' ')).toBe('Location');
+    expect(show(' Location ', 'Check')).toBe('Check');
+    expect(show(' pwd ')).toBeUndefined();
+    expect(show(' Review ')).toBeUndefined();
+  });
   it('Codex 的网络审批显示协议和主机', () => {
     const request = approval({
       toolName: 'commandExecution',
@@ -283,7 +300,7 @@ describe('approvalLayout（U13）', () => {
     const layout = approvalLayout(codex);
     expect(layout.reject?.optionId).toBe('cancel');
     expect(layout.allow?.optionId).toBe('accept');
-    expect(layout.numbered.map((o) => o.optionId)).toEqual(['cancel', 'accept']);
+    expect(layout.numbered.map((o) => o.optionId)).toEqual(['accept', 'cancel']);
     expect(layout.alternatives.map((o) => o.optionId)).toEqual(['acceptForSession', 'decline']);
   });
 
@@ -312,7 +329,7 @@ describe('approvalLayout（U13）', () => {
 
   it('ACP 的选项：第一个拒绝类与第一个允许类', () => {
     const layout = approvalLayout(approval(null).options);
-    expect(layout.numbered.map((o) => o.kind)).toEqual(['reject_once', 'allow_once']);
+    expect(layout.numbered.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
   });
 });
 

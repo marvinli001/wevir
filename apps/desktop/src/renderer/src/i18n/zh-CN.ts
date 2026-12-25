@@ -1301,6 +1301,7 @@ export const zhCN = {
   'approval.permission.fullAccess': '完全访问',
   'approval.claudeAskRule': 'Claude 的 ask 规则要求确认。',
   'approval.claudeProviderCheck': 'Claude 的安全检查或权限策略要求确认。',
+  'approval.allLines': '显示全部 {count} 行',
   'approval.preview': '内容预览',
   'approval.previewMore': '…',
   'approval.details': '完整参数 · {tool}',
