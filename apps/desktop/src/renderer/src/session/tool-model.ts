@@ -330,7 +330,29 @@ const COUNTED_KINDS = [
 ] as const;
 type CountedKind = (typeof COUNTED_KINDS)[number];
 
+export function workSpanMs(entries: readonly WorkEntry[]): number | undefined {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const entry of entries) {
+    if (entry.type !== 'tool' && entry.type !== 'reasoning') continue;
+    const a = Date.parse(entry.startedAt ?? '');
+    const b = Date.parse((entry.type === 'tool' ? entry.finishedAt : entry.endedAt) ?? '');
+    if (Number.isFinite(a)) start = Math.min(a, start);
+    if (Number.isFinite(b)) end = Math.max(b, end);
+  }
+  const ms = end - start;
+  return ms >= 1000 && ms <= 12 * 3600_000 ? ms : undefined;
+}
+
+export function workHasFailure(entries: readonly WorkEntry[], turnActive: boolean): boolean {
+  return entries.some(
+    (entry) =>
+      entry.type === 'tool' && ['failed', 'denied'].includes(toolLifecycle(entry, turnActive)),
+  );
+}
+
 export interface WorkTally {
+  unknownName?: string;
   /** 有思考时为总用时（毫秒）。 */
   thinkingMs?: number;
   /** 读取、修改与新建按不同路径计文件数（没有路径时按调用次数），其余按调用次数。 */
@@ -376,6 +398,7 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
   };
   let lines: LineStats | undefined;
   let debug = 0;
+  let unknownName: string | undefined;
   for (const entry of entries) {
     if (entry.type === 'hook') {
       counts.hook += 1;
@@ -405,6 +428,10 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
       const target = sessionToolTarget(entry);
       if (target) sessions[kind].set(target.sessionId, target);
     } else {
+      if (kind === 'unknown') {
+        if (!counts.unknown) unknownName = entry.toolName;
+        else if (unknownName !== entry.toolName) unknownName = undefined;
+      }
       counts[kind] += 1;
     }
     if (kind === 'edit' && lifecycle === 'completed') {
@@ -425,6 +452,7 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
   return {
     ...(thinkingMs !== undefined && { thinkingMs }),
     counts,
+    ...(unknownName && { unknownName }),
     files: { read: [...paths.read], edit: [...paths.edit], create: [...paths.create] },
     sessions: {
       session_send: [...sessions.session_send.values()],
@@ -465,6 +493,12 @@ export function workSummaryParts(tally: WorkTally): SummaryPart[] {
   for (const kind of COUNTED_KINDS) {
     const count = tally.counts[kind];
     if (count === 0) continue;
+    if (kind === 'unknown' && tally.unknownName && tally.unknownName !== 'unknown') {
+      const chars = Array.from(toolLabel(tally.unknownName));
+      const label = chars.length > 48 ? chars.slice(0, 47).join('') + '…' : chars.join('');
+      parts.push({ text: count === 1 ? label : label + ' ×' + count });
+      continue;
+    }
     const session =
       kind === 'session_send' || kind === 'session_create' || kind === 'session_read'
         ? tally.sessions[kind]

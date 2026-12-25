@@ -19,6 +19,8 @@ import {
   toolSummary,
   toolThumbnail,
   type WorkEntry,
+  workHasFailure,
+  workSpanMs,
   workSummary,
   workSummaryParts,
 } from './tool-model';
@@ -60,6 +62,19 @@ function thought(key: string, from = 0, to = 3, extra: Partial<ReasoningPart> = 
 const text = (key: string): ChatPart => ({ type: 'text', key, text: key, state: 'done' });
 const denied = { approvalId: 'apr_x' as const, status: 'denied' as const, options: [] };
 
+it('工作组取并行跨度并忽略异常时长，识别失败与拒绝', () => {
+  const a = tool('1', 'shell', { finishedAt: at(5), status: 'failed' });
+  expect(workSpanMs([a, thought('b', 2, 4)])).toBe(5000);
+  expect(workSpanMs([thought('b', 0, 0.9)])).toBeUndefined();
+  expect(workSpanMs([thought('b', 0, 43201)])).toBeUndefined();
+  expect(workHasFailure([a], false)).toBe(true);
+  expect(workHasFailure([{ ...a, status: 'cancelled', approval: denied }], false)).toBe(true);
+});
+it('同名 MCP 合并，异名只计数', () => {
+  const a = tool('1', 'unknown', { toolName: 'mcp__x__y' });
+  expect(workSummary(tallyWork([a, a], false))).toBe('x/y ×2');
+  expect(workSummary(tallyWork([a, { ...a, toolName: 'z' }], false))).toBe('调用了 2 个工具');
+});
 describe('toolLifecycle', () => {
   it('未收尾的工具只在回合进行中算运行中 / 等待审批，否则状态未知', () => {
     expect(toolLifecycle(tool('a', 'shell', { status: 'running' }), true)).toBe('running');
@@ -457,7 +472,9 @@ describe('会话工具（照 Claude Code 2026-10-27）', () => {
       ],
       false,
     );
-    expect(workSummary(tally)).toBe('给 2 个会话发了消息，查看了 2 个会话，调用了 1 个工具');
+    expect(workSummary(tally)).toBe(
+      '给 2 个会话发了消息，查看了 2 个会话，wevir/wevir_session_list',
+    );
   });
 
   it('只涉及一个会话时写出它（开会话的 ID 在结果里，标题在输入里）', () => {

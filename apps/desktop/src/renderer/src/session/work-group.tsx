@@ -4,6 +4,7 @@ import {
   Bot,
   Bug,
   ChevronRight,
+  CircleAlert,
   Clock3,
   Eye,
   FilePen,
@@ -37,7 +38,7 @@ import { t } from '@/i18n';
 import { Elapsed } from './elapsed';
 import { livePreviewKey } from './file-preview-model';
 import { useFold } from './fold-state';
-import { formatJson } from './format';
+import { formatDuration, formatJson } from './format';
 import { HookPart } from './hook-part';
 import { AWAITING_PILL, LiveIndicator, type LiveState } from './live-indicator';
 import { MarkdownView } from './markdown/markdown-view';
@@ -61,6 +62,8 @@ import {
   toolThumbnail,
   type WorkEntry,
   type WorkLineView,
+  workHasFailure,
+  workSpanMs,
   workSummaryParts,
 } from './tool-model';
 
@@ -141,6 +144,9 @@ export function WorkGroup({
   );
   const open = pinned || expanded;
   const id = useId();
+  const pure = entries.every((entry) => entry.type === 'reasoning');
+  const Guide = pure ? Lightbulb : Wrench;
+  const span = !open && !pure ? workSpanMs(entries) : undefined;
   const tally = tallyWork(entries, turnActive);
   const root = useContext(WorkspaceRoot);
   const action = live || pinned ? currentAction(entries, root) : undefined;
@@ -197,9 +203,18 @@ export function WorkGroup({
             </>
           ) : (
             <>
+              {!open && <Guide aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
               <SummaryText tally={tally} />
               {tally.lines && <DiffStat stats={tally.lines} />}
+              {span !== undefined && (
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {formatDuration(span)}
+                </span>
+              )}
             </>
+          )}
+          {!open && workHasFailure(entries, turnActive) && (
+            <CircleAlert aria-hidden className="size-3.5 shrink-0 text-icon-danger" />
           )}
           <ChevronRight
             aria-hidden
