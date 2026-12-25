@@ -1,7 +1,8 @@
 import { cn } from 'cn';
 import { CircleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { t } from '@/i18n';
+import { platformApi } from '@/platform/platform';
 import { CopyButton } from './copy-button';
 import { FilePreviewBlock } from './file-preview';
 import { filePreviews } from './file-preview-model';
@@ -13,7 +14,15 @@ import { type ToolPart, toolParameters } from './tool-model';
 // 按文件的预览。
 
 /** 一次工具调用的参数与结果。`root` 是会话的工作目录（改动的文件路径相对它显示）。 */
-export function ToolDetails({ part, root }: { part: ToolPart; root?: string }) {
+export function ToolDetails({
+  part,
+  root,
+  visibleTarget,
+}: {
+  part: ToolPart;
+  root?: string;
+  visibleTarget?: string | undefined;
+}) {
   const previews = filePreviews(part);
   if (previews) {
     // 修改与写文件：按文件显示改动；成功时结果只是“已修改”一类的确认，不再列出。
@@ -51,9 +60,7 @@ export function ToolDetails({ part, root }: { part: ToolPart; root?: string }) {
   }
   return (
     <div className="space-y-2">
-      <Section label={t('tool.input')}>
-        <ToolInput part={part} />
-      </Section>
+      <ToolInput part={part} target={visibleTarget} />
       {!hostedSearchWithoutResults(part) && (
         <Section label={t('tool.output')}>
           {part.exitCode !== undefined && (
@@ -158,17 +165,60 @@ function hostedSearchWithoutResults(part: ToolPart): boolean {
   return part.toolName === 'webSearch' && part.status === 'completed' && !part.output?.text;
 }
 
-function ToolInput({ part }: { part: ToolPart }) {
-  const { text, truncatedFrom } = formatJson(toolParameters(part) ?? {});
+function StructuredInput({ fields }: { fields: [string, unknown][] }) {
   return (
-    <>
+    <dl className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+      {fields.map(([name, value]) => {
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        const link =
+          typeof value === 'string' && /^https?:\/\/\S+$/i.test(value) && URL.canParse(value);
+        return (
+          <Fragment key={name}>
+            <dt className="max-w-36 break-all text-muted-foreground">{name}</dt>
+            <dd className="min-w-0 font-mono whitespace-pre-wrap break-words">
+              {link ? (
+                <button
+                  type="button"
+                  className="max-w-full rounded-sm text-left break-all underline underline-offset-2 outline-none focus-visible:focus-ring"
+                  onClick={() => void platformApi().openExternal(value)}
+                >
+                  {text}
+                </button>
+              ) : (
+                text
+              )}
+            </dd>
+          </Fragment>
+        );
+      })}
+    </dl>
+  );
+}
+
+function ToolInput({ part, target }: { part: ToolPart; target: string | undefined }) {
+  const input = toolParameters(part);
+  if (input && typeof input === 'object' && !Array.isArray(input) && !('$truncated' in input)) {
+    const fields = Object.entries(input).filter(
+      ([, value]) =>
+        value !== undefined &&
+        !(typeof value === 'string' && value === target && !/[\r\n]/.test(value)),
+    );
+    return fields.length ? (
+      <Section label={t('tool.input')}>
+        <StructuredInput fields={fields} />
+      </Section>
+    ) : null;
+  }
+  const { text, truncatedFrom } = formatJson(input);
+  return (
+    <Section label={t('tool.input')}>
       <Pre text={text} />
       {truncatedFrom !== undefined && (
         <p className="mt-1 text-xs text-muted-foreground">
           {t('tool.inputTruncated', { length: truncatedFrom })}
         </p>
       )}
-    </>
+    </Section>
   );
 }
 

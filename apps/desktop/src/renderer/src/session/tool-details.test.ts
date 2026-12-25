@@ -103,3 +103,26 @@ describe('ToolDetails', () => {
     expect(standalone).toContain('https://uiarc.dev/tabs');
   });
 });
+
+it('结构化参数只省略完整可见的单行目标，链接仅限网页', () => {
+  const show = (input: unknown) =>
+    renderToStaticMarkup(
+      createElement(ToolDetails, {
+        visibleTarget: 'match',
+        part: command({ toolName: 'find', display: { kind: 'search' }, input }),
+      }),
+    );
+  const html = show({
+    query: 'match',
+    url: 'https://example.com',
+    path: 'file:///tmp',
+    nested: [1, 2],
+    body: 'match\nmore',
+  });
+  expect(html).not.toContain('>query<');
+  expect(html).toContain('[1,2]');
+  expect(html).toContain('match\nmore');
+  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(show({ $truncated: true, preview: 'raw', originalLength: 80 })).toContain('<pre');
+  expect(show('raw')).toContain('<pre');
+});

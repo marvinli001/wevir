@@ -387,6 +387,20 @@ function WorkLine({
           ? Globe
           : (SESSION_ICONS[sessionToolKind(entry) as SessionToolKind] ??
             KIND_ICONS[entry.display.kind]);
+  const targetRef = useRef<HTMLElement>(null);
+  const [visibleTarget, setVisibleTarget] = useState<string>();
+  useLayoutEffect(() => {
+    const node = targetRef.current;
+    if (!open || !node || !view.target) return;
+    const measure = () =>
+      setVisibleTarget(
+        node.clientWidth > 0 && node.scrollWidth <= node.clientWidth ? view.target : undefined,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, view.target]);
   const stats = entry.type === 'tool' && view.tone === 'done' ? editStats(entry) : undefined;
   const hasDetail = entry.type !== 'reasoning' || entry.text.trim() !== '';
   // 失败与被拒绝的那条醒目标出：图标用失败色，下面带结果的第一行。
@@ -427,7 +441,10 @@ function WorkLine({
             />
             <span className={cn(LINE_LABEL, 'shrink-0')}>{view.label}</span>
             {view.target && (
-              <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+              <code
+                ref={targetRef}
+                className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+              >
                 {view.target}
               </code>
             )}
@@ -468,7 +485,7 @@ function WorkLine({
               {formatJson(entry.params).text}
             </pre>
           ) : (
-            <ToolDetails part={entry} root={root} />
+            <ToolDetails part={entry} root={root} visibleTarget={visibleTarget} />
           )}
         </div>
       </Collapse>
