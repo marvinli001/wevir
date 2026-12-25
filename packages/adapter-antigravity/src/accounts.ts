@@ -42,11 +42,16 @@ import {
   type AntigravityLauncher,
   type AntigravityRuntimeContext,
   createAntigravityProcess,
+  sweepOnce,
 } from './process.js';
 import {
   ANTIGRAVITY_AUTH_METHOD,
   type AntigravityAuthorizationUrl,
   antigravityTokenPath,
+  hasAntigravityToken,
+  hasAnyAntigravityTokenFile,
+  isAntigravitySignInRequiredError,
+  removeAntigravityTokens,
 } from './profile.js';
 import { removeAntigravitySessionFiles } from './session-files.js';
 import { antigravitySessionMeta } from './session-meta.js';
@@ -122,8 +127,9 @@ export class AntigravityAccounts implements EngineAccounts {
   #stateSeq = 0;
   #appliedSeq = 0;
   readonly #usage: AntigravityUsage;
-  /** 最近一次读到的用量（已登录时放进状态）。 */
+  /** 最近一次读到的用量与账号邮箱（已登录时放进状态）。 */
   #rateLimits: AccountState['rateLimits'];
+  #email: string | undefined;
   #usageAt: number | undefined;
   #usageRun: Promise<void> | undefined;
   /** 每次忘掉用量加一：之前开始的读取的结果不再采用。 */
@@ -134,6 +140,13 @@ export class AntigravityAccounts implements EngineAccounts {
     this.#context = options.context;
     this.#usage = new AntigravityUsage({
       tokenPath: antigravityTokenPath(options.context.paths.profile),
+      native: {
+        profileDirectory: options.context.paths.profile,
+        tempDirectory: options.context.paths.temp,
+        env: options.context.env,
+        resolveExecutable: () => this.#resolve(),
+        prepareTemp: () => sweepOnce(this.#context),
+      },
       ...(options.fetch !== undefined && { fetch: options.fetch }),
       ...(options.now !== undefined && { now: options.now }),
     });
@@ -148,15 +161,14 @@ export class AntigravityAccounts implements EngineAccounts {
     this.#check(kind);
     if (this.#flow !== undefined) return this.#state;
     const seq = ++this.#stateSeq;
-    const state = await this.#snapshot();
-    if (state.status === 'signed_in') {
-      const usage = this.#refreshUsage(options?.refresh === true);
-      // 重新检测时等新的用量；平时在后台读，读完经 onChange 报。
-      if (options?.refresh === true) await usage;
-    }
-    if (options?.refresh === true && state.installed === true && state.status === 'signed_in') {
+    const { state, hasToken } = await this.#snapshotInfo();
+    if (options?.refresh === true && state.installed === true && hasToken) {
       await this.#refresh();
+      if (!this.#authRejected) await this.#refreshUsage(true);
       return this.#update();
+    }
+    if (state.status === 'signed_in') {
+      void this.#refreshUsage(false);
     }
     return this.#set(state, seq);
   }
@@ -185,6 +197,7 @@ export class AntigravityAccounts implements EngineAccounts {
     const { process, launcher } = createAntigravityProcess({
       context: this.#context,
       authenticate: 'none',
+      allowBrowserLogin: true,
       onAuthorizationUrl: (url) => {
         if (flow !== undefined) this.#onUrl(flow, url);
       },
@@ -272,17 +285,18 @@ export class AntigravityAccounts implements EngineAccounts {
       await this.#endFlow();
       // 先停掉用着旧凭据的会话进程，再让运行体清掉登录（T3：stopSessions 之后再 logout）。
       await this.#options.onSignedOut?.();
-      const tokenPath = antigravityTokenPath(this.#context.paths.profile);
-      if (await exists(tokenPath)) {
-        try {
-          await this.#nativeLogout();
-        } catch (error) {
-          // 运行体登出失败（没装、起不来）：删掉 Wevir 数据目录里这份登录，保证登出生效。
-          this.#context.logger.warn('Antigravity 原生登出失败，直接删除 profile 里的登录', {
-            error: error instanceof Error ? error.message : String(error),
-          });
-          await fsp.rm(tokenPath, { force: true });
+      if (await hasAnyAntigravityTokenFile(this.#context.paths.profile)) {
+        if ((await this.#resolve()) !== undefined) {
+          try {
+            await this.#nativeLogout();
+          } catch (error) {
+            this.#context.logger.warn('Antigravity 原生登出失败，直接删除 profile 里的登录', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         }
+        // 新旧运行体各有自己的登录文件名（原生 CLI 不删 1.4.5 留下的 acp_token.json）：一并清掉，保证登出生效。
+        await removeAntigravityTokens(this.#context.paths.profile);
       }
       this.#models = undefined;
       await clearModels(this.#context.paths.models);
@@ -403,30 +417,46 @@ export class AntigravityAccounts implements EngineAccounts {
   async dispose(): Promise<void> {
     this.#disposed = true;
     this.cancelInstall();
+    const usageRun = this.#usageRun;
+    this.#forgetUsage();
+    await usageRun?.catch(() => {});
     await this.#endFlow();
     this.#listeners.clear();
   }
 
   // ── 内部 ─────────────────────────────────────────────────────────────────────────────
 
-  /** 不启动运行体的状态：运行体在不在（安装字段）、登录文件在不在、进行中的安装。 */
+  /** 不启动运行体的状态：运行体在不在（安装字段）、对应形态的登录文件在不在、进行中的安装。 */
   async #snapshot(): Promise<AccountState> {
-    const { fields, error } = await this.#installFields();
+    return (await this.#snapshotInfo()).state;
+  }
+
+  async #snapshotInfo(): Promise<{ state: AccountState; hasToken: boolean }> {
+    const { fields, executable, error } = await this.#installFields();
     const installationError = this.#installError;
     const installFields =
       installationError === undefined ? fields : { ...fields, lastError: installationError };
-    if (this.#flow !== undefined) return this.#signingIn(this.#flow, installFields);
-    const signedIn =
+    if (this.#flow !== undefined) {
+      return { state: this.#signingIn(this.#flow, installFields), hasToken: false };
+    }
+    const hasToken =
       fields.installed === true &&
-      !this.#authRejected &&
-      (await exists(antigravityTokenPath(this.#context.paths.profile)));
+      executable !== undefined &&
+      (await hasAntigravityToken(this.#context.paths.profile, executable.kind, this.#context.env));
+    const signedIn = hasToken && !this.#authRejected;
     const lastError = this.#lastError ?? (fields.installing === undefined ? error : undefined);
     return {
-      ...BASE,
-      ...installFields,
-      ...(signedIn ? { status: 'signed_in' as const } : {}),
-      ...(signedIn && this.#rateLimits !== undefined && { rateLimits: this.#rateLimits }),
-      ...(installationError === undefined && !signedIn && lastError !== undefined && { lastError }),
+      hasToken,
+      state: {
+        ...BASE,
+        ...installFields,
+        ...(signedIn ? { status: 'signed_in' as const } : {}),
+        ...(signedIn && this.#email !== undefined && { email: this.#email }),
+        ...(signedIn && this.#rateLimits !== undefined && { rateLimits: this.#rateLimits }),
+        ...(installationError === undefined &&
+          !signedIn &&
+          lastError !== undefined && { lastError }),
+      },
     };
   }
 
@@ -442,8 +472,12 @@ export class AntigravityAccounts implements EngineAccounts {
       if (this.#usageRun === run) this.#usageRun = undefined;
       if (generation !== this.#usageGeneration) return;
       this.#usageAt = (this.#options.now ?? Date.now)();
-      if (!read.ok || JSON.stringify(read.rateLimits) === JSON.stringify(this.#rateLimits)) return;
-      this.#rateLimits = read.rateLimits;
+      if (!read.ok) return;
+      const limitsChanged = JSON.stringify(read.rateLimits) !== JSON.stringify(this.#rateLimits);
+      const emailChanged = read.email !== undefined && read.email !== this.#email;
+      if (!limitsChanged && !emailChanged) return;
+      if (read.rateLimits !== undefined) this.#rateLimits = read.rateLimits;
+      if (read.email !== undefined) this.#email = read.email;
       void this.#publish();
     });
     this.#usageRun = run;
@@ -454,12 +488,17 @@ export class AntigravityAccounts implements EngineAccounts {
     this.#usageGeneration++;
     this.#usageRun = undefined;
     this.#rateLimits = undefined;
+    this.#email = undefined;
     this.#usageAt = undefined;
     this.#usage.clear();
   }
 
   /** 安装字段；找不到运行体且不只是“没装”（指定的路径不对、记录坏了、本平台没有发布）时另给原因。 */
-  async #installFields(): Promise<{ fields: Partial<AccountState>; error?: string }> {
+  async #installFields(): Promise<{
+    fields: Partial<AccountState>;
+    executable?: AntigravityExecutable;
+    error?: string;
+  }> {
     const { installation } = this.#context;
     const installing =
       this.#installing === undefined
@@ -489,6 +528,7 @@ export class AntigravityAccounts implements EngineAccounts {
         : { fields };
     }
     return {
+      executable,
       fields: {
         installed: true,
         ...(executable.version !== null && { version: executable.version }),
@@ -638,7 +678,7 @@ export class AntigravityAccounts implements EngineAccounts {
       this.#authRejected = false;
       this.#lastError = undefined;
     } catch (error) {
-      if (signInRequired || (error as { code?: unknown } | null)?.code === -32000) {
+      if (signInRequired || isAntigravitySignInRequiredError(error)) {
         this.#authRejected = true;
         this.#lastError = SIGN_IN_EXPIRED;
         return;
@@ -745,6 +785,13 @@ function loginFailure(error: unknown): string {
   if (code === -32603 && /session\/new/u.test(message)) {
     return 'Antigravity authenticated, but could not initialize a session or load models.';
   }
+  if (
+    /No browser is available here|browser sign-in is not configured|browser sign-in isn't available/iu.test(
+      message,
+    )
+  ) {
+    return 'Antigravity could not start a browser sign-in flow on this machine.';
+  }
   if (/more than one Google sign-in/u.test(message)) return message;
   if (/启动失败|spawn|ENOENT|EACCES/u.test(message)) {
     return `Antigravity could not start: ${message}`;
@@ -770,11 +817,4 @@ async function readModels(
     });
     return result.configOptions;
   });
-}
-
-async function exists(filePath: string): Promise<boolean> {
-  return fsp
-    .access(filePath)
-    .then(() => true)
-    .catch(() => false);
 }

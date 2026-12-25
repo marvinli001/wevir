@@ -233,20 +233,29 @@ describe.skipIf(!posix)('AntigravityAdapter', () => {
     });
   });
 
-  it('没登录：建会话报 missing_credentials（不等用户去浏览器），账号改为未登录，进程停掉', async () => {
-    const adapter = await create();
-    await expect(adapter.createSession(config())).rejects.toMatchObject({
-      code: 'missing_credentials',
-    });
-    expect(adapter.process.state).toBe('stopped');
-    expect((await adapter.accounts.read('antigravity')).status).toBe('signed_out');
-  });
+  it.each(['legacy', 'native'] as const)(
+    '没登录（%s）：建会话报 missing_credentials（不等用户去浏览器），账号改为未登录，进程停掉',
+    async (runtime) => {
+      if (runtime === 'native') {
+        // 原生 CLI 忽略旧版残留的 acp_token.json，带 SSH_CONNECTION 报 -32603 时仍归为 missing_credentials。
+        writeFakeToken(home, { only: 'legacy' });
+      }
+      const adapter = await create({ native: runtime === 'native' });
+      await expect(adapter.createSession(config())).rejects.toMatchObject({
+        code: 'missing_credentials',
+      });
+      expect(adapter.process.state).toBe('stopped');
+      expect((await adapter.accounts.read('antigravity')).status).toBe('signed_out');
+    },
+  );
 
   it('预先启动：拉起运行体并完成认证，之后建会话用同一个进程；没登录时报 missing_credentials、账号改为未登录', async () => {
-    const signedOut = await create();
-    await expect(signedOut.prewarm()).rejects.toMatchObject({ code: 'missing_credentials' });
-    expect((await signedOut.accounts.read('antigravity')).status).toBe('signed_out');
-    await signedOut.dispose();
+    for (const native of [false, true]) {
+      const signedOut = await create({ native });
+      await expect(signedOut.prewarm()).rejects.toMatchObject({ code: 'missing_credentials' });
+      expect((await signedOut.accounts.read('antigravity')).status).toBe('signed_out');
+      await signedOut.dispose();
+    }
 
     writeFakeToken(home);
     const adapter = await create();

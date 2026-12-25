@@ -16,14 +16,25 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ANTIGRAVITY_AUTH_BROWSER_MARKER,
   ANTIGRAVITY_AUTH_STDOUT_PREFIX,
+  ANTIGRAVITY_AUTH_URL_FILE_ENV,
+  ANTIGRAVITY_LEGACY_TOKEN_FILE,
+  ANTIGRAVITY_NATIVE_TOKEN_FILE,
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
   type AntigravityProfile,
   antigravityEnvironment,
   antigravitySpawnSpec,
   antigravityStderrWatcher,
   antigravityStdoutFilter,
   BROWSER_PREFLIGHT_TIMEOUT_MS,
+  hasAntigravityToken,
+  hasAnyAntigravityTokenFile,
+  isAntigravitySignInRequiredError,
   parseAntigravityAuthorizationUrl,
+  prepareAntigravityBrowserCapture,
   prepareAntigravityProfile,
+  removeAntigravityTokens,
+  resolveAntigravityNativeToken,
 } from './profile.js';
 import { removeDir, tempDir } from './test-fixtures/runtime.js';
 
@@ -37,11 +48,18 @@ beforeEach(() => {
 afterEach(() => removeDir(dir));
 
 describe('parseAntigravityAuthorizationUrl', () => {
-  it('只认 Google 的 OAuth 页、回调在本机 127.0.0.1 的高端口', () => {
+  it('只认 Google 的 OAuth 页（回调在本机高端口）或原生 CLI 本机高端口的 ACP 引导页', () => {
     expect(parseAntigravityAuthorizationUrl(VALID)).toEqual({
       authorizationUrl: VALID,
       redirectUri: 'http://127.0.0.1:43123/',
       state: 'abc123',
+    });
+    const onboarding =
+      'http://127.0.0.1:52134/onboarding?login=true&acpOnboarding=1&useWebSocket=false';
+    expect(parseAntigravityAuthorizationUrl(onboarding)).toEqual({
+      authorizationUrl: onboarding,
+      redirectUri: 'http://127.0.0.1:52134/',
+      state: 'acp-onboarding',
     });
     for (const bad of [
       VALID.replace('accounts.google.com', 'evil.example.com'),
@@ -52,10 +70,75 @@ describe('parseAntigravityAuthorizationUrl', () => {
       `${VALID}&state=second`,
       `${VALID}#fragment`,
       `${VALID} trailing`,
+      onboarding.replace('http://', 'https://'),
+      onboarding.replace('127.0.0.1', 'evil.example.com'),
+      onboarding.replace('52134', '80'),
+      onboarding.replace('/onboarding', '/other'),
+      onboarding.replace('acpOnboarding=1', 'acpOnboarding=0'),
+      `${onboarding}&acpOnboarding=1`,
       'not a url',
     ]) {
       expect(parseAntigravityAuthorizationUrl(bad)).toBeUndefined();
     }
+  });
+});
+
+describe('原生与旧版凭据识别、清理与未登录错误分类', () => {
+  it('按运行体形态识别登录文件（原生 CLI 忽略旧版 acp_token.json，-session 标记选择 unified），登出一并清理', async () => {
+    const profileDir = path.join(dir, 'profile');
+    const acpDir = path.join(profileDir, 'antigravity-acp');
+    mkdirSync(acpDir, { recursive: true });
+    expect(await hasAnyAntigravityTokenFile(profileDir)).toBe(false);
+
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_LEGACY_TOKEN_FILE), '{}');
+    expect(await hasAntigravityToken(profileDir, 'legacy', {})).toBe(true);
+    expect(await hasAntigravityToken(profileDir, 'native', {})).toBe(false);
+    expect(await hasAnyAntigravityTokenFile(profileDir)).toBe(true);
+
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_TOKEN_FILE), '{}');
+    // 只有 unified 文件、没有 -session 标记时不算生效。
+    expect(await resolveAntigravityNativeToken(profileDir, {})).toBeUndefined();
+
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_NATIVE_TOKEN_FILE), '{}');
+    expect(await resolveAntigravityNativeToken(profileDir, {})).toMatchObject({
+      name: ANTIGRAVITY_NATIVE_TOKEN_FILE,
+      unified: false,
+    });
+
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_SESSION_FILE), '');
+    expect(await resolveAntigravityNativeToken(profileDir, {})).toMatchObject({
+      name: ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+      unified: true,
+    });
+    expect(
+      await resolveAntigravityNativeToken(profileDir, { AGY_UNIFIED_LOGIN: '0' }),
+    ).toMatchObject({
+      name: ANTIGRAVITY_NATIVE_TOKEN_FILE,
+      unified: false,
+    });
+
+    await removeAntigravityTokens(profileDir);
+    expect(await hasAnyAntigravityTokenFile(profileDir)).toBe(false);
+  });
+
+  it('认出 -32000 与原生 CLI 无浏览器时的 -32603，不误吞其他内部错误', () => {
+    expect(isAntigravitySignInRequiredError({ code: -32000, message: 'Auth required' })).toBe(true);
+    expect(
+      isAntigravitySignInRequiredError(
+        Object.assign(
+          new Error(
+            "No browser is available here (this is a remote (SSH) session, so the browser's sign-in redirect can't reach this machine).",
+          ),
+          { code: -32603 },
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isAntigravitySignInRequiredError(
+        Object.assign(new Error('Internal crash'), { code: -32603 }),
+      ),
+    ).toBe(false);
+    expect(isAntigravitySignInRequiredError(new Error('No browser is available here'))).toBe(false);
   });
 });
 
@@ -110,6 +193,41 @@ describe('antigravityEnvironment', () => {
     expect(spec.args).toEqual(['--uid=']);
     expect(spec.options.env.ANTIGRAVITY_HARNESS_PATH).toBe('/rt/localharness_external');
     expect(spec.options.env.TMPDIR).toBe('/t/run-2');
+  });
+
+  it('一次性登录进程去掉 SSH_CONNECTION 等远程标记，把捕获脚本目录排在 PATH 最前，无桌面 Linux 补 DISPLAY', async () => {
+    const runTemp = path.join(dir, 'run-login');
+    const capture = await prepareAntigravityBrowserCapture(runTemp, 'linux');
+    expect(existsSync(path.join(capture.binDirectory, 'open'))).toBe(true);
+    expect(existsSync(path.join(capture.binDirectory, 'xdg-open'))).toBe(true);
+    const profile: AntigravityProfile = {
+      platform: 'linux',
+      geminiHome: '/data/engines/antigravity/profile',
+      acpDirectory: '/data/engines/antigravity/profile/antigravity-acp',
+      tokenPath: '/data/engines/antigravity/profile/antigravity-acp/acp_token.json',
+      tempDirectory: '/data/engines/antigravity/tmp',
+      browserCommand: "'/node' '-e' 'x' '--' '%s'",
+    };
+    const spec = antigravitySpawnSpec({
+      installation: { executablePath: '/rt/agy', harnessPath: null },
+      profile,
+      cwd: '/data',
+      baseEnv: {
+        PATH: '/usr/bin',
+        SSH_CONNECTION: '10.0.0.1 1234 10.0.0.2 22',
+        SSH_CLIENT: '10.0.0.1 1234 22',
+        SSH_TTY: '/dev/pts/1',
+      },
+      runtimeTempDirectory: runTemp,
+      allowBrowserLogin: true,
+      browserCapture: capture,
+    });
+    expect(spec.options.env.SSH_CONNECTION).toBeUndefined();
+    expect(spec.options.env.SSH_CLIENT).toBeUndefined();
+    expect(spec.options.env.SSH_TTY).toBeUndefined();
+    expect(spec.options.env.PATH).toBe(`${capture.binDirectory}:/usr/bin`);
+    expect(spec.options.env[ANTIGRAVITY_AUTH_URL_FILE_ENV]).toBe(capture.urlFile);
+    expect(spec.options.env.DISPLAY).toBe(':0');
   });
 
   it('BROWSER 钩子核对给慢机器留 30 s', () => {

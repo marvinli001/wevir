@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32 } from 'node:zlib';
-import { antigravityTokenPath } from '../profile.js';
+import {
+  ANTIGRAVITY_NATIVE_TOKEN_FILE,
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+  antigravityTokenPath,
+} from '../profile.js';
 
 const FAKE_AGENT = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 
@@ -45,11 +50,28 @@ export function installFakeRuntime(directory: string, options: { native?: boolea
   return executable;
 }
 
-/** 当作已经登录：在 profile 里写一个假的登录文件。 */
-export function writeFakeToken(home: string): void {
-  const tokenPath = antigravityTokenPath(path.join(home, 'engines', 'antigravity', 'profile'));
-  mkdirSync(path.dirname(tokenPath), { recursive: true });
-  writeFileSync(tokenPath, JSON.stringify({ fake: true }));
+/** 当作已经登录：在 profile 里写假的登录文件（默认同时写旧版与原生 CLI 的文件，也可按形态指定）。 */
+export function writeFakeToken(
+  home: string,
+  options: { only?: 'legacy' | 'native' | 'unified'; email?: string } = {},
+): void {
+  const profileDir = path.join(home, 'engines', 'antigravity', 'profile');
+  const acpDir = path.join(profileDir, 'antigravity-acp');
+  mkdirSync(acpDir, { recursive: true });
+  const payload = JSON.stringify({
+    fake: true,
+    ...(options.email !== undefined && { id_token_email: options.email }),
+  });
+  if (options.only === undefined || options.only === 'legacy') {
+    writeFileSync(antigravityTokenPath(profileDir), payload);
+  }
+  if (options.only === undefined || options.only === 'native') {
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_NATIVE_TOKEN_FILE), payload);
+  }
+  if (options.only === 'unified') {
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_TOKEN_FILE), payload);
+    writeFileSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_SESSION_FILE), '');
+  }
 }
 
 /** 只用 stored（不压缩）条目打一个 ZIP，Unix 权限写进外部属性。 */
@@ -104,9 +126,16 @@ export function buildZip(entries: Array<{ name: string; data: Buffer; mode?: num
   return Buffer.concat([...locals, ...centrals, end]);
 }
 
-/** 模拟用户在浏览器里登录完成：对登录网址里的 127.0.0.1 回调发 code 与 state。 */
+/** 模拟用户在浏览器里登录完成：对本机 127.0.0.1 的 OAuth 回调或原生 CLI 引导页发起请求。 */
 export async function completeBrowserSignIn(authUrl: string, error?: string): Promise<void> {
   const url = new URL(authUrl);
+  if (url.pathname === '/onboarding') {
+    const target = new URL(authUrl);
+    if (error !== undefined) target.searchParams.set('error', error);
+    const response = await fetch(target);
+    await response.text();
+    return;
+  }
   const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
   redirect.searchParams.set('state', url.searchParams.get('state') ?? '');
   if (error === undefined) redirect.searchParams.set('code', 'fake-code');

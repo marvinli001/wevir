@@ -25,9 +25,13 @@ import {
 import {
   ANTIGRAVITY_AUTH_METHOD,
   type AntigravityAuthorizationUrl,
+  type AntigravityBrowserCapture,
   antigravitySpawnSpec,
   antigravityStderrWatcher,
   antigravityStdoutFilter,
+  isAntigravitySignInRequiredError,
+  parseAntigravityAuthorizationUrl,
+  prepareAntigravityBrowserCapture,
   prepareAntigravityProfile,
 } from './profile.js';
 import { matchesReleaseVersion } from './release.js';
@@ -97,17 +101,28 @@ export class AntigravityLauncher implements AcpLauncher {
   readonly #context: AntigravityRuntimeContext;
   readonly #cwd: string | undefined;
   readonly #executable: AntigravityExecutable | undefined;
+  readonly #allowBrowserLogin: boolean;
+  readonly #onAuthorizationUrl: ((url: AntigravityAuthorizationUrl) => void) | undefined;
   #runTemp: string | undefined;
+  #urlPollTimer: ReturnType<typeof setTimeout> | undefined;
+  #urlPollGeneration = 0;
   /** 最近一次解析到的运行体。 */
   executable: AntigravityExecutable | undefined;
 
   constructor(
     context: AntigravityRuntimeContext,
-    options: { cwd?: string; executable?: AntigravityExecutable } = {},
+    options: {
+      cwd?: string;
+      executable?: AntigravityExecutable;
+      allowBrowserLogin?: boolean;
+      onAuthorizationUrl?: (url: AntigravityAuthorizationUrl) => void;
+    } = {},
   ) {
     this.#context = context;
     this.#cwd = options.cwd;
     this.#executable = options.executable;
+    this.#allowBrowserLogin = options.allowBrowserLogin === true;
+    this.#onAuthorizationUrl = options.onAuthorizationUrl;
   }
 
   async prepare(): Promise<AcpPreparedLaunch> {
@@ -133,6 +148,11 @@ export class AntigravityLauncher implements AcpLauncher {
     });
     const runTemp = await fsp.mkdtemp(path.join(profile.tempDirectory, 'run-'));
     this.#runTemp = runTemp;
+    let browserCapture: AntigravityBrowserCapture | undefined;
+    if (this.#allowBrowserLogin && executable.kind === 'native') {
+      browserCapture = await prepareAntigravityBrowserCapture(runTemp, profile.platform);
+      this.#watchUrlFile(browserCapture.urlFile);
+    }
     const cwd = this.#cwd ?? context.paths.root;
     return {
       clientInfo:
@@ -145,12 +165,49 @@ export class AntigravityLauncher implements AcpLauncher {
           cwd,
           baseEnv: context.env,
           runtimeTempDirectory: runTemp,
+          ...(this.#allowBrowserLogin && { allowBrowserLogin: true }),
+          ...(browserCapture !== undefined && { browserCapture }),
+          ...(context.nodeExecutable !== undefined && { nodeExecutable: context.nodeExecutable }),
         }),
     };
   }
 
+  #watchUrlFile(urlFile: string): void {
+    const generation = ++this.#urlPollGeneration;
+    const poll = async () => {
+      if (generation !== this.#urlPollGeneration) return;
+      try {
+        const content = await fsp.readFile(urlFile, 'utf8');
+        const newline = content.indexOf('\n');
+        if (newline !== -1) {
+          this.#stopUrlPoll();
+          const line = content.slice(0, newline).replace(/\r$/u, '');
+          const parsed = parseAntigravityAuthorizationUrl(line);
+          if (parsed !== undefined) this.#onAuthorizationUrl?.(parsed);
+          return;
+        }
+      } catch {
+        // 捕获脚本还没写出文件。
+      }
+      if (generation !== this.#urlPollGeneration) return;
+      this.#urlPollTimer = setTimeout(() => void poll(), 40);
+      this.#urlPollTimer.unref?.();
+    };
+    this.#urlPollTimer = setTimeout(() => void poll(), 40);
+    this.#urlPollTimer.unref?.();
+  }
+
+  #stopUrlPoll(): void {
+    this.#urlPollGeneration++;
+    if (this.#urlPollTimer !== undefined) {
+      clearTimeout(this.#urlPollTimer);
+      this.#urlPollTimer = undefined;
+    }
+  }
+
   /** 删掉上一个进程的临时目录（进程已退出之后调用；Windows 上句柄可能还没放，删不掉留给下次清理）。 */
   async cleanup(): Promise<void> {
+    this.#stopUrlPoll();
     const runTemp = this.#runTemp;
     this.#runTemp = undefined;
     if (runTemp !== undefined)
@@ -168,6 +225,8 @@ export interface AntigravityProcessOptions {
    * 校验用的进程自己决定）。
    */
   authenticate: 'session' | 'none';
+  /** 一次性登录进程：放开原生 CLI 的本机浏览器登录，并经进程专属 PATH 捕获引导页网址。 */
+  allowBrowserLogin?: boolean;
   /** 认出登录网址时（登录进程用）。 */
   onAuthorizationUrl?: (url: AntigravityAuthorizationUrl) => void;
 }
@@ -184,12 +243,17 @@ export function createAntigravityProcess(options: AntigravityProcessOptions): {
   launcher: AntigravityLauncher;
 } {
   const { context } = options;
-  const launcher = options.launcher ?? new AntigravityLauncher(context);
   let urlListener: ((url: AntigravityAuthorizationUrl) => void) | undefined;
   const onUrl = (url: AntigravityAuthorizationUrl) => {
     options.onAuthorizationUrl?.(url);
     urlListener?.(url);
   };
+  const launcher =
+    options.launcher ??
+    new AntigravityLauncher(context, {
+      ...(options.allowBrowserLogin && { allowBrowserLogin: true }),
+      onAuthorizationUrl: onUrl,
+    });
   const process = new AcpProcess({
     engine: ANTIGRAVITY_ENGINE,
     launcher,
@@ -244,7 +308,7 @@ async function authenticateSession(
       }),
     ]);
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === -32000) {
+    if (isAntigravitySignInRequiredError(error)) {
       throw new AdapterError('missing_credentials', SIGN_IN_REQUIRED_MESSAGE, { cause: error });
     }
     throw error;

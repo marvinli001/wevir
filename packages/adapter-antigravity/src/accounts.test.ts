@@ -12,7 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOGIN_TIMEOUT_MS } from './accounts.js';
 import { AntigravityAdapter, type AntigravityAdapterOptions } from './antigravity-adapter.js';
 import { AntigravityLauncher } from './process.js';
-import { antigravityTokenPath } from './profile.js';
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
+  antigravityTokenPath,
+} from './profile.js';
 import { ANTIGRAVITY_RELEASE_VERSION } from './release.js';
 import {
   buildZip,
@@ -256,13 +260,25 @@ describe.skipIf(!posix)('AntigravityAccounts', () => {
     const dump = path.join(home, 'env.json');
     const clientDump = path.join(home, 'client.json');
     const { accounts, states } = create({
-      env: { FAKE_AGY_ENV_DUMP: dump, FAKE_AGY_CLIENT_DUMP: clientDump, GEMINI_API_KEY: 'leak' },
+      env: {
+        FAKE_AGY_ENV_DUMP: dump,
+        FAKE_AGY_CLIENT_DUMP: clientDump,
+        GEMINI_API_KEY: 'leak',
+        SSH_CONNECTION: '10.0.0.1 1234 10.0.0.2 22',
+      },
     });
     await accounts.setExecutablePath('antigravity', binary);
     const started = await accounts.login('antigravity', 'browser');
     expect(started.status).toBe('signing_in');
     const authUrl = started.login?.authUrl as string;
-    expect(new URL(authUrl).origin).toBe('https://accounts.google.com');
+    const parsedUrl = new URL(authUrl);
+    if (runtime === 'native') {
+      expect(parsedUrl.hostname).toBe('127.0.0.1');
+      expect(parsedUrl.pathname).toBe('/onboarding');
+      expect(parsedUrl.searchParams.get('acpOnboarding')).toBe('1');
+    } else {
+      expect(parsedUrl.origin).toBe('https://accounts.google.com');
+    }
 
     await completeBrowserSignIn(authUrl);
     await waitFor(() => states.at(-1)?.status === 'signed_in', '已登录');
@@ -304,6 +320,8 @@ describe.skipIf(!posix)('AntigravityAccounts', () => {
     const seen = JSON.parse(readFileSync(dump, 'utf8')) as { env: Record<string, string> };
     expect(seen.env.GEMINI_HOME).toBe(path.join(root(), 'profile'));
     expect(seen.env.AGY_ACP_FORCE_FILE_STORAGE).toBe('1');
+    expect(seen.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1');
+    expect(seen.env.SSH_CONNECTION).toBeUndefined();
     expect(seen.env.GEMINI_API_KEY).toBeUndefined();
     expect(seen.env.TMPDIR?.startsWith(path.join(root(), 'tmp', 'run-'))).toBe(true);
     expect(seen.env.ANTIGRAVITY_HARNESS_PATH).toBe(
@@ -376,6 +394,54 @@ describe.skipIf(!posix)('AntigravityAccounts', () => {
     expect(existsSync(antigravityTokenPath(path.join(root(), 'profile')))).toBe(false);
     expect(existsSync(path.join(root(), 'models.json'))).toBe(false);
     expect(await accounts.models('antigravity')).toEqual({ models: [] });
+  });
+
+  it('升级到原生 CLI 后残留旧版 acp_token.json：视为未登录、重新检测不报错，登出一并清掉新旧凭据文件', async () => {
+    const agy = installFakeRuntime(bin, { native: true });
+    writeFakeToken(home, { only: 'legacy' });
+    const profileDir = path.join(root(), 'profile');
+    const acpDir = path.join(profileDir, 'antigravity-acp');
+    const { accounts } = create();
+    await accounts.setExecutablePath('antigravity', agy);
+
+    expect(await accounts.read('antigravity')).toMatchObject({ status: 'signed_out' });
+    expect((await accounts.read('antigravity')).lastError).toBeUndefined();
+    expect(await accounts.read('antigravity', { refresh: true })).toMatchObject({
+      status: 'signed_out',
+    });
+    expect((await accounts.read('antigravity')).lastError).toBeUndefined();
+
+    // 同时存在原生 unified 凭据与残留的 acp_token.json 时，ACP logout 只删原生凭据，适配器补删旧文件。
+    writeFakeToken(home, { only: 'unified' });
+    expect((await accounts.read('antigravity')).status).toBe('signed_in');
+    const signedOut = await accounts.logout('antigravity');
+    expect(signedOut.status).toBe('signed_out');
+    expect(existsSync(antigravityTokenPath(profileDir))).toBe(false);
+    expect(existsSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_TOKEN_FILE))).toBe(false);
+    expect(existsSync(path.join(acpDir, ANTIGRAVITY_UNIFIED_SESSION_FILE))).toBe(false);
+    expect((await accounts.read('antigravity')).status).toBe('signed_out');
+  });
+
+  it('原生 CLI 重新检测时凭据已失效（-32603 无浏览器）：改为未登录而不抛引擎错误，凭据有效后重新检测可恢复', async () => {
+    const agy = installFakeRuntime(bin, { native: true });
+    writeFakeToken(home, { only: 'native' });
+    const failing = create({ env: { FAKE_AGY_REJECT_TOKEN: '1' } }).accounts;
+    await failing.setExecutablePath('antigravity', agy);
+    expect((await failing.read('antigravity')).status).toBe('signed_in');
+
+    const expired = await failing.read('antigravity', { refresh: true });
+    expect(expired).toMatchObject({
+      status: 'signed_out',
+      lastError: 'Google sign-in expired or was revoked. Sign in again.',
+    });
+
+    const recovering = create().accounts;
+    await recovering.setExecutablePath('antigravity', agy);
+    recovering.markSignInRequired();
+    expect((await recovering.read('antigravity')).status).toBe('signed_out');
+    const recovered = await recovering.read('antigravity', { refresh: true });
+    expect(recovered.status).toBe('signed_in');
+    expect(recovered.lastError).toBeUndefined();
   });
 
   it('account.install：报 installing 进度，完成后 installed；失败写进 lastError', async () => {

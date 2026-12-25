@@ -7,6 +7,7 @@ import type {
   ClassifiedResumeError,
   ClassifiedTurnError,
 } from '@wevir/adapter-acp';
+import { isAntigravitySignInRequiredError } from './profile.js';
 import { antigravityToolDisplay, normalizeAntigravityUpdate } from './protocol.js';
 import { ANTIGRAVITY_RELEASE_VERSION } from './release.js';
 
@@ -51,6 +52,7 @@ export function classifyAntigravityTurnError(error: unknown): ClassifiedTurnErro
   const { message, code } = describe(error);
   const base = code === undefined ? { message } : { message, code };
   if (
+    isAntigravitySignInRequiredError(error) ||
     code === AUTH_REQUIRED_CODE ||
     /auth(?:entication)? required|sign in|log ?in required/iu.test(message)
   ) {

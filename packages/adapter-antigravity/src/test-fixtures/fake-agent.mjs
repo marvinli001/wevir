@@ -18,10 +18,116 @@ import { createInterface } from 'node:readline';
 
 const AUTH_PREFIX = 'Open the following link to authenticate the ACP server: ';
 const args = process.argv.slice(2);
+
+function allowUnifiedLogin(env = process.env) {
+  return ['', '1', 'true', 'on'].includes((env.AGY_UNIFIED_LOGIN ?? '').trim().toLowerCase());
+}
+
+function resolveCliTokenPath(dir, env = process.env) {
+  if (
+    allowUnifiedLogin(env) &&
+    fs.existsSync(path.join(dir, 'antigravity-oauth-token-unified-session'))
+  ) {
+    const unified = path.join(dir, 'antigravity-oauth-token-unified');
+    return fs.existsSync(unified) ? unified : undefined;
+  }
+  const basic = path.join(dir, 'antigravity-oauth-token');
+  return fs.existsSync(basic) ? basic : undefined;
+}
+
 if (args.includes('--version')) {
   process.stdout.write(`${process.env.FAKE_AGY_CLI_VERSION ?? '1.5.13'}\n`);
   process.exit(0);
 }
+
+if (args.includes('usage')) {
+  if (process.env.FAKE_AGY_USAGE_UNSUPPORTED) {
+    fs.writeSync(2, 'Error: unexpected argument "usage"\n');
+    process.exit(2);
+  }
+  const logFlagIndex = args.indexOf('--log-file');
+  const logFile = logFlagIndex !== -1 ? args[logFlagIndex + 1] : undefined;
+  const usageHome = process.env.HOME || process.env.USERPROFILE || '';
+  const usageTokenPath = resolveCliTokenPath(path.join(usageHome, '.gemini', 'antigravity-cli'));
+  if (!usageTokenPath) {
+    fs.writeSync(2, 'Error: Please sign in to view account usage.\n');
+    process.exit(1);
+  }
+  if (process.env.FAKE_AGY_USAGE_DUMP) {
+    fs.writeFileSync(
+      process.env.FAKE_AGY_USAGE_DUMP,
+      JSON.stringify({
+        home: usageHome,
+        tokenFile: path.basename(usageTokenPath),
+        logFile: logFile ?? null,
+        geminiHome: process.env.GEMINI_HOME ?? null,
+      }),
+    );
+  }
+  if (process.env.FAKE_AGY_USAGE_FAIL) {
+    fs.writeSync(2, 'Error: upstream unavailable\n');
+    process.exit(1);
+  }
+  if (logFile && process.env.FAKE_AGY_USAGE_LOG_EMAIL) {
+    fs.writeFileSync(
+      logFile,
+      `I1225 00:00:00.000000 1 server_oauth.go:142] applyAuthResult: email=${process.env.FAKE_AGY_USAGE_LOG_EMAIL}, authMethod=oauth-personal\n`,
+    );
+  }
+  const payload =
+    process.env.FAKE_AGY_USAGE_JSON ??
+    JSON.stringify({
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                {
+                  id: 'gemini-5h',
+                  name: '5h',
+                  window: '5h',
+                  remaining_fraction: 0.75,
+                  reset_time: '2026-10-17T12:00:00Z',
+                },
+                {
+                  id: 'gemini-weekly',
+                  name: 'Weekly',
+                  window: 'weekly',
+                  remaining_fraction: 0.4,
+                  reset_time: '2026-10-20T00:00:00Z',
+                },
+              ],
+            },
+            {
+              name: 'Claude and GPT Models',
+              buckets: [
+                {
+                  id: '3p-5h',
+                  name: '5h',
+                  window: '5h',
+                  remaining_fraction: 1,
+                  reset_time: '1970-01-01T00:00:00Z',
+                },
+                {
+                  id: '3p-weekly',
+                  name: 'Weekly',
+                  window: 'weekly',
+                  remaining_fraction: 0.1,
+                  reset_time: '2026-10-20T00:00:00Z',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+  process.stdout.write(`${payload}\n`);
+  process.exit(0);
+}
+
 const native = args[0] === 'acp';
 const home = process.env.GEMINI_HOME;
 if (!home) {
@@ -31,6 +137,10 @@ if (!home) {
 const acpDir = path.join(home, 'antigravity-acp');
 const tokenPath = path.join(acpDir, 'acp_token.json');
 const sessionsPath = path.join(home, 'fake-sessions.json');
+
+function hasActiveToken() {
+  return native ? resolveCliTokenPath(acpDir) !== undefined : fs.existsSync(tokenPath);
+}
 
 if (process.env.FAKE_AGY_ENV_DUMP) {
   fs.writeFileSync(
@@ -289,8 +399,64 @@ function splitCommand(command) {
 
 function authenticate(id) {
   if (process.env.FAKE_AGY_AUTH_STALL) return;
-  if (fs.existsSync(tokenPath)) {
+  if (hasActiveToken() && !process.env.FAKE_AGY_REJECT_TOKEN) {
     respond(id, {});
+    return;
+  }
+  if (native) {
+    if (process.env.SSH_CONNECTION || process.env.SSH_CLIENT || process.env.SSH_TTY) {
+      fail(
+        id,
+        -32603,
+        "No browser is available here (this is a remote (SSH) session, so the browser's sign-in redirect can't reach this machine). Run `agy acp --login` in a terminal on this machine (personal Google accounts), then retry; or use a Gemini API key or Gemini Enterprise Agent Platform.",
+      );
+      return;
+    }
+    if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      fail(
+        id,
+        -32603,
+        'No browser is available here (no graphical display (DISPLAY/WAYLAND_DISPLAY) is set). Run `agy acp --login` in a terminal on this machine (personal Google accounts), then retry; or use a Gemini API key or Gemini Enterprise Agent Platform.',
+      );
+      return;
+    }
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname !== '/onboarding') {
+        res.writeHead(404).end('not found');
+        return;
+      }
+      const error = url.searchParams.get('error');
+      res.writeHead(200).end('ok');
+      server.close();
+      if (error) {
+        fail(id, -32000, `Authentication failed: ${error}`);
+        return;
+      }
+      fs.mkdirSync(acpDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(acpDir, 'antigravity-oauth-token-unified'),
+        JSON.stringify({ fake: true, id_token_email: 'user@example.com' }),
+      );
+      fs.writeFileSync(path.join(acpDir, 'antigravity-oauth-token-unified-session'), '');
+      respond(id, {});
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      const authUrl = `http://127.0.0.1:${port}/onboarding?login=true&acpOnboarding=1&useWebSocket=false`;
+      const opener =
+        process.platform === 'darwin'
+          ? ['open', [authUrl]]
+          : process.platform === 'win32'
+            ? ['rundll32', ['url.dll,FileProtocolHandler', authUrl]]
+            : ['xdg-open', [authUrl]];
+      // 原生 Go CLI 用 exec.Command 调系统打开器，不看 BROWSER，也不把子进程的 stderr 接到自己的 stderr。
+      const child = spawn(opener[0], opener[1], {
+        stdio: 'ignore',
+        shell: process.platform === 'win32',
+      });
+      child.on('error', (err) => fail(id, -32603, `Failed to launch browser: ${err.message}`));
+    });
     return;
   }
   const state = randomUUID();
@@ -505,11 +671,21 @@ function handle(message) {
       authenticate(id);
       return;
     case 'logout':
-      fs.rmSync(tokenPath, { force: true });
+      if (native) {
+        for (const file of [
+          'antigravity-oauth-token',
+          'antigravity-oauth-token-unified',
+          'antigravity-oauth-token-unified-session',
+        ]) {
+          fs.rmSync(path.join(acpDir, file), { force: true });
+        }
+      } else {
+        fs.rmSync(tokenPath, { force: true });
+      }
       respond(id, {});
       return;
     case 'session/new': {
-      if (!fs.existsSync(tokenPath)) {
+      if (!hasActiveToken() || process.env.FAKE_AGY_REJECT_TOKEN) {
         fail(id, -32000, 'Authentication required.');
         return;
       }

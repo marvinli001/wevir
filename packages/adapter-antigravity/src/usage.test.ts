@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AccountState } from '@wevir/runtime-adapter';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,10 +10,12 @@ import {
   removeDir,
   tempDir,
   waitFor,
+  writeFakeToken,
 } from './test-fixtures/runtime.js';
 import {
   ANTIGRAVITY_HUB_VERSION,
   AntigravityUsage,
+  cliUsageWindows,
   GOOGLE_TOKEN_URL,
   modelWindows,
   summaryWindows,
@@ -204,6 +206,74 @@ describe('summaryWindows / modelWindows', () => {
       },
       { usedPercent: 40, scope: 'Gemini 4 Argon' },
     ]);
+  });
+
+  it('cliUsageWindows：解析原生 agy usage --json 输出，归一 Models 后缀并省略 Unix 纪元的未启用重置时间', () => {
+    expect(
+      cliUsageWindows(
+        JSON.stringify({
+          status: 'SUCCESS',
+          command: {
+            name: 'usage',
+            data: {
+              groups: [
+                {
+                  name: 'Gemini Models',
+                  buckets: [
+                    {
+                      id: 'gemini-5h',
+                      name: '5h',
+                      window: '5h',
+                      remaining_fraction: 0.75,
+                      reset_time: '2026-10-17T12:00:00Z',
+                    },
+                  ],
+                },
+                {
+                  name: 'Claude and GPT Models',
+                  buckets: [
+                    {
+                      id: '3p-5h',
+                      name: '5h',
+                      window: '5h',
+                      remaining_fraction: 1,
+                      reset_time: '1970-01-01T00:00:00Z',
+                    },
+                  ],
+                },
+                {
+                  name: 'Gemini 4 Carbon',
+                  buckets: [
+                    {
+                      id: 'gemini-carbon-weekly',
+                      window: 'weekly',
+                      remaining_fraction: 0.6,
+                      reset_time: '2026-10-20T00:00:00Z',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        }),
+      ),
+    ).toEqual([
+      {
+        usedPercent: 25,
+        scope: 'Gemini',
+        windowMinutes: 300,
+        resetsAt: '2026-10-17T12:00:00.000Z',
+      },
+      { usedPercent: 0, scope: 'Claude & GPT', windowMinutes: 300 },
+      {
+        usedPercent: 40,
+        scope: 'Gemini 4 Carbon',
+        windowMinutes: 10080,
+        resetsAt: '2026-10-20T00:00:00.000Z',
+      },
+    ]);
+    expect(cliUsageWindows('{"status":"ERROR"}')).toBeUndefined();
+    expect(cliUsageWindows('not json')).toBeUndefined();
   });
 });
 
@@ -428,5 +498,75 @@ describe.skipIf(process.platform === 'win32')('AntigravityAccounts 的用量', (
 
     await accounts.logout('antigravity');
     expect((await accounts.read('antigravity')).rateLimits).toBeUndefined();
+  });
+
+  it('原生 CLI（1.5.22+）在隔离临时 HOME 里跑 agy usage --json 读额度与邮箱，临时目录不留下，登出后清空', async () => {
+    const bin = path.join(home, 'bin');
+    const agy = installFakeRuntime(bin, { native: true });
+    const usageDump = path.join(home, 'usage-dump.json');
+    adapter = new AntigravityAdapter({
+      home,
+      logger: collectingLogger(),
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        GEMINI_HOME: '/should/not/leak',
+        FAKE_AGY_CLI_VERSION: '1.6.4',
+        FAKE_AGY_USAGE_LOG_EMAIL: 'cli@example.com',
+        FAKE_AGY_USAGE_DUMP: usageDump,
+      },
+    });
+    const accounts = adapter.accounts;
+    await accounts.setExecutablePath('antigravity', agy);
+    writeFakeToken(home, { only: 'unified', email: 'token@example.com' });
+    const states: AccountState[] = [];
+    accounts.onChange((state) => states.push(state));
+
+    const first = await accounts.read('antigravity');
+    expect(first.status).toBe('signed_in');
+    await waitFor(
+      () => states.find((state) => state.rateLimits !== undefined && state.email !== undefined),
+      'native usage reported',
+    );
+    const current = await accounts.read('antigravity');
+    expect(current.email).toBe('cli@example.com');
+    expect(current.rateLimits?.windows).toEqual([
+      {
+        usedPercent: 25,
+        scope: 'Gemini',
+        windowMinutes: 300,
+        resetsAt: '2026-10-17T12:00:00.000Z',
+      },
+      { usedPercent: 0, scope: 'Claude & GPT', windowMinutes: 300 },
+      {
+        usedPercent: 60,
+        scope: 'Gemini',
+        windowMinutes: 10080,
+        resetsAt: '2026-10-20T00:00:00.000Z',
+      },
+      {
+        usedPercent: 90,
+        scope: 'Claude & GPT',
+        windowMinutes: 10080,
+        resetsAt: '2026-10-20T00:00:00.000Z',
+      },
+    ]);
+
+    const seen = JSON.parse(readFileSync(usageDump, 'utf8')) as {
+      home: string;
+      tokenFile: string;
+      geminiHome: string | null;
+    };
+    const tmpRoot = path.join(home, 'engines', 'antigravity', 'tmp');
+    expect(seen.home.startsWith(path.join(tmpRoot, 'usage-'))).toBe(true);
+    expect(seen.tokenFile).toBe('antigravity-oauth-token-unified');
+    expect(seen.geminiHome).toBeNull();
+    expect(existsSync(tmpRoot) ? readdirSync(tmpRoot) : []).toEqual([]);
+
+    await accounts.logout('antigravity');
+    const afterLogout = await accounts.read('antigravity');
+    expect(afterLogout.status).toBe('signed_out');
+    expect(afterLogout.rateLimits).toBeUndefined();
+    expect(afterLogout.email).toBeUndefined();
   });
 });
