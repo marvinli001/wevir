@@ -4,6 +4,7 @@ import {
   Bot,
   Bug,
   ChevronRight,
+  Clock3,
   Eye,
   FilePen,
   FileText,
@@ -30,6 +31,7 @@ import {
 } from 'react';
 import { Collapse } from '@/components/collapse';
 import { Hint } from '@/components/hint';
+import { Spinner } from '@/components/spinner';
 import { useFileContextMenu } from '@/files/file-link-menu';
 import { t } from '@/i18n';
 import { Elapsed } from './elapsed';
@@ -54,6 +56,7 @@ import {
   sessionToolKind,
   tallyWork,
   thoughtLine,
+  toolLifecycle,
   toolLine,
   toolThumbnail,
   type WorkEntry,
@@ -109,19 +112,10 @@ export function DiffStat({ stats, className }: { stats: LineStats; className?: s
 }
 
 /** 进行中的列表最多露出的行数；更早的往上推出去，顶上渐隐（照 Codex 的进行中列表）。 */
-const LIVE_ROWS = 8;
+const LIVE_ROWS = 6;
 /** 用户点开了详情的一行（WorkLine 的 data-line-open，默认展开的预览不算）：进行中的列表不再往上推（useTailClip）。 */
 const OPEN_LINE = 'data-line-open';
 
-/**
- * 一串连续的思考与工具调用（U2，照 Claude Code 桌面端与 Codex，design-refs/09、12）：收起时一行摘要（“思考了 17 秒，
- * 读取了 6 个文件，修改了 index.ts，运行了 2 条命令”加改动行数，只涉及一个文件时写出文件名；不标失败、被拒绝等计数，
- * 失败的那一行在展开的逐条里用失败色）；展开是逐条的一行，有详情的那条可以再单独展开。进行中的回合里，排在最后的那一组显示当前动作（闪光文字、已用
- * 时间，前面是状态图标位）。U16 起进行中的那一组默认展开，下面列出已经做完的步骤（照 Codex 的进行中列表），正在做的那条
- * 由组头代表；这一组做完（后面有了正文或回合结束）就收回成摘要，用户点过的照用户的。§55 起进行中新列进来的一行与换了的
- * 当前动作从下方上浮进入；列表超过 LIVE_ROWS 行时只露出最后几行，顶上渐隐。§56 起进行中的这一组里最近写完的文件那一行
- * 默认展开预览（livePreviewKey），组做完就随默认收起。
- */
 export function WorkGroup({
   foldKey,
   entries,
@@ -141,11 +135,15 @@ export function WorkGroup({
   /** 回合开始的时刻（当前动作后面的已用时间）。 */
   startedAt?: string;
 }) {
-  const [open, setOpen] = useFold(foldKey, live !== undefined);
+  const [expanded, setOpen] = useFold(foldKey, live !== undefined);
+  const pinned = entries.some(
+    (entry) => entry.type === 'tool' && toolLifecycle(entry, turnActive) === 'awaiting_approval',
+  );
+  const open = pinned || expanded;
   const id = useId();
   const tally = tallyWork(entries, turnActive);
   const root = useContext(WorkspaceRoot);
-  const action = live ? currentAction(entries, root) : undefined;
+  const action = live || pinned ? currentAction(entries, root) : undefined;
   const indicator: LiveState | undefined =
     live === 'stopping' ? 'stopping' : action?.tone === 'awaiting' ? 'awaiting' : live;
   const shown = live
@@ -159,7 +157,7 @@ export function WorkGroup({
     listed.current ??= new Set();
     for (const entry of shown) listed.current.add(entry.key);
   });
-  const clipped = live !== undefined && shown.length > LIVE_ROWS;
+  const clipped = !pinned && live !== undefined && shown.length > LIVE_ROWS;
   const list = useTailClip(clipped);
   const previewKey = live ? livePreviewKey(shown) : undefined;
   // 收起的组头在行尾带组里最后一张读到的图片（照 Claude Code）；展开后由那一行带。
@@ -171,6 +169,7 @@ export function WorkGroup({
           type="button"
           aria-expanded={open}
           aria-controls={id}
+          disabled={pinned}
           onClick={() => setOpen(!open)}
           className={cn(
             'flex max-w-full min-h-6 min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring',
@@ -218,7 +217,7 @@ export function WorkGroup({
           className={cn(
             'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3',
             clipped &&
-              'max-h-48 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
+              'max-h-36 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
           )}
           data-work-list={clipped ? 'clipped' : undefined}
         >
@@ -246,8 +245,8 @@ export function WorkGroup({
 
 /**
  * 进行中列表只露出最后 LIVE_ROWS 行：高度取这几行的实际高度（有展开的预览时连预览一起，§56），行与预览的高度变化（展开
- * 收起的过渡）、新列进来的行随时跟上；量不到时（没有布局）用 className 里的 max-h-48（每行 24 px）。只在开始或结束裁切、
- * 列表重新挂上时装卸：每次渲染都先清掉高度再量，量的那一下按 max-h-48 排版，有预览时消息流一下子矮下去，贴底的滚动位置被
+ * 收起的过渡）、新列进来的行随时跟上；量不到时（没有布局）用 className 里的 max-h-36（每行 24 px）。只在开始或结束裁切、
+ * 列表重新挂上时装卸：每次渲染都先清掉高度再量，量的那一下按 max-h-36 排版，有预览时消息流一下子矮下去，贴底的滚动位置被
  * 钳到上面，再长回来也回不到底部。露出的行里有用户点开的一行（OPEN_LINE）时，露出的第一行不再跟着往后移，列表往下长：
  * 否则每进来一行，点开的详情就往上推一行，推出这几行时整组一下子矮下去。收起后回到只露出最后几行。返回给列表的 ref。
  */
@@ -420,6 +419,7 @@ function WorkLine({
                 {view.duration}
               </span>
             )}
+            <LineState tone={view.tone} />
             {hasDetail && (
               <ChevronRight
                 aria-hidden
@@ -503,6 +503,7 @@ function SessionWorkLine({
           className="min-w-0 truncate text-xs"
         />
       )}
+      <LineState tone={view.tone} />
       {hasDetail && (
         <button
           type="button"
@@ -521,4 +522,13 @@ function SessionWorkLine({
       )}
     </div>
   );
+}
+
+function LineState({ tone }: { tone: WorkLineView['tone'] }) {
+  if (tone === 'running') return <Spinner className="size-3 shrink-0" />;
+  if (tone === 'awaiting')
+    return (
+      <Clock3 aria-label={t('work.awaiting')} className="size-3.5 shrink-0 text-icon-warning" />
+    );
+  return null;
 }

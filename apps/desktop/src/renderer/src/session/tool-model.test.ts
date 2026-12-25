@@ -424,9 +424,11 @@ describe('工作组的摘要：文件名与思考（U16）', () => {
     expect(thoughtLine(thought('r', 0, 0.03), true).label).toBe('思考过');
   });
 
-  it('进行中的那一组里还没结束的：在运行或等审批的工具、还在流出的最后一条思考', () => {
-    expect(isLiveEntry(tool('1', 'shell', { status: 'running' }), false, true)).toBe(true);
-    expect(isLiveEntry(tool('1', 'shell', { status: 'awaiting_approval' }), true, true)).toBe(true);
+  it('保留并行和待审批工具，只隐藏末尾流出的思考', () => {
+    expect(isLiveEntry(tool('1', 'shell', { status: 'running' }), false, true)).toBe(false);
+    expect(isLiveEntry(tool('1', 'shell', { status: 'awaiting_approval' }), true, true)).toBe(
+      false,
+    );
     expect(isLiveEntry(tool('1', 'shell'), true, true)).toBe(false);
     const streaming = thought('r', 0, 1, { state: 'streaming' });
     expect(isLiveEntry(streaming, true, true)).toBe(true);

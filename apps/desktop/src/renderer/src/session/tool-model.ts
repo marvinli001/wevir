@@ -563,12 +563,8 @@ export interface WorkLineView {
   tone: 'done' | 'running' | 'awaiting' | 'failed' | 'muted' | 'unknown';
 }
 
-/**
- * 进行中的这一组里还没结束的一条（U16）：在运行或等审批的工具、还在流出的最后一条思考。它由组头的当前动作代表，展开的
- * 逐条里先不列，结束后再列进来（照 Codex 的进行中列表）。
- */
+/** 仅末尾流出的思考由当前动作代表，工具始终逐条列出。 */
 export function isLiveEntry(entry: WorkEntry, last: boolean, tail: boolean): boolean {
-  if (entry.type === 'tool') return isInFlight(toolLifecycle(entry, true));
   return entry.type === 'reasoning' && entry.state === 'streaming' && last && tail;
 }
 
