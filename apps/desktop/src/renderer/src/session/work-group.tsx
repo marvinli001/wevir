@@ -216,7 +216,7 @@ export function WorkGroup({
         <ul
           ref={list}
           className={cn(
-            'mt-0.5 flex flex-col',
+            'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3',
             clipped &&
               'max-h-48 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
           )}
@@ -445,7 +445,7 @@ function WorkLine({
               text={entry.text}
               streaming={entry.state === 'streaming'}
               smooth={false}
-              className="border-l-2 border-border pl-3 text-sm text-muted-foreground"
+              className="text-sm text-muted-foreground"
             />
           ) : entry.type === 'raw' ? (
             <pre className="max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
