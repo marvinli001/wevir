@@ -138,7 +138,8 @@ export function WorkGroup({
   /** 回合开始的时刻（当前动作后面的已用时间）。 */
   startedAt?: string;
 }) {
-  const [expanded, setOpen] = useFold(foldKey, live !== undefined);
+  const hasTool = entries.some((entry) => entry.type === 'tool');
+  const [expanded, setOpen] = useFold(foldKey, hasTool ? turnActive : live !== undefined);
   const pinned = entries.some(
     (entry) => entry.type === 'tool' && toolLifecycle(entry, turnActive) === 'awaiting_approval',
   );

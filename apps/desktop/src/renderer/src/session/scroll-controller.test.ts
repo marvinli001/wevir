@@ -13,6 +13,11 @@ describe('re-sticking after a gesture', () => {
     expect(shouldResnap(RESNAP_GAP_PX)).toBe(true);
   });
 
+  it('does not resnap after scrolling up even within the settle threshold', () => {
+    expect(shouldResnap(8, true)).toBe(false);
+    expect(shouldResnap(RESNAP_GAP_PX, true)).toBe(false);
+    expect(shouldResnap(8, false)).toBe(true);
+  });
   it('stays put when already at the bottom or further away', () => {
     expect(shouldResnap(0)).toBe(false);
     expect(shouldResnap(2)).toBe(false);
