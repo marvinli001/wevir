@@ -16,6 +16,7 @@ import { t } from '@/i18n';
 import { formatDuration } from './format';
 import { visibleParts } from './subagent-model';
 import {
+  changedPaths,
   editStats,
   groupWork,
   isImageTool,
@@ -70,6 +71,41 @@ export function groupTurns(messages: readonly ChatMessage[]): TranscriptBlock[] 
     }
   }
   return blocks;
+}
+
+export function turnStops(messages: readonly ChatMessage[]) {
+  const stops: Array<{ id: TurnId; index: number; size: number }> = [];
+  for (const [index, message] of messages.entries()) {
+    if (message.role === 'system') continue;
+    let stop = stops.at(-1);
+    if (!stop || stop.id !== message.turnId) {
+      stop = { id: message.turnId, index, size: 0 };
+      stops.push(stop);
+    }
+    stop.size += message.parts.length + message.seqRange[1] - message.seqRange[0];
+  }
+  return stops;
+}
+
+export function turnPreview(messages: readonly ChatMessage[]) {
+  const paths = new Set<string>();
+  const question = messages
+    .find((message) => message.role === 'user')
+    ?.parts.find((part) => part.type === 'text');
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue;
+    for (const part of message.parts) {
+      if (
+        part.type !== 'tool' ||
+        part.status !== 'completed' ||
+        (part.display.kind !== 'edit' && part.display.kind !== 'write')
+      )
+        continue;
+      const { edit, create } = changedPaths(part);
+      for (const path of [...edit, ...create]) if (path) paths.add(path);
+    }
+  }
+  return { text: question?.text.trim().split('\n', 1)[0]?.slice(0, 120), files: [...paths] };
 }
 
 export function firstUnreadBlock(

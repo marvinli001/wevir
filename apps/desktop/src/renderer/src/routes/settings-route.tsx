@@ -193,6 +193,8 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'shortcuts.forward',
       'shortcuts.previousSession',
       'shortcuts.nextSession',
+      'shortcuts.previousTurn',
+      'shortcuts.nextTurn',
       'shortcuts.newline',
       'shortcuts.sendOther',
       'shortcuts.stop',

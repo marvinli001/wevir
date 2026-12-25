@@ -1,7 +1,13 @@
 import type { ChatMessage } from '@wevir/client-sdk';
 import type { PendingMessage, TurnId, TurnOutcome } from '@wevir/protocol';
 import { cn } from 'cn';
-import { ChevronRight, FileSymlink, PanelRightOpen } from 'lucide-react';
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileSymlink,
+  PanelRightOpen,
+} from 'lucide-react';
 import { memo, useContext, useEffect, useId, useMemo, useRef } from 'react';
 import type { OrbState } from 'thinking-orbs';
 import { recordedChangePreviews, turnChangeStats } from '@/changes/changes-model';
@@ -16,7 +22,7 @@ import { type ChangeKind, changeKind } from './change-kinds';
 import { CopyButton } from './copy-button';
 import { Elapsed } from './elapsed';
 import { FilePreviewBlock } from './file-preview';
-import { useFold, useFoldSetter } from './fold-state';
+import { useAllOpen, useFold, useFoldSetter } from './fold-state';
 import { AWAITING_PILL, LiveIndicator, type LiveState, TurnOrb } from './live-indicator';
 import { BranchButton, useMessageActions } from './message-actions';
 import {
@@ -112,6 +118,30 @@ export const TurnView = memo(
       hadHeader.current = fold.showHeader;
     });
     const lead = messages[0]?.role === 'user' && !messages[0].steered ? 1 : 0;
+    const processKeys: string[] = [];
+    const grouped = messages.map((message) => {
+      if (message.role !== 'assistant') return [];
+      const visible = visibleParts(message.parts, hasSubagents);
+      // 清单不在它第一次出现的位置画，统一画在回合末尾（todo-card.tsx）。
+      const parts = filesAfterAnswer<(typeof visible)[number]>(
+        message.id,
+        visible.filter((part) => part.type !== 'todo'),
+        fold,
+      );
+
+      const items = foldItems(message.id, parts, fold);
+
+      if (fold.showHeader)
+        for (const { item } of items) {
+          if (item.kind !== 'work') continue;
+          processKeys.push(item.key);
+          for (const entry of item.entries) {
+            if (entry.type !== 'hook' && (entry.type !== 'reasoning' || entry.text.trim()))
+              processKeys.push(`line:${entry.key}`);
+          }
+        }
+      return items;
+    });
     const last = messages.at(-1);
     // 进行中：最后一项是工作组（或进行中的压缩，0.24.0）时它显示当前动作，否则末尾另起“正在思考”一行；压缩上下文的回合
     // 在压缩开始之前那一行就写“正在压缩上下文”，计划写到一半时写“正在写计划”。
@@ -178,6 +208,9 @@ export const TurnView = memo(
             {fold.finished && (
               <TurnHeader
                 controls={id}
+                turnKey={`turn:${turnId}`}
+                processKeys={processKeys}
+                hasProcess={fold.hasProcess}
                 outcome={fold.finished.outcome}
                 text={turnHeaderText(fold.finished)}
                 open={open}
@@ -186,7 +219,7 @@ export const TurnView = memo(
             )}
           </Collapse>
           <div id={id}>
-            {messages.slice(lead).map((message) => {
+            {messages.slice(lead).map((message, indexInBody) => {
               if (message.role === 'user') {
                 // 回合中途插进来的后台进程通知与别的会话发来的消息属于过程：随过程一起收进“已处理”，不堆在回答上面。进行中
                 // 也包着，结束时不重新挂载。开启回合的那条（lead）仍留在上面，它是这个回合的起因。
@@ -206,15 +239,8 @@ export const TurnView = memo(
                 );
               }
               if (message.role !== 'assistant') return null;
-              const visible = visibleParts(message.parts, hasSubagents);
-              // 清单不在它第一次出现的位置画，统一画在回合末尾（todo-card.tsx）。
-              const parts = filesAfterAnswer<(typeof visible)[number]>(
-                message.id,
-                visible.filter((part) => part.type !== 'todo'),
-                fold,
-              );
-              if (parts.length === 0) return null;
-              const items = foldItems(message.id, parts, fold);
+              const items = grouped[indexInBody + lead];
+              if (!items?.length) return null;
               // 整条都是过程：连同上边距一起收起（这时各项不再各自收起）。
               const whole = fold.showHeader && items.every(({ kept }) => !kept);
               // 进行中与结束后是同一棵树（消息与每一项都包着 Collapse，展开静止时是 display: contents）：回合结束时只有
@@ -335,36 +361,70 @@ export const TurnView = memo(
  */
 function TurnHeader({
   controls,
+  turnKey,
+  processKeys,
+  hasProcess,
   outcome,
   text,
   open,
   onToggle,
 }: {
   controls: string;
+  turnKey: string;
+  processKeys: string[];
+  hasProcess: boolean;
   outcome: TurnOutcome;
   text: string;
   open: boolean;
   onToggle(): void;
 }) {
+  const setFolds = useFoldSetter();
+  const detailsOpen = useAllOpen(processKeys);
+  const allOpen = open && detailsOpen;
+  const toggleAll = (button: HTMLElement) => {
+    const turn = button.closest<HTMLElement>('[data-turn]');
+    const scroll = button.closest<HTMLElement>('[data-message-scroll]');
+    const top = button.getBoundingClientRect().top;
+    if (turn && processKeys.length >= 2) turn.dataset.collapseSnap = '';
+    setFolds([turnKey, ...processKeys], !allOpen);
+    requestAnimationFrame(() => {
+      if (turn) delete turn.dataset.collapseSnap;
+      if (scroll && button.isConnected)
+        scroll.scrollTop += button.getBoundingClientRect().top - top;
+    });
+  };
   return (
     <div className="mt-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={controls}
-        data-turn-header={outcome}
-        onClick={onToggle}
-        className="flex min-h-6 max-w-full items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
-      >
-        <span className="shrink-0">{text}</span>
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 opacity-75 transition-transform duration-200 ease-expand',
-            open && 'rotate-90',
-          )}
-        />
-      </button>
+      <div className="flex items-center justify-between gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={controls}
+          data-turn-header={outcome}
+          onClick={onToggle}
+          className="flex min-h-6 max-w-full items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
+        >
+          <span className="shrink-0">{text}</span>
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5 shrink-0 opacity-75 transition-transform duration-200 ease-expand',
+              open && 'rotate-90',
+            )}
+          />
+        </button>
+        {hasProcess && (
+          <IconButton
+            size="icon-xs"
+            label={allOpen ? t('changes.collapseAllFiles') : t('changes.expandAll')}
+            aria-controls={controls}
+            onClick={(event) => toggleAll(event.currentTarget)}
+            className="text-muted-foreground"
+          >
+            {allOpen ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
+          </IconButton>
+        )}
+      </div>
       <div aria-hidden className="mt-1.5 h-px bg-border" />
     </div>
   );

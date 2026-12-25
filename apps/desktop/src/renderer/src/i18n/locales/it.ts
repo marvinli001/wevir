@@ -1330,6 +1330,8 @@ export const messages: Messages = {
   'transcript.jumpNew': 'Vai in fondo · {count} nuovi',
   'transcript.jumpRunning': 'Vai in fondo · In corso',
   'transcript.newMessages': 'Nuovi messaggi',
+  'shortcuts.previousTurn': 'Turno precedente',
+  'shortcuts.nextTurn': 'Turno successivo',
   'approval.preview': 'Anteprima contenuto',
   'approval.previewMore': '…',
   'approval.details': 'Parametri completi · {tool}',

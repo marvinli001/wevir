@@ -1328,6 +1328,8 @@ export const messages: Messages = {
   'transcript.jumpNew': 'Zum Ende · {count} neu',
   'transcript.jumpRunning': 'Zum Ende · Läuft',
   'transcript.newMessages': 'Neue Nachrichten',
+  'shortcuts.previousTurn': 'Vorheriger Durchgang',
+  'shortcuts.nextTurn': 'Nächster Durchgang',
   'approval.preview': 'Vorschau',
   'approval.previewMore': '…',
   'approval.details': 'Alle Parameter · {tool}',

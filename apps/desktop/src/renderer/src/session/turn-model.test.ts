@@ -30,7 +30,9 @@ import {
   lastTurnId,
   messageIndexForSeq,
   turnHeaderText,
+  turnPreview,
   turnStart,
+  turnStops,
   turnTail,
 } from './turn-model';
 
@@ -967,4 +969,19 @@ it('未读线以完整会话为准，跳过首块与新发的用户消息', () =
   expect(firstUnreadBlock(messages, after)).toBe(groupTurns(messages)[1]?.key);
   expect(firstUnreadBlock(messages, s.list.length)).toBeUndefined();
   expect(firstUnreadBlock(messages, 0)).toBeUndefined();
+});
+
+it('导轨按完整会话建立回合位置并只预览本回合的修改', () => {
+  const s = fullTurn();
+  s.turn(TURN2);
+  s.say(TURN2, 'b');
+  const messages = s.project().messages;
+  const stops = turnStops(messages);
+  expect(stops.map((stop) => stop.id)).toEqual([TURN, TURN2]);
+  expect(messages[stops[1]?.index ?? -1]?.role).toBe('user');
+  expect(turnPreview(messages.slice(0, stops[1]?.index))).toEqual({
+    text: '改一下',
+    files: ['src/a.ts'],
+  });
+  expect(turnPreview(messages.slice(stops[1]?.index)).files).toEqual([]);
 });

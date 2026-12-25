@@ -12,6 +12,10 @@ export interface Shortcut {
   shift?: boolean;
 }
 
+export const IS_MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 export const SHORTCUTS = {
   /** U35：新建会话（当前项目的草稿页，没有项目时回首页）与打开设置。 */
   newSession: { code: 'KeyN', mod: true },
@@ -39,13 +43,11 @@ export const SHORTCUTS = {
   previousPane: { code: 'ArrowLeft', mod: true, alt: true },
   previousSession: { code: 'ArrowUp', mod: true, alt: true },
   nextSession: { code: 'ArrowDown', mod: true, alt: true },
+  previousTurn: { code: 'ArrowUp', ctrl: true, alt: true, shift: !IS_MAC },
+  nextTurn: { code: 'ArrowDown', ctrl: true, alt: true, shift: !IS_MAC },
   lowerEffort: { code: 'BracketLeft', mod: true, shift: true },
   higherEffort: { code: 'BracketRight', mod: true, shift: true },
 } as const satisfies Record<string, Shortcut>;
-
-export const IS_MAC =
-  typeof navigator !== 'undefined' &&
-  /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 type KeyState = Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
 export type ShortcutId = keyof typeof SHORTCUTS;

@@ -26,6 +26,8 @@ const GENERAL: ShortcutId[] = [
   'forward',
   'previousSession',
   'nextSession',
+  'previousTurn',
+  'nextTurn',
   'toggleSidebar',
 ];
 const PANES: ShortcutId[] = [

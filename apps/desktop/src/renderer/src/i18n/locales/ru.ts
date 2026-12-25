@@ -1345,6 +1345,8 @@ export const messages: Messages = {
   'transcript.jumpNew': 'Вниз · новых сообщений {count}',
   'transcript.jumpRunning': 'Вниз · выполняется',
   'transcript.newMessages': 'Новые сообщения',
+  'shortcuts.previousTurn': 'Предыдущий ход',
+  'shortcuts.nextTurn': 'Следующий ход',
   'approval.preview': 'Предпросмотр',
   'approval.previewMore': '…',
   'approval.details': 'Все параметры · {tool}',

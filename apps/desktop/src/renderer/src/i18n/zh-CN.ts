@@ -1312,6 +1312,8 @@ export const zhCN = {
   'transcript.jumpNew': '回到底部，{count} 条新消息',
   'transcript.jumpRunning': '回到底部，运行中',
   'transcript.newMessages': '新消息',
+  'shortcuts.previousTurn': '上一回合',
+  'shortcuts.nextTurn': '下一回合',
   'approval.preview': '内容预览',
   'approval.previewMore': '…',
   'approval.details': '完整参数 · {tool}',

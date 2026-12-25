@@ -1298,6 +1298,8 @@ export const messages: Messages = {
   'transcript.jumpNew': '回到底部，{count} 則新訊息',
   'transcript.jumpRunning': '回到底部，執行中',
   'transcript.newMessages': '新訊息',
+  'shortcuts.previousTurn': '上一回合',
+  'shortcuts.nextTurn': '下一回合',
   'approval.preview': '內容預覽',
   'approval.previewMore': '…',
   'approval.details': '完整參數 · {tool}',

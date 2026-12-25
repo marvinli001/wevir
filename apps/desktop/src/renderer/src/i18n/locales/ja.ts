@@ -1306,6 +1306,8 @@ export const messages: Messages = {
   'transcript.jumpNew': '末尾へ・新着 {count} 件',
   'transcript.jumpRunning': '末尾へ・実行中',
   'transcript.newMessages': '新着メッセージ',
+  'shortcuts.previousTurn': '前のターン',
+  'shortcuts.nextTurn': '次のターン',
   'approval.preview': '内容のプレビュー',
   'approval.previewMore': '…',
   'approval.details': '全引数 · {tool}',

@@ -35,6 +35,12 @@ describe('matchesShortcut', () => {
     );
   });
 
+  it('会话跳转和回合跳转使用独立按键', () => {
+    expect(formatShortcut(SHORTCUTS.previousTurn)).not.toBe(
+      formatShortcut(SHORTCUTS.previousSession),
+    );
+    expect(formatShortcut(SHORTCUTS.nextTurn)).not.toBe(formatShortcut(SHORTCUTS.nextSession));
+  });
   it('⌃Tab 两个平台都是 Control', () => {
     expect(matchesShortcut(key('Tab', { ctrl: true }), SHORTCUTS.nextTab, true)).toBe(true);
     expect(matchesShortcut(key('Tab', { ctrl: true }), SHORTCUTS.nextTab, false)).toBe(true);

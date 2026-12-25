@@ -495,8 +495,8 @@ export function workSummaryParts(tally: WorkTally): SummaryPart[] {
     if (count === 0) continue;
     if (kind === 'unknown' && tally.unknownName && tally.unknownName !== 'unknown') {
       const chars = Array.from(toolLabel(tally.unknownName));
-      const label = chars.length > 48 ? chars.slice(0, 47).join('') + '…' : chars.join('');
-      parts.push({ text: count === 1 ? label : label + ' ×' + count });
+      const label = chars.length > 48 ? `${chars.slice(0, 47).join('')}…` : chars.join('');
+      parts.push({ text: count === 1 ? label : `${label} ×${count}` });
       continue;
     }
     const session =
@@ -567,7 +567,7 @@ function basename(path: string): string {
  * 一次修改涉及的路径：Codex 的 `fileChange` 按 `changes[].kind` 分出新建的（`add`）与修改的（含删除、移动），其余（dsh 的
  * edit / write）都算修改，用展示里的路径。
  */
-function changedPaths(entry: ToolPart): { edit: string[]; create: string[] } {
+export function changedPaths(entry: ToolPart): { edit: string[]; create: string[] } {
   const input = entry.input;
   if (isRecord(input) && Array.isArray(input.changes)) {
     const out = { edit: [] as string[], create: [] as string[] };

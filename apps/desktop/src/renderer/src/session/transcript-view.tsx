@@ -1,7 +1,15 @@
 import type { ChatMessage, Transcript, TranscriptChapter } from '@wevir/client-sdk';
 import { cn } from 'cn';
 import { ArrowDown } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Hint } from '@/components/hint';
 import { useScrollFade } from '@/components/scroll-fade';
 import { Button } from '@/components/ui/button';
@@ -40,6 +48,7 @@ import {
   messageIndexForSeq,
   turnStart,
 } from './turn-model';
+import { TurnRail } from './turn-rail';
 import { TurnView } from './turn-view';
 import { WorkspaceRoot } from './work-group';
 
@@ -96,12 +105,13 @@ export function TranscriptView({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const laterRef = useRef<HTMLDivElement>(null);
   const hasLaterRef = useRef(false);
-  const { sticky, showJump, jumpToLatest, holdPosition, release } = useStickToBottom(
-    containerRef,
-    contentRef,
-    sessionId,
-    hasLaterRef,
-  );
+  const {
+    sticky,
+    showJump,
+    jumpToLatest: scrollLatest,
+    holdPosition,
+    release,
+  } = useStickToBottom(containerRef, contentRef, sessionId, hasLaterRef);
   // 顶部（标题栏下方）与手动阅读时的底部渐隐；贴底时底部不渐隐。
   useScrollFade(containerRef, { bottom: !sticky });
   const { messages } = transcript;
@@ -155,28 +165,51 @@ export function TranscriptView({
   // 跳到某个事件（任务回顾的出处 `revealSeq`，0.76.0；搜索结果 transcript-focus.ts，0.77.0）：转为手动阅读、把它所在的消息
   // 放进渲染的一段，下一帧起滚过去（scrollToFocus）。
   const focusTarget = useRef<FocusTarget>(undefined);
+  // 跨段返回时旧窗口的底部不是会话末尾。先切回最后一段，布局后再按新高度贴底。
+  const returning = useRef(false);
+  const jumpToLatest = useCallback(
+    (behavior: ScrollBehavior = 'smooth') => {
+      if (focusTarget.current) focusTarget.current.cancelled = true;
+      returning.current = hasLaterRef.current;
+      if (returning.current) {
+        setPinnedStart(undefined);
+        setPinnedEnd(undefined);
+        setFocusPin(undefined);
+      }
+      scrollLatest(returning.current ? 'auto' : behavior);
+    },
+    [scrollLatest],
+  );
+  useLayoutEffect(() => {
+    if (!returning.current || !sticky || hasLater) return;
+    returning.current = false;
+    scrollLatest('auto');
+  }, [sticky, hasLater, scrollLatest]);
+
   const [focusTick, setFocusTick] = useState(0);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const sourceEventsRef = useRef(transcript.sourceEventMessages);
   sourceEventsRef.current = transcript.sourceEventMessages;
   const claim = useMemo(
-    () => (index: number, text?: string, anchor?: string) => {
-      const message = messagesRef.current[index];
-      if (!message) return false;
-      release();
-      setFocusPin(message.id);
-      setPinnedEnd(undefined);
-      focusTarget.current = {
-        messageId: message.id,
-        ...(message.role !== 'system' && { turnId: message.turnId }),
-        ...(text !== undefined && { text }),
-        ...(anchor !== undefined && { anchor }),
-        tries: 0,
-      };
-      setFocusTick((tick) => tick + 1);
-      return true;
-    },
+    () =>
+      (index: number, text?: string, anchor?: string, turnTop = false) => {
+        const message = messagesRef.current[index];
+        if (!message) return false;
+        release();
+        setFocusPin(message.id);
+        setPinnedEnd(undefined);
+        focusTarget.current = {
+          messageId: message.id,
+          turnTop,
+          ...(message.role !== 'system' && { turnId: message.turnId }),
+          ...(text !== undefined && { text }),
+          ...(anchor !== undefined && { anchor }),
+          tries: 0,
+        };
+        setFocusTick((tick) => tick + 1);
+        return true;
+      },
     [release],
   );
   const revealSeq = useMemo(
@@ -307,7 +340,7 @@ export function TranscriptView({
       : t('transcript.jumpToLatest');
   const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="@container/transcript relative min-h-0 flex-1">
       <section
         ref={containerRef}
         data-message-scroll=""
@@ -400,6 +433,14 @@ export function TranscriptView({
       {quote && (
         <SelectionToolbar containerRef={containerRef} sessionId={sessionId} actions={quote} />
       )}
+      <TurnRail
+        messages={messages}
+        containerRef={containerRef}
+        compact={compact}
+        hasLater={hasLater}
+        focusPin={focusPin}
+        onJump={(index) => claim(index, undefined, undefined, true)}
+      />
       {showChapters && (
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-end px-3">
           <ChapterNav
@@ -484,6 +525,7 @@ function liveState(transcript: Transcript): LiveState {
 }
 
 interface FocusTarget {
+  turnTop: boolean;
   messageId: string;
   turnId?: string;
   text?: string;
@@ -539,19 +581,26 @@ function scrollToFocus(
   if (anchor) target.marked = true;
   const range =
     message && target.text !== undefined ? findTextRange(message, target.text) : undefined;
-  if (!range && !target.unfolded && target.turnId && turn?.hasAttribute('data-turn-folded')) {
+  if (
+    !target.turnTop &&
+    !range &&
+    !target.unfolded &&
+    target.turnId &&
+    turn?.hasAttribute('data-turn-folded')
+  ) {
     target.unfolded = true;
     setFolds(sessionId, [`turn:${target.turnId}`], true);
     return 'retry';
   }
   const box =
+    (target.turnTop ? turn : null) ??
     anchor ??
     (message && getComputedStyle(message).display !== 'contents' ? message : (turn ?? message));
   const rect = (range ?? box)?.getBoundingClientRect();
   const offset = rect
     ? rect.top -
       container.getBoundingClientRect().top -
-      (anchor ? CHAPTER_TOP_PX : container.clientHeight / 3)
+      (anchor || target.turnTop ? CHAPTER_TOP_PX : container.clientHeight / 3)
     : 0;
   const before = container.scrollTop;
   container.scrollTop += offset;

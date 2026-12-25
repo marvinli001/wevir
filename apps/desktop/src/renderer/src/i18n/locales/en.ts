@@ -1316,6 +1316,8 @@ export const messages: Messages = {
   'transcript.jumpNew': 'Jump to latest · {count} new',
   'transcript.jumpRunning': 'Jump to latest · Running',
   'transcript.newMessages': 'New messages',
+  'shortcuts.previousTurn': 'Previous turn',
+  'shortcuts.nextTurn': 'Next turn',
   'approval.preview': 'Preview',
   'approval.previewMore': '…',
   'approval.details': 'Full input · {tool}',
