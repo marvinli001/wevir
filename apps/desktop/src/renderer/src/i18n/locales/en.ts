@@ -1313,6 +1313,8 @@ export const messages: Messages = {
   'turn.kind.docs': 'Docs',
   'turn.openChanges': 'Open in Changes pane',
   'turn.openFile': 'Open in Files pane',
+  'transcript.jumpNew': 'Jump to latest · {count} new',
+  'transcript.jumpRunning': 'Jump to latest · Running',
   'approval.preview': 'Preview',
   'approval.previewMore': '…',
   'approval.details': 'Full input · {tool}',

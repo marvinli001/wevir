@@ -1330,6 +1330,8 @@ export const messages: Messages = {
   'turn.kind.docs': 'Documentación',
   'turn.openChanges': 'Abrir en el panel de cambios',
   'turn.openFile': 'Abrir en el panel de archivos',
+  'transcript.jumpNew': 'Ir al final · {count} nuevos',
+  'transcript.jumpRunning': 'Ir al final · En curso',
   'approval.preview': 'Vista previa del contenido',
   'approval.previewMore': '…',
   'approval.details': 'Parámetros completos · {tool}',

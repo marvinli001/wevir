@@ -1295,6 +1295,8 @@ export const messages: Messages = {
   'turn.kind.docs': '文件',
   'turn.openChanges': '在變更窗格中開啟',
   'turn.openFile': '在檔案窗格中開啟',
+  'transcript.jumpNew': '回到底部，{count} 則新訊息',
+  'transcript.jumpRunning': '回到底部，執行中',
   'approval.preview': '內容預覽',
   'approval.previewMore': '…',
   'approval.details': '完整參數 · {tool}',

@@ -1309,6 +1309,8 @@ export const zhCN = {
   'turn.kind.docs': '文档',
   'turn.openChanges': '在变更窗格中打开',
   'turn.openFile': '在文件窗格中打开',
+  'transcript.jumpNew': '回到底部，{count} 条新消息',
+  'transcript.jumpRunning': '回到底部，运行中',
   'approval.preview': '内容预览',
   'approval.previewMore': '…',
   'approval.details': '完整参数 · {tool}',

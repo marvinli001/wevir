@@ -1303,6 +1303,8 @@ export const messages: Messages = {
   'turn.kind.docs': 'ドキュメント',
   'turn.openChanges': '変更ペインで開く',
   'turn.openFile': 'ファイルペインで開く',
+  'transcript.jumpNew': '末尾へ・新着 {count} 件',
+  'transcript.jumpRunning': '末尾へ・実行中',
   'approval.preview': '内容のプレビュー',
   'approval.previewMore': '…',
   'approval.details': '全引数 · {tool}',

@@ -1327,6 +1327,8 @@ export const messages: Messages = {
   'turn.kind.docs': 'Documenti',
   'turn.openChanges': 'Apri nel pannello Modifiche',
   'turn.openFile': 'Apri nel pannello File',
+  'transcript.jumpNew': 'Vai in fondo · {count} nuovi',
+  'transcript.jumpRunning': 'Vai in fondo · In corso',
   'approval.preview': 'Anteprima contenuto',
   'approval.previewMore': '…',
   'approval.details': 'Parametri completi · {tool}',

@@ -282,6 +282,22 @@ export function TranscriptView({
     return () => observer.disconnect();
   }, [hasLater, start, end]);
 
+  const baseline = useRef({ sessionId, seq: transcript.lastSeq });
+  if (sticky || baseline.current.sessionId !== sessionId)
+    baseline.current = { sessionId, seq: transcript.lastSeq };
+  let unseenBelow = 0;
+  for (let i = messages.length - 1; i >= 0 && unseenBelow < 100; i--) {
+    const message = messages[i];
+    if (!message || message.seqRange[0] <= baseline.current.seq) break;
+    if (message.role === 'assistant') unseenBelow++;
+  }
+  const count = unseenBelow > 99 ? '99+' : String(unseenBelow);
+  const running = transcript.state === 'running';
+  const jumpLabel = unseenBelow
+    ? t('transcript.jumpNew', { count })
+    : running
+      ? t('transcript.jumpRunning')
+      : t('transcript.jumpToLatest');
   const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
     <div className="relative min-h-0 flex-1">
@@ -385,21 +401,38 @@ export function TranscriptView({
         aria-hidden={!(showJump || hasLater) || undefined}
         className="pointer-events-none absolute inset-x-0 bottom-3 flex translate-y-1 scale-90 justify-center opacity-0 transition-[opacity,translate,scale] duration-110 ease-smooth data-shown:translate-y-0 data-shown:scale-100 data-shown:opacity-100 data-shown:duration-(--spring-reveal-duration) data-shown:ease-spring-reveal"
       >
-        <Hint label={t('transcript.jumpToLatest')}>
+        <Hint label={jumpLabel}>
           <Button
             variant="outline"
             size="icon"
             type="button"
-            aria-label={t('transcript.jumpToLatest')}
+            aria-label={jumpLabel}
             tabIndex={showJump || hasLater ? undefined : -1}
             onClick={() => jumpToLatest('smooth')}
             data-action="jump-to-latest"
             className={cn(
-              'rounded-full shadow-md',
+              'gap-1.5 rounded-full shadow-md transition-[width] duration-200 ease-expand',
+              unseenBelow
+                ? unseenBelow > 99
+                  ? 'w-18'
+                  : 'w-16'
+                : running
+                  ? 'w-12'
+                  : 'w-(--arc-control-height-md)',
               (showJump || hasLater) && 'pointer-events-auto',
             )}
           >
-            <ArrowDown aria-hidden className="size-4" />
+            <ArrowDown aria-hidden className="size-4 shrink-0" />
+            {unseenBelow > 0 ? (
+              <span aria-hidden className="text-xs tabular-nums">
+                {count}
+              </span>
+            ) : running ? (
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 animate-pulse rounded-full bg-current/70"
+              />
+            ) : null}
           </Button>
         </Hint>
       </div>

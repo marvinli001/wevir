@@ -1342,6 +1342,8 @@ export const messages: Messages = {
   'turn.kind.docs': 'Документация',
   'turn.openChanges': 'Открыть на панели изменений',
   'turn.openFile': 'Открыть на панели файлов',
+  'transcript.jumpNew': 'Вниз · новых сообщений {count}',
+  'transcript.jumpRunning': 'Вниз · выполняется',
   'approval.preview': 'Предпросмотр',
   'approval.previewMore': '…',
   'approval.details': 'Все параметры · {tool}',
