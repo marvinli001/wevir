@@ -43,6 +43,16 @@ export const PROVIDER_COMPAT_DEFAULTS: readonly {
     api: 'openai-responses',
     compat: { supportsNamespaceTools: false },
   },
+  {
+    matches: isRouterHubHost,
+    api: 'openai-responses',
+    compat: { supportsCustomTools: false, supportsNamespaceTools: false, toolChoice: 'auto_only' },
+  },
+  {
+    matches: isSilkComputeHost,
+    api: 'openai-responses',
+    compat: { supportsCustomTools: false, supportsNamespaceTools: false },
+  },
   { matches: isKimiHost, api: 'openai-responses', compat: { toolChoice: 'auto_only' } },
   {
     matches: isMimoHost,
@@ -346,11 +356,43 @@ export function isNokeepHost(baseURL: string): boolean {
 }
 
 export function isOpenferenceHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://api.openference.com', /^\/v1\/*$/);
+}
+
+export function isComputeCheapChatHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://inference.compute.cheap', /^\/v1\/*$/);
+}
+
+export function isComputeCheapMessagesHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(
+    baseURL,
+    'https://inference.compute.cheap',
+    /^\/anthropic(?:\/v1)?\/*$/,
+  );
+}
+
+export function isComputeCheapHost(baseURL: string): boolean {
+  return isComputeCheapChatHost(baseURL) || isComputeCheapMessagesHost(baseURL);
+}
+
+export function isRouterHubHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://routerhub.si', /^\/v1\/*$/);
+}
+
+export function isSilkComputeHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://api.silkcompute.com', /^\/(?:v1\/*)?$/);
+}
+
+export function isVeniceHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://api.venice.ai', /^\/api\/v1\/*$/);
+}
+
+function exactHttpsEndpoint(baseURL: string, origin: string, path: RegExp): boolean {
   try {
     const url = new URL(baseURL);
     return (
-      url.origin === 'https://api.openference.com' &&
-      /^\/v1\/*$/.test(url.pathname) &&
+      url.origin === origin &&
+      path.test(url.pathname) &&
       !url.username &&
       !url.password &&
       !url.search &&

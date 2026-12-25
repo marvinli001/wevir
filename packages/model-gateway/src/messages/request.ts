@@ -6,7 +6,13 @@
 
 import { createHash } from 'node:crypto';
 import { SYSTEM_AS_USER_NOTE, textOf } from '../chat/request.js';
+import { computeCheapMessagesMaxTokens } from '../compute-cheap.js';
 import { isAnthropicHost, isAzureHost } from '../providers.js';
+import { applyRouterHubMessagesParameters, routerHubMessagesMaxTokens } from '../routerhub.js';
+import {
+  applySilkComputeMessagesParameters,
+  silkComputeMessagesMaxTokens,
+} from '../silkcompute.js';
 import { compatibleToolChoice, isObject, ToolNames, toChatTools, withMcpNotes } from '../tools.js';
 import type {
   GatewayProvider,
@@ -161,7 +167,11 @@ export function toMessagesRequest(
   const maxTokens =
     typeof body.max_output_tokens === 'number'
       ? body.max_output_tokens
-      : (provider.models.find((m) => m.id === body.model)?.maxTokens ?? DEFAULT_MAX_TOKENS);
+      : (provider.models.find((m) => m.id === body.model)?.maxTokens ??
+        computeCheapMessagesMaxTokens(body, provider) ??
+        routerHubMessagesMaxTokens(body, provider) ??
+        silkComputeMessagesMaxTokens(body, provider) ??
+        DEFAULT_MAX_TOKENS);
   const request: MessagesRequest = {
     model: body.model,
     max_tokens: maxTokens,
@@ -194,6 +204,8 @@ export function toMessagesRequest(
   const last = messages.at(-1);
   if (last !== undefined) markCache(last.content);
   Object.assign(request, thinkingParams(body, thinkingFormat, maxTokens, claudeDialect));
+  applyRouterHubMessagesParameters(request, provider);
+  applySilkComputeMessagesParameters(request, body, provider);
   for (const key of ['temperature', 'top_p'] as const) {
     if (typeof body[key] !== 'number') continue;
     if (claudeDialect && fixedSampling(body.model)) dropped.push(`field:${key}`);

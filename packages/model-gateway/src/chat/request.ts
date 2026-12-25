@@ -1,6 +1,7 @@
 // Responses 请求 → Chat Completions 请求。
 // 映射表见 docs/architecture/model-gateway.md §4.1（codex-notes §5.1 的表加上早期验证没做的部分）。
 
+import { applyComputeCheapChatParameters } from '../compute-cheap.js';
 import { applyNokeepChatParameters } from '../nokeep.js';
 import { applyOpenferenceChatParameters } from '../openference.js';
 import {
@@ -9,7 +10,10 @@ import {
   isGeminiHost,
   isOpenAIOfficial,
   isOpenferenceHost,
+  isVeniceHost,
 } from '../providers.js';
+import { applyRouterHubChatParameters } from '../routerhub.js';
+import { applySilkComputeChatParameters } from '../silkcompute.js';
 import {
   compatibleToolChoice,
   customCallArguments,
@@ -27,6 +31,7 @@ import type {
   ResponsesItem,
   ResponsesRequest,
 } from '../types.js';
+import { applyVeniceChatParameters } from '../venice.js';
 import {
   type ChatReplay,
   type ChatThinkingOrigin,
@@ -175,7 +180,7 @@ export function toChatRequest(
   if (typeof body.max_output_tokens === 'number') {
     const field =
       compat.maxTokensField ??
-      (isOpenAIOfficial(baseURL) || isOpenferenceHost(baseURL)
+      (isOpenAIOfficial(baseURL) || isOpenferenceHost(baseURL) || isVeniceHost(baseURL)
         ? 'max_completion_tokens'
         : 'max_tokens');
     request[field] = body.max_output_tokens;
@@ -198,6 +203,10 @@ export function toChatRequest(
   }
   applyNokeepChatParameters(request, body, provider);
   applyOpenferenceChatParameters(request, body, provider);
+  applyComputeCheapChatParameters(request, body, provider);
+  applyRouterHubChatParameters(request, body, provider);
+  applySilkComputeChatParameters(request, body, provider);
+  applyVeniceChatParameters(request, body, provider);
   for (const key of DROPPED_FIELDS) {
     if (body[key] === undefined) continue;
     if ((key === 'parallel_tool_calls' || key === 'prompt_cache_key') && request[key] !== undefined)

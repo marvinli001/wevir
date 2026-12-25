@@ -3,8 +3,14 @@ import {
   DEEPSEEK_RESPONSES_BASE_URL,
   effectiveCompat,
   isBailianHost,
+  isComputeCheapChatHost,
+  isComputeCheapHost,
+  isComputeCheapMessagesHost,
   isNokeepHost,
   isOpenferenceHost,
+  isRouterHubHost,
+  isSilkComputeHost,
+  isVeniceHost,
   isXaiHost,
   routeOf,
   validateProvider,
@@ -36,6 +42,38 @@ describe('routeOf', () => {
     expect(isOpenferenceHost('https://api.openference.com/v2')).toBe(false);
     expect(isOpenferenceHost('https://api.openference.com/v1?proxy=1')).toBe(false);
     expect(isOpenferenceHost('https://api.openference.com:8443/v1')).toBe(false);
+
+    expect(isComputeCheapChatHost('https://inference.compute.cheap/v1')).toBe(true);
+    expect(isComputeCheapChatHost('https://inference.compute.cheap/v1/')).toBe(true);
+    expect(isComputeCheapChatHost('https://inference.compute.cheap/anthropic')).toBe(false);
+    expect(isComputeCheapMessagesHost('https://inference.compute.cheap/anthropic')).toBe(true);
+    expect(isComputeCheapMessagesHost('https://inference.compute.cheap/anthropic/v1/')).toBe(true);
+    expect(isComputeCheapHost('https://compute.cheap/v1')).toBe(false);
+    expect(isComputeCheapHost('http://inference.compute.cheap/v1')).toBe(false);
+    expect(isComputeCheapHost('https://inference.compute.cheap.evil.test/v1')).toBe(false);
+
+    expect(isRouterHubHost('https://routerhub.si/v1')).toBe(true);
+    expect(isRouterHubHost('https://routerhub.si/v1/')).toBe(true);
+    expect(isRouterHubHost('https://routerhub.si')).toBe(false);
+    expect(isRouterHubHost('http://routerhub.si/v1')).toBe(false);
+    expect(isRouterHubHost('https://routerhub.si.evil.test/v1')).toBe(false);
+    expect(isRouterHubHost('https://routerhub.si/v2')).toBe(false);
+
+    expect(isSilkComputeHost('https://api.silkcompute.com')).toBe(true);
+    expect(isSilkComputeHost('https://api.silkcompute.com/')).toBe(true);
+    expect(isSilkComputeHost('https://api.silkcompute.com/v1')).toBe(true);
+    expect(isSilkComputeHost('https://api.silkcompute.com/v1/')).toBe(true);
+    expect(isSilkComputeHost('https://silkcompute.com/v1')).toBe(false);
+    expect(isSilkComputeHost('http://api.silkcompute.com/v1')).toBe(false);
+    expect(isSilkComputeHost('https://api.silkcompute.com/v2')).toBe(false);
+    expect(isSilkComputeHost('https://api.silkcompute.com.evil.test')).toBe(false);
+
+    expect(isVeniceHost('https://api.venice.ai/api/v1')).toBe(true);
+    expect(isVeniceHost('https://api.venice.ai/api/v1/')).toBe(true);
+    expect(isVeniceHost('https://venice.ai/api/v1')).toBe(false);
+    expect(isVeniceHost('https://api.venice.ai/v1')).toBe(false);
+    expect(isVeniceHost('http://api.venice.ai/api/v1')).toBe(false);
+    expect(isVeniceHost('https://api.venice.ai.evil.test/api/v1')).toBe(false);
   });
 
   it('deepseek-official → Responses 透传到 DeepSeek 官方地址，不用 Provider 的 baseURL（那是 dsh 的 Messages 地址）', () => {

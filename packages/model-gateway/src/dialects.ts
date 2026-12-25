@@ -10,6 +10,7 @@ import {
   isKimiHost,
   isMinimaxHost,
   isOpenRouterHost,
+  isRouterHubHost,
   isXaiHost,
 } from './providers.js';
 import {
@@ -225,6 +226,31 @@ export const azureEncryptedReasoning: DialectFix = {
   },
 };
 
+/** 过滤用户消息和工具结果中的非 data URL 图片，不下载外部资源。 */
+function stripNonDataImages(body: ResponsesRequest): { body: ResponsesRequest } {
+  if (!Array.isArray(body.input)) return { body };
+  const input = body.input.map((item) => {
+    const field =
+      item.type === 'message'
+        ? 'content'
+        : item.type === 'function_call_output' || item.type === 'custom_tool_call_output'
+          ? 'output'
+          : undefined;
+    const parts = field === undefined ? undefined : item[field];
+    if (field === undefined || !Array.isArray(parts)) return item;
+    const filtered = parts.filter(
+      (part) =>
+        !isObject(part) ||
+        part.type !== 'input_image' ||
+        (typeof part.image_url === 'string' && part.image_url.startsWith('data:')),
+    );
+    return filtered.length === parts.length ? item : { ...item, [field]: filtered };
+  });
+  return input.some((item, index) => item !== body.input[index])
+    ? { body: { ...body, input } }
+    : { body };
+}
+
 /** Kimi Responses 只收 data URL：过滤用户消息和工具结果中的其他图片，不下载外部资源（§3.8）。 */
 export const kimiDataImagesOnly: DialectFix = {
   id: 'kimi-data-images-only',
@@ -232,29 +258,17 @@ export const kimiDataImagesOnly: DialectFix = {
     provider.kind === 'openai-compatible' &&
     provider.api === 'openai-responses' &&
     isKimiHost(provider.baseURL ?? ''),
-  apply(body) {
-    if (!Array.isArray(body.input)) return { body };
-    const input = body.input.map((item) => {
-      const field =
-        item.type === 'message'
-          ? 'content'
-          : item.type === 'function_call_output' || item.type === 'custom_tool_call_output'
-            ? 'output'
-            : undefined;
-      const parts = field === undefined ? undefined : item[field];
-      if (field === undefined || !Array.isArray(parts)) return item;
-      const filtered = parts.filter(
-        (part) =>
-          !isObject(part) ||
-          part.type !== 'input_image' ||
-          (typeof part.image_url === 'string' && part.image_url.startsWith('data:')),
-      );
-      return filtered.length === parts.length ? item : { ...item, [field]: filtered };
-    });
-    return input.some((item, index) => item !== body.input[index])
-      ? { body: { ...body, input } }
-      : { body };
-  },
+  apply: stripNonDataImages,
+};
+
+/** RouterHub Responses 只收内联 base64 data URL；远程 HTTP(S) 图片会返回 400 image_url_not_supported（§3.25）。 */
+export const routerhubDataImagesOnly: DialectFix = {
+  id: 'routerhub-data-images-only',
+  applies: (provider) =>
+    provider.kind === 'openai-compatible' &&
+    provider.api === 'openai-responses' &&
+    isRouterHubHost(provider.baseURL ?? ''),
+  apply: stripNonDataImages,
 };
 
 const responsesAt =
@@ -454,6 +468,7 @@ export const RESPONSES_DIALECTS: readonly DialectFix[] = [
   azureNamespaceDescription,
   azureEncryptedReasoning,
   kimiDataImagesOnly,
+  routerhubDataImagesOnly,
   minimaxReasoning,
   openrouterAssistantMessageState,
   groqUnsupportedFields,

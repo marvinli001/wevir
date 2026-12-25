@@ -8,6 +8,7 @@ import claude from '@/assets/provider-logos/claude-color.svg';
 import codebuddy from '@/assets/provider-logos/codebuddy-color.svg';
 import codex from '@/assets/provider-logos/codex-color.svg';
 import cohere from '@/assets/provider-logos/cohere-color.svg';
+import computeCheap from '@/assets/provider-logos/compute-cheap-color.png';
 import cursor from '@/assets/provider-logos/cursor.svg';
 import deepseek from '@/assets/provider-logos/deepseek-color.svg';
 import devin from '@/assets/provider-logos/devin-color.svg';
@@ -31,8 +32,11 @@ import openference from '@/assets/provider-logos/openference-color.svg';
 import openrouter from '@/assets/provider-logos/openrouter.svg';
 import qwen from '@/assets/provider-logos/qwen-color.svg';
 import redpill from '@/assets/provider-logos/redpill-color.png';
+import routerhub from '@/assets/provider-logos/routerhub-color.svg';
+import silkcompute from '@/assets/provider-logos/silkcompute-color.svg';
 import stepfun from '@/assets/provider-logos/stepfun-color.svg';
 import tencent from '@/assets/provider-logos/tencentcloud-color.svg';
+import venice from '@/assets/provider-logos/venice-color.png';
 import vercel from '@/assets/provider-logos/vercel.svg';
 import vertex from '@/assets/provider-logos/vertexai-color.svg';
 import volcengine from '@/assets/provider-logos/volcengine-color.svg';
@@ -76,6 +80,10 @@ const LOGOS = {
   ollama: { src: ollama, mono: true },
   nokeep: { src: nokeep, mono: false },
   openference: { src: openference, mono: false },
+  computeCheap: { src: computeCheap, mono: false },
+  routerhub: { src: routerhub, mono: false },
+  silkcompute: { src: silkcompute, mono: false },
+  venice: { src: venice, mono: false },
   redpill: { src: redpill, mono: false },
   openrouter: { src: openrouter, mono: true },
   vercel: { src: vercel, mono: true },

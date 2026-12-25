@@ -1,0 +1,117 @@
+{
+  "source": "https://api.venice.ai/api/v1/models?type=text",
+  "checkedAt": "2026-12-25",
+  "catalogCount": 148,
+  "data": [
+    {
+      "id": "deepseek-v4-1-flash-1214-unrestricted",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["none", "low", "high", "max"]
+    },
+    {
+      "id": "deepseek-v4-1-flash-1017-uncensored",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["none", "low", "high", "max"]
+    },
+    {
+      "id": "deepseek-v4-pro-0813",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 262144,
+      "supportsFunctionCalling": true,
+      "supportsVision": false,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["none", "low", "high", "max"]
+    },
+    {
+      "id": "z-ai-glm-5-4",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["low", "high", "max"]
+    },
+    {
+      "id": "glm-5-3-flash-uncensored",
+      "availableContextTokens": 1048576,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["low", "high", "max"]
+    },
+    {
+      "id": "kimi-k3-1-pro",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["none", "low", "high", "max"]
+    },
+    {
+      "id": "obliteratus-kimi-k3-1-pro",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 131072,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["none", "low", "high", "max"]
+    },
+    {
+      "id": "grok-4-7",
+      "availableContextTokens": 500000,
+      "maxCompletionTokens": 200000,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["low", "medium", "high", "xhigh"]
+    },
+    {
+      "id": "openai-gpt-63-astra",
+      "availableContextTokens": 1050000,
+      "maxCompletionTokens": 128000,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "id": "claude-opus-5-6",
+      "availableContextTokens": 1000000,
+      "maxCompletionTokens": 128000,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": true,
+      "supportsReasoningEffort": true,
+      "reasoningEffortOptions": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "id": "venice-uncensored-1-2",
+      "availableContextTokens": 128000,
+      "maxCompletionTokens": 8192,
+      "supportsFunctionCalling": true,
+      "supportsVision": true,
+      "supportsReasoning": false,
+      "supportsReasoningEffort": false,
+      "reasoningEffortOptions": null
+    }
+  ]
+}

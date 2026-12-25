@@ -1,0 +1,150 @@
+{
+  "source": "https://routerhub.si/models.json",
+  "checkedAt": "2026-12-25",
+  "catalogCount": 50,
+  "data": [
+    {
+      "id": "deepseek-v4.1-flash-1214-uncensored",
+      "context": 1000000,
+      "maxOutputTokens": 384000,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214-abliterated",
+      "context": 1048576,
+      "maxOutputTokens": 131072,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "context": 1000000,
+      "maxOutputTokens": 384000,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "context": 1000000,
+      "maxOutputTokens": 384000,
+      "protocols": ["chat"],
+      "inputModalities": ["text"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "glm-5.4-abliterated",
+      "context": 1048576,
+      "maxOutputTokens": 131072,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "glm-5.4-uncensored",
+      "context": 1000000,
+      "maxOutputTokens": 128000,
+      "protocols": ["chat"],
+      "inputModalities": ["text"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "glm-5.3-flash-abliterated",
+      "context": 1048576,
+      "maxOutputTokens": 131072,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "qwen4-max",
+      "context": 1000000,
+      "maxOutputTokens": 131072,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "context": 1048576,
+      "maxOutputTokens": 1048576,
+      "protocols": ["chat"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "context": 1050000,
+      "maxOutputTokens": 128000,
+      "protocols": ["responses"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "context": 1050000,
+      "maxOutputTokens": 128000,
+      "protocols": ["responses"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "claude-opus-5-6",
+      "context": 1000000,
+      "maxOutputTokens": 128000,
+      "protocols": ["messages"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "context": 1000000,
+      "maxOutputTokens": 128000,
+      "protocols": ["messages"],
+      "inputModalities": ["text", "image"],
+      "capabilities": {
+        "streaming": true,
+        "tools": true
+      }
+    }
+  ]
+}
