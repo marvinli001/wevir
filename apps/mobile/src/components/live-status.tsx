@@ -1,7 +1,7 @@
 // 会话页里回合进行中的运行状态与思考一行（同桌面端的“正在思考”那一行与工作组里的思考）：
 //
 // - 运行状态：跳动的状态点、当前动作（换了一句时上浮进入）、已用时间（每秒走一次）；下面最多三行是正在流出的思考或在跑
-//   的命令最近的输出（session-items.ts 只留末尾），最新的字总在最后一行。等审批、等回答时状态点停住、文字用警示色。回合结束就消失。
+//   的命令最近的输出（session-items.ts 只留末尾），最新的字总在最后一行。等审批、等回答时状态点停住、改用警示色。回合结束就消失。
 // - 思考：一行“思考了 N 秒”，有文字时点开看全文。
 
 import { useEffect, useRef, useState } from 'react';
@@ -31,21 +31,27 @@ function actionText(action: LiveAction): string {
 }
 
 export function LiveStatus({
+  compact = false,
   item,
   theme,
 }: {
+  compact?: boolean;
   item: Extract<SessionItem, { kind: 'live' }>;
   theme: Theme;
 }) {
   const waiting = item.action.kind === 'awaiting' || item.action.kind === 'input';
   const text = actionText(item.action);
   return (
-    <View style={styles.live} testID="session-live" accessibilityLiveRegion="polite">
+    <View
+      style={[styles.live, compact && { flexShrink: 1 }]}
+      testID={compact ? 'session-live-compact' : 'session-live'}
+      accessibilityLiveRegion="polite"
+    >
       <View style={styles.head}>
         <PulseDot color={waiting ? theme.warning : theme.running} paused={waiting} />
         <RiseIn key={text} style={styles.action}>
           <Text
-            style={[styles.actionText, { color: waiting ? theme.warning : theme.softForeground }]}
+            style={[styles.actionText, { color: theme.softForeground }]}
             numberOfLines={1}
             ellipsizeMode="middle"
           >
@@ -56,7 +62,7 @@ export function LiveStatus({
           <Elapsed since={item.startedAt} color={theme.mutedForeground} />
         )}
       </View>
-      {item.detail !== undefined && (
+      {!compact && item.detail !== undefined && (
         <View
           style={[styles.detail, { borderLeftColor: theme.border }]}
           testID="session-live-detail"
@@ -75,13 +81,18 @@ export function LiveStatus({
 
 /** 一段思考：图标、“思考了 N 秒”，有文字时可展开。 */
 export function ThoughtRow({
+  matched,
   item,
   theme,
 }: {
+  matched: boolean;
   item: Extract<SessionItem, { kind: 'thought' }>;
   theme: Theme;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(matched);
+  useEffect(() => {
+    if (matched) setOpen(true);
+  }, [matched]);
   const hasText = item.text.trim() !== '';
   const label =
     item.durationMs !== undefined && item.durationMs >= 1_000

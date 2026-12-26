@@ -333,3 +333,47 @@ function pushText(out: Inline[], text: string): void {
   if (last?.kind === 'text') last.text += text;
   else out.push({ kind: 'text', text });
 }
+
+export function tableTSV(block: Extract<Block, { kind: 'table' }>): string {
+  return [block.header, ...block.rows]
+    .map((row) => row.map((cell) => plainText(cell).replace(/[\t\r\n]/g, ' ')).join('\t'))
+    .join('\n');
+}
+
+/** 与阅读视图一致的文字，保留代码全文和表格列。原文另供拷贝 Markdown。 */
+export function readingText(blocks: readonly Block[]): string {
+  return blocks.map(blockText).join('\n\n');
+}
+
+function blockText(block: Block): string {
+  switch (block.kind) {
+    case 'heading':
+    case 'paragraph':
+      return plainText(block.inline);
+    case 'quote':
+      return readingText(block.blocks);
+    case 'rule':
+      return '---';
+    case 'code':
+      return block.text;
+    case 'table':
+      return tableTSV(block);
+    case 'list':
+      return block.items
+        .map((item, index) => {
+          const marker =
+            item.checked !== undefined
+              ? item.checked
+                ? '☑'
+                : '☐'
+              : block.ordered
+                ? `${block.start + index}.`
+                : '•';
+          const nested = item.children.length
+            ? `\n${readingText(item.children).replace(/^/gm, '  ')}`
+            : '';
+          return `${marker} ${plainText(item.inline)}${nested}`;
+        })
+        .join('\n');
+  }
+}

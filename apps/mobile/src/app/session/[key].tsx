@@ -1,4 +1,4 @@
-// 一个会话：大标题是会话标题，下面一行是所在电脑与状态；消息流（用户的话是气泡，回答是正文，工具一行），末尾是待批准的审批、
+// 一个会话：导航栏显示会话标题、所在电脑与状态；消息流（用户的话是气泡，回答是正文，工具一行），末尾是待批准的审批、
 // 等回答的提问（在手机上作答）与还没送达的消息（可取消）。底部是输入栏：发消息、附照片；回合进行中发出的按“插话 / 排队”送达
 // （默认取电脑上“回合进行中按回车”的设置），空着时是停止。右上角的菜单：查看改动、改名、归档。打开时停在最新一条。
 // 回合进行中消息流末尾是运行状态（components/live-status.tsx），回答逐字放出（components/markdown.tsx）。结束的回合同桌面端
@@ -45,16 +45,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotAvatar } from '../../components/bot-avatar';
 import { PostView } from '../../components/bot-cards';
+import { Counts } from '../../components/code-view';
 import { Composer } from '../../components/composer';
 import { type ContinuityContext, HandoffRow, UsageLimitCard } from '../../components/continuity';
 import { HeaderMenu } from '../../components/header-button';
 import { LiveStatus, ThoughtRow } from '../../components/live-status';
 import { Markdown } from '../../components/markdown';
 import type { MenuSection } from '../../components/menu';
+import { useMessageActions } from '../../components/message-actions';
 import { ModelPicker } from '../../components/model-picker';
 import { type LoadImage, PostImages } from '../../components/post-images';
 import { QuestionCard } from '../../components/question-card';
 import { ErrorCard, RecoveryPanel } from '../../components/recovery';
+import { SessionFind } from '../../components/session-find';
 import { RenameDialog } from '../../components/sheets';
 import { ToolDetailView } from '../../components/tool-detail-view';
 import {
@@ -72,6 +75,7 @@ import { Button, Chevron, Icon, type IconName } from '../../components/ui';
 import { type SendDecision, WrapUpCard } from '../../components/wrap-up-card';
 import { formatDuration, type MessageKey, t, timeAgo } from '../../i18n';
 import { ApprovalUnavailableError } from '../../lib/approval-gate';
+import { promptHistory } from '../../lib/compose-text';
 import { quotaModels } from '../../lib/continuity';
 import { previewRoute } from '../../lib/file-reader';
 import { cachedImage } from '../../lib/image-cache';
@@ -83,6 +87,7 @@ import { displayName } from '../../lib/records';
 import { ScrollFollow, type ScrollMetrics, showsLatest } from '../../lib/scroll-follow';
 import { isBusy, SessionActions, sendErrorKey } from '../../lib/session-actions';
 import {
+  branchTurn,
   type NoticeIcon,
   retryableTurn,
   type SessionItem,
@@ -91,6 +96,7 @@ import {
   visibleItems,
 } from '../../lib/session-items';
 import { type SessionView, SessionWatch } from '../../lib/session-watch';
+import { previewCounts } from '../../lib/tool-detail';
 import { useBot } from '../../state/bots';
 import { useMinuteClock } from '../../state/clock';
 import { acknowledgeDraft, loadDraft } from '../../state/drafts';
@@ -519,10 +525,27 @@ export default function SessionScreen() {
     );
   };
 
+  const [finding, setFinding] = useState(false);
+  const draftKey = snapshot ? `${snapshot.record.routeId}/${sessionId}` : key;
+  const online =
+    canWrite &&
+    view.offline !== true &&
+    view.cachedAt === undefined &&
+    snapshot?.status.kind === 'online';
+  const history = useMemo(() => promptHistory(items), [items]);
+  const messages = useMessageActions(online ? draftKey : undefined);
   const workspaceId = session?.workspaceId;
   const menu: MenuSection[] = [
     {
       items: [
+        {
+          label: t('session.find'),
+          icon: 'magnifyingglass' as const,
+          onPress: () => {
+            Keyboard.dismiss();
+            setFinding(true);
+          },
+        },
         ...(actions?.canWrite === true
           ? [
               {
@@ -580,43 +603,41 @@ export default function SessionScreen() {
   return (
     <>
       <Stack.Screen
-        options={
-          threadBot === undefined
-            ? { title }
-            : {
-                title: threadBot.name,
-                headerLargeTitleEnabled: false,
-                headerTitle: () => (
-                  <View
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 240 }}
-                  >
-                    <BotAvatar avatar={threadBot.avatar} size={28} />
-                    <View style={{ flexShrink: 1 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={{ fontSize: TEXT.body, fontWeight: '600', color: theme.foreground }}
-                      >
-                        {threadBot.name}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={{ fontSize: TEXT.caption, color: theme.mutedForeground }}
-                      >
-                        {title}
-                      </Text>
-                    </View>
-                  </View>
-                ),
-              }
-        }
+        options={{
+          title: threadBot?.name ?? title,
+          headerLargeTitleEnabled: false,
+          headerTitle: () => (
+            <View
+              style={[
+                styles.heading,
+                { backgroundColor: theme.background, borderColor: theme.border },
+              ]}
+            >
+              {threadBot && <BotAvatar avatar={threadBot.avatar} size={28} />}
+              <View style={{ flexShrink: 1, alignItems: threadBot ? 'flex-start' : 'center' }}>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                  maxFontSizeMultiplier={1.25}
+                  style={{ fontSize: TEXT.body, fontWeight: '600', color: theme.foreground }}
+                >
+                  {threadBot?.name ?? title}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                  maxFontSizeMultiplier={1.25}
+                  style={{ fontSize: TEXT.caption, color: theme.mutedForeground }}
+                >
+                  {threadBot ? title : meta}
+                </Text>
+              </View>
+            </View>
+          ),
+        }}
       />
-      <HeaderMenu
-        sf="ellipsis"
-        md="more_vert"
-        label={t('session.menu')}
-        sections={menu}
-        disabled={actions === undefined}
-      />
+      <HeaderMenu sf="ellipsis" md="more_vert" label={t('session.menu')} sections={menu} />
+      {messages.element}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -625,7 +646,9 @@ export default function SessionScreen() {
         <View style={[styles.flex, Platform.OS === 'android' && { marginBottom: keyboard }]}>
           <SessionList
             items={items}
-            meta={meta}
+            finding={finding}
+            closeFind={() => setFinding(false)}
+            meta={threadBot ? meta : ''}
             loading={!view.caughtUp && view.error === undefined}
             failed={view.error !== undefined || view.offline === true}
             stale={watchFailed && items.length > 0}
@@ -635,6 +658,34 @@ export default function SessionScreen() {
             continuity={continuity}
             navigation={{
               computer,
+              message: (item) => {
+                const turnId =
+                  item.kind === 'assistant' &&
+                  view.transcript &&
+                  liveWritable &&
+                  sessionProvider &&
+                  client?.supports('session_branches') &&
+                  client.engineFeatures?.[sessionProvider.kind]?.branch
+                    ? branchTurn(view.transcript, item.key)
+                    : undefined;
+                messages.menu(
+                  item.text,
+                  turnId && actions
+                    ? [
+                        {
+                          label: t('session.branch'),
+                          onPress: () => {
+                            void actions.branch(turnId).then(
+                              (next) => openSession(next.id),
+                              () => Alert.alert(t('session.branchFailed')),
+                            );
+                          },
+                        },
+                      ]
+                    : [],
+                  item.kind === 'user',
+                );
+              },
               file: (file, seq) =>
                 router.push(
                   previewRoute(
@@ -724,15 +775,11 @@ export default function SessionScreen() {
             )}
             <Composer
               key={snapshot?.record.routeId ?? key}
-              draftKey={snapshot ? `${snapshot.record.routeId}/${sessionId}` : key}
+              draftKey={draftKey}
+              {...(online && { history })}
               onSend={send}
               disabled={false}
-              canSend={
-                canWrite &&
-                view.offline !== true &&
-                view.cachedAt === undefined &&
-                snapshot?.status.kind === 'online'
-              }
+              canSend={online}
               placeholder={
                 readOnly !== undefined
                   ? t('session.readOnly')
@@ -804,6 +851,7 @@ function metrics(e: NativeSyntheticEvent<NativeScrollEvent>): ScrollMetrics {
 
 interface TranscriptNavigation {
   computer: string;
+  message(item: Extract<SessionItem, { kind: 'assistant' | 'user' }>): void;
   file(file: SharedFile, seq: number): void;
   finding(finding: ReviewFinding): void;
   turn(turnId: TurnId, number: number): void;
@@ -811,6 +859,8 @@ interface TranscriptNavigation {
 
 function SessionList({
   items,
+  finding,
+  closeFind,
   meta,
   loading,
   failed,
@@ -833,6 +883,8 @@ function SessionList({
   onRetry,
 }: {
   items: readonly SessionItem[];
+  finding: boolean;
+  closeFind: () => void;
   meta: string;
   loading: boolean;
   failed: boolean;
@@ -875,6 +927,27 @@ function SessionList({
     },
     [reduced, scroll],
   );
+  const [target, setTarget] = useState<string>();
+  const targetIndex = target ? shown.findIndex((item) => item.key === target) : -1;
+  const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const retries = useRef(0);
+  useEffect(() => {
+    if (targetIndex < 0 || finding) return;
+    retries.current = 0;
+    const frame = requestAnimationFrame(() =>
+      list.current?.scrollToIndex({
+        index: targetIndex,
+        viewOffset: headerHeight + 8,
+        animated: false,
+      }),
+    );
+    const timer = setTimeout(() => setTarget(undefined), 2400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      clearTimeout(retry.current);
+    };
+  }, [targetIndex, headerHeight, finding]);
   const viewport = useRef(0);
   const contentHeight = useRef(0);
   // 离底部远（翻到了上面）时右下角浮出“最新消息”按钮；期间有新内容时按钮上加一个点。
@@ -882,6 +955,7 @@ function SessionList({
   const [fresh, setFresh] = useState(false);
   const lastKey = useRef<string | undefined>(undefined);
   // 运行状态一直在末尾，不算新内容。
+  const running = items.find((item) => item.kind === 'live');
   const last = items.findLast((item) => item.kind !== 'live');
   // 刚发出的消息总要看见，即使之前翻到了上面。
   if (last?.key !== lastKey.current) {
@@ -914,16 +988,44 @@ function SessionList({
         if (scroll.sticks) toEnd(false);
       }}
     >
+      {finding && (
+        <SessionFind
+          items={items}
+          close={closeFind}
+          pick={(item) => {
+            scroll.release();
+            const fold = item.fold;
+            if (fold) setOpen((current) => new Map(current).set(fold, true));
+            setTarget(item.key);
+            closeFind();
+          }}
+        />
+      )}
       <FlatList
         ref={list}
         data={shown}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          if (index !== targetIndex || retries.current++ >= 6) return;
+          list.current?.scrollToOffset({
+            offset: Math.max(0, index * averageItemLength - headerHeight),
+            animated: false,
+          });
+          retry.current = setTimeout(
+            () =>
+              list.current?.scrollToIndex({ index, viewOffset: headerHeight + 8, animated: false }),
+            120,
+          );
+        }}
         keyExtractor={(item) => item.key}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
         initialNumToRender={60}
-        onScrollBeginDrag={() => scroll.beginDrag()}
+        onScrollBeginDrag={() => {
+          clearTimeout(retry.current);
+          scroll.beginDrag();
+        }}
         onScrollEndDrag={(e) => scroll.endDrag(metrics(e), e.nativeEvent.velocity?.y ?? 0)}
         onMomentumScrollEnd={(e) => scroll.momentumEnd(metrics(e))}
         scrollEventThrottle={100}
@@ -938,9 +1040,11 @@ function SessionList({
         }}
         ListHeaderComponent={
           <>
-            <Text style={[styles.meta, { color: theme.mutedForeground }]} numberOfLines={1}>
-              {meta}
-            </Text>
+            {meta !== '' && (
+              <Text style={[styles.meta, { color: theme.mutedForeground }]} numberOfLines={1}>
+                {meta}
+              </Text>
+            )}
             {stale && (
               <Pressable
                 accessibilityRole="button"
@@ -984,8 +1088,15 @@ function SessionList({
           )
         }
         renderItem={({ item, index }) => (
-          <View style={dense(item, shown[index - 1]) ? styles.step : styles.item}>
+          <View
+            style={[
+              dense(item, shown[index - 1]) ? styles.step : styles.item,
+              item.fold && [styles.process, { borderLeftColor: theme.borderStrong }],
+              target === item.key && { backgroundColor: `${theme.warning}1c`, borderRadius: 10 },
+            ]}
+          >
             <Item
+              matched={item.key === target}
               item={item}
               open={item.kind === 'turn' && (open.get(item.key) ?? item.defaultOpen)}
               onToggle={toggle}
@@ -1016,6 +1127,7 @@ function SessionList({
           hitSlop={8}
           style={({ pressed }) => [
             styles.latest,
+            running && styles.latestRunning,
             {
               bottom: bottomInset + 4,
               backgroundColor: theme.card,
@@ -1025,13 +1137,16 @@ function SessionList({
           ]}
           testID="session-latest"
         >
+          {running && <LiveStatus compact item={running} theme={theme} />}
           <Icon
             name={{ ios: 'arrow.down', android: 'arrow_downward' }}
             size={17}
             weight="semibold"
             color={theme.foreground}
           />
-          {fresh && <View style={[styles.latestDot, { backgroundColor: theme.running }]} />}
+          {fresh && !running && (
+            <View style={[styles.latestDot, { backgroundColor: theme.running }]} />
+          )}
         </Pressable>
       )}
     </View>
@@ -1048,6 +1163,7 @@ function dense(item: SessionItem, previous: SessionItem | undefined): boolean {
 }
 
 function Item({
+  matched,
   item,
   open,
   onToggle,
@@ -1067,6 +1183,7 @@ function Item({
   retryTurnId,
   onRetryTurn,
 }: {
+  matched: boolean;
   item: SessionItem;
   open: boolean;
   onToggle: (item: Extract<SessionItem, { kind: 'turn' }>) => void;
@@ -1113,11 +1230,15 @@ function Item({
     case 'assistant':
       return (
         <View style={styles.reply}>
-          <Markdown text={item.text} streaming={item.streaming === true} />
+          <Markdown
+            text={item.text}
+            streaming={item.streaming === true}
+            onLongPress={() => navigation.message(item)}
+          />
         </View>
       );
     case 'thought':
-      return <ThoughtRow item={item} theme={theme} />;
+      return <ThoughtRow item={item} theme={theme} matched={matched} />;
     case 'live':
       return <LiveStatus item={item} theme={theme} />;
     case 'user':
@@ -1128,6 +1249,7 @@ function Item({
           )}
           {item.text !== '' && (
             <PostView
+              onLongPress={() => navigation.message(item)}
               post={{
                 id: item.key,
                 author: 'user',
@@ -1157,11 +1279,11 @@ function Item({
     case 'tool':
       return item.images !== undefined && onLoadImage !== undefined ? (
         <View style={styles.userItem}>
-          <ToolRow item={item} theme={theme} />
+          <ToolRow item={item} theme={theme} matched={matched} />
           <PostImages images={item.images} align="start" load={onLoadImage} />
         </View>
       ) : (
-        <ToolRow item={item} theme={theme} />
+        <ToolRow item={item} theme={theme} matched={matched} />
       );
     case 'line':
       return <LineRow item={item} theme={theme} onOpenSession={onOpenSession} />;
@@ -1368,7 +1490,7 @@ const TURN_TONES: Partial<Record<TurnOutcome, keyof Theme>> = {
   interrupted: 'warning',
 };
 
-/** 结束的回合那一行（同桌面端）：“已处理 2 分 31 秒”与箭头，下面一条细线；点它展开或收起过程。 */
+/** 结束的回合按首次出现顺序列出阶段，点开展示各步。 */
 function TurnRow({
   item,
   open,
@@ -1386,26 +1508,53 @@ function TurnRow({
     <View testID="session-turn">
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        disabled={!item.steps}
+        accessibilityState={item.steps ? { expanded: open } : undefined}
         onPress={() => onToggle(item)}
         hitSlop={8}
         style={({ pressed }) => [styles.turn, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={[styles.turnText, { color }]} numberOfLines={1}>
+        {item.stages.length > 0 && (
+          <View style={styles.stages}>
+            {item.stages.map((stage) => (
+              <View
+                key={stage}
+                style={[
+                  styles.stage,
+                  { backgroundColor: theme.muted, borderColor: theme.background },
+                ]}
+              >
+                <Icon
+                  name={
+                    stage === 'thinking'
+                      ? { ios: 'lightbulb', android: 'lightbulb' }
+                      : KIND_ICONS[stage]
+                  }
+                  size={12}
+                  color={theme.softForeground}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+        {tone && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />}
+        <Text style={[styles.turnText, { color: theme.softForeground }]} numberOfLines={2}>
           {t(`turn.header.${item.outcome}`, { duration: formatDuration(item.durationMs) })}
+          {item.steps > 0 ? ` · ${t('turn.steps', { n: item.steps })}` : ''}
         </Text>
-        <Icon
-          name={
-            open
-              ? { ios: 'chevron.down', android: 'expand_more' }
-              : { ios: 'chevron.right', android: 'chevron_right' }
-          }
-          size={11}
-          weight="semibold"
-          color={theme.mutedForeground}
-        />
+        {item.steps > 0 && (
+          <Icon
+            name={
+              open
+                ? { ios: 'chevron.down', android: 'expand_more' }
+                : { ios: 'chevron.right', android: 'chevron_right' }
+            }
+            size={11}
+            weight="semibold"
+            color={theme.mutedForeground}
+          />
+        )}
       </Pressable>
-      <View style={[styles.turnRule, { backgroundColor: theme.border }]} />
     </View>
   );
 }
@@ -1429,8 +1578,20 @@ const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
  * 工具一行（同桌面端工作组里的逐条）：种类图标、动词与对象，命令用等宽字。做完的不写状态，失败、未执行、待批准与状态未知
  * 换成状态图标并在行尾写出；失败的下面一行是结果的第一行。点它展开参数与结果，修改与写文件是改动预览。
  */
-function ToolRow({ item, theme }: { item: Extract<SessionItem, { kind: 'tool' }>; theme: Theme }) {
-  const [open, setOpen] = useState(false);
+function ToolRow({
+  item,
+  theme,
+  matched,
+}: {
+  item: Extract<SessionItem, { kind: 'tool' }>;
+  theme: Theme;
+  matched: boolean;
+}) {
+  const [open, setOpen] = useState(matched);
+  useEffect(() => {
+    if (matched) setOpen(true);
+  }, [matched]);
+  const counts = useMemo(() => previewCounts(item.part), [item.part]);
   const color = toolColor(theme, item.state);
   const settled = item.state === 'done' || item.state === 'running';
   return (
@@ -1463,6 +1624,11 @@ function ToolRow({ item, theme }: { item: Extract<SessionItem, { kind: 'tool' }>
             </Text>
           )}
         </Text>
+        {counts && (
+          <Text style={styles.toolState}>
+            <Counts {...counts} theme={theme} />
+          </Text>
+        )}
         {!settled && (
           <Text style={[styles.toolState, { color }]}>{t(`tool.state.${item.state}`)}</Text>
         )}
@@ -1512,14 +1678,47 @@ function toolColor(theme: Theme, state: ToolState): string {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: 240,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    paddingVertical: 3,
+  },
   content: { paddingHorizontal: SPACE.page },
   meta: { fontSize: TEXT.caption, paddingHorizontal: 4, paddingBottom: 8 },
   item: { marginTop: 12 },
   step: { marginTop: 8 },
   turn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 4 },
   turnText: { flexShrink: 1, fontSize: TEXT.small, fontVariant: ['tabular-nums'] },
-  turnRule: { height: StyleSheet.hairlineWidth, marginTop: 6, marginHorizontal: 4 },
-  reply: { paddingRight: 24 },
+  stages: { flexDirection: 'row', marginLeft: 5, marginRight: 2 },
+  stage: {
+    marginLeft: -6,
+    width: 25,
+    height: 25,
+    borderRadius: 13,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  process: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    marginTop: 0,
+    paddingTop: 10,
+    marginLeft: 15,
+    paddingLeft: 12,
+  },
+  latestRunning: {
+    flexDirection: 'row',
+    width: 'auto',
+    maxWidth: '92%',
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  reply: { paddingHorizontal: 3 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   toolText: { flex: 1, fontSize: TEXT.small },
   toolCommand: { fontFamily: MONO, fontSize: TEXT.caption },

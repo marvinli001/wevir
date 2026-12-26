@@ -138,6 +138,8 @@ type SessionItemBody =
       outcome: TurnOutcome;
       durationMs: number;
       defaultOpen: boolean;
+      steps: number;
+      stages: (ToolDisplayKind | 'thinking')[];
     }
   /**
    * 回合进行中的运行状态，在消息流末尾：当前动作，回合开始的时刻（`startedAt`，算已用时间），`detail` 是正在流出的思考或
@@ -972,16 +974,12 @@ function foldTurns(
   for (const [turnId, info] of turns) {
     const finished = info.finished;
     if (finished === undefined || turnId === activeTurnId) continue;
-    const hasProcess = messages.some(
-      (message, index) =>
-        message.role !== 'system' &&
-        message.turnId === turnId &&
-        tagged[index]?.some((entry) => entry.process),
-    );
-    if (finished.outcome === 'completed' && !hasProcess) continue;
+
     headers.set(turnId, {
       kind: 'turn',
       key: `turn:${turnId}`,
+      steps: 0,
+      stages: [],
       outcome: finished.outcome,
       durationMs: finished.durationMs,
       defaultOpen: finished.outcome !== 'completed',
@@ -989,8 +987,22 @@ function foldTurns(
   }
   const lastIndex = new Map<TurnId, number>();
   messages.forEach((message, index) => {
-    if (message.role !== 'system') lastIndex.set(message.turnId, index);
+    if (message.role === 'system') return;
+    lastIndex.set(message.turnId, index);
+    const header = headers.get(message.turnId);
+    if (!header) return;
+    for (const { item, process } of tagged[index] ?? []) {
+      if (!process) continue;
+      header.steps++;
+      const stage =
+        item.kind === 'thought' ? 'thinking' : item.kind === 'tool' ? item.toolKind : undefined;
+      if (stage && header.stages.length < 4 && !header.stages.includes(stage))
+        header.stages.push(stage);
+    }
   });
+  for (const [id, header] of headers) {
+    if (header.steps === 0 && header.outcome === 'completed') headers.delete(id);
+  }
   const out: SessionItem[] = [];
   const placed = new Set<TurnId>();
   const seen = new Set<TurnId>();
@@ -1033,4 +1045,18 @@ export function visibleItems(
   }
   if (folded.size === 0) return items;
   return items.filter((item) => item.fold === undefined || !folded.has(item.fold));
+}
+
+/** 只在当前引擎段的最终回答上给分支入口。 */
+export function branchTurn(transcript: Transcript, key: string) {
+  const message = transcript.messages.find(
+    (m) => m.role === 'assistant' && m.parts.some((p) => p.key === key),
+  );
+  if (message?.role !== 'assistant') return;
+  const segment = transcript.engineSegments?.at(-1);
+  if (segment && message.engine?.segment !== segment.segment) return;
+  const info = turnInfo(transcript.messages).get(message.turnId);
+  return info?.finished && info.finalKey === key && transcript.activeTurnId !== message.turnId
+    ? message.turnId
+    : undefined;
 }

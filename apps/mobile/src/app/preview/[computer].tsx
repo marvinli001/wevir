@@ -1,6 +1,7 @@
 import type { ReviewCommentId, SessionId, WorkspaceId } from '@wevir/protocol';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
+import { QuoteTarget } from '../../components/code-view';
 import { FileContents, Placeholder } from '../../components/file-contents';
 import { FindingFile } from '../../components/finding-file';
 import { NativeFilePreview, nativePreviewKind } from '../../components/native-file-preview';
@@ -44,36 +45,38 @@ export default function FilePreviewScreen() {
   return (
     <>
       <Stack.Screen options={{ title: name, headerLargeTitleEnabled: false }} />
-      {snapshot &&
-      snapshot.status.kind !== 'removed' &&
-      native &&
-      !comment &&
-      path &&
-      (sessionId || workspaceId) &&
-      (!client || (client.canRead && client.supportsFiles)) ? (
-        <NativeFilePreview
-          key={JSON.stringify(target)}
-          client={client}
-          target={target}
-          name={name}
-          mime={mime}
-          image={native === 'image'}
-        />
-      ) : problem || !client ? (
-        <Placeholder theme={theme} text={t(problem ?? 'thread.unavailable')} />
-      ) : comment && sessionId ? (
-        <FindingFile client={client} sessionId={sessionId} commentId={comment} />
-      ) : (
-        <FileContents
-          key={JSON.stringify(target)}
-          client={client}
-          target={target}
-          line={line ? Number(line) : undefined}
-          markdown={!line && /\.(?:md|markdown)$/i.test(name)}
-          bottomInset={20}
-          theme={theme}
-        />
-      )}
+      <QuoteTarget computer={computer} sessionId={sessionId}>
+        {snapshot &&
+        snapshot.status.kind !== 'removed' &&
+        native &&
+        !comment &&
+        path &&
+        (sessionId || workspaceId) &&
+        (!client || (client.canRead && client.supportsFiles)) ? (
+          <NativeFilePreview
+            key={JSON.stringify(target)}
+            client={client}
+            target={target}
+            name={name}
+            mime={mime}
+            image={native === 'image'}
+          />
+        ) : problem || !client ? (
+          <Placeholder theme={theme} text={t(problem ?? 'thread.unavailable')} />
+        ) : comment && sessionId ? (
+          <FindingFile client={client} sessionId={sessionId} commentId={comment} />
+        ) : (
+          <FileContents
+            key={JSON.stringify(target)}
+            client={client}
+            target={target}
+            line={line ? Number(line) : undefined}
+            markdown={!line && /\.(?:md|markdown)$/i.test(name)}
+            bottomInset={20}
+            theme={theme}
+          />
+        )}
+      </QuoteTarget>
     </>
   );
 }

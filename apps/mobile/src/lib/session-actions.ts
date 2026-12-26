@@ -116,6 +116,15 @@ export class SessionActions {
     this.#random = random;
   }
 
+  async branch(turnId: TurnId) {
+    const { session } = await this.#client.request(
+      'session.fork',
+      { sessionId: this.#sessionId, turnId },
+      { queue: false },
+    );
+    return session;
+  }
+
   /** 这台设备能发消息、中断、回答（`session.write`）。 */
   get canWrite(): boolean {
     return this.#client.canWrite;

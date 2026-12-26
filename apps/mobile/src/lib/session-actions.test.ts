@@ -1,5 +1,5 @@
 import { WevirRpcError } from '@wevir/client-sdk';
-import { ErrorCode, type QuestionRequest, type SessionId } from '@wevir/protocol';
+import { ErrorCode, type QuestionRequest, type SessionId, type TurnId } from '@wevir/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   answerErrorKey,
@@ -261,4 +261,15 @@ describe('SessionActions：重试与恢复', () => {
       },
     ]);
   });
+});
+
+it('creates a branch only at the requested turn and never queues it offline', async () => {
+  const { fake } = client({ 'session.fork': { session: { id: 'branch' } } });
+  const turnId = 'trn_1' as TurnId;
+  expect(await new SessionActions(fake, SES, random).branch(turnId)).toEqual({ id: 'branch' });
+  expect(fake.request).toHaveBeenCalledWith(
+    'session.fork',
+    { sessionId: SES, turnId },
+    { queue: false },
+  );
 });

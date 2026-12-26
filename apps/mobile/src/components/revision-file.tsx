@@ -82,6 +82,7 @@ export function RevisionFile({
     return <Placeholder theme={theme} header={header} text={t('files.lineUnavailable')} />;
   return (
     <CodeView
+      source={{ path, side }}
       theme={theme}
       mode="file"
       rows={rows}

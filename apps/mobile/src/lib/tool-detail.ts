@@ -234,3 +234,18 @@ function splitLines(text: string): string[] {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+export function previewCounts(part: ToolPart) {
+  if (part.status !== 'completed') return;
+  const previews = filePreviews(part);
+  if (!previews) return;
+  let added = 0;
+  let removed = 0;
+  for (const file of previews) {
+    for (const line of file.lines) {
+      if (line.kind === 'add') added++;
+      if (line.kind === 'remove') removed++;
+    }
+  }
+  if (added || removed) return { added, removed };
+}

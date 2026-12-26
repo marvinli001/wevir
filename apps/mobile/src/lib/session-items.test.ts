@@ -2,7 +2,13 @@ import type { ChatMessage, ChatPart, Transcript } from '@wevir/client-sdk';
 import type { MessageFrom, PendingMessage, SessionId } from '@wevir/protocol';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setLocale } from '../i18n';
-import { retryableTurn, type SessionItemLabels, sessionItems, visibleItems } from './session-items';
+import {
+  branchTurn,
+  retryableTurn,
+  type SessionItemLabels,
+  sessionItems,
+  visibleItems,
+} from './session-items';
 
 const OWN = 'ses_own' as SessionId;
 const OTHER = 'ses_other' as SessionId;
@@ -522,6 +528,8 @@ describe('sessionItems：回合的折叠', () => {
       outcome: 'completed',
       durationMs: 151_000,
       defaultOpen: false,
+      steps: 3,
+      stages: ['thinking', 'shell'],
     });
     expect(visibleItems(items, new Map()).map((item) => item.key)).toEqual([
       'm1',
@@ -901,4 +909,30 @@ describe('retryableTurn 与错误项', () => {
       ),
     ).toBeUndefined();
   });
+});
+
+it('only offers a branch at the final answer of a finished turn in the current engine segment', () => {
+  const msg = answer(
+    'a',
+    'trn_1',
+    [
+      { type: 'text', key: 'before', text: 'working', state: 'done' },
+      { type: 'text', key: 'after', text: 'done', state: 'done' },
+    ],
+    { outcome: 'completed', durationMs: 10 },
+  );
+  const view = transcript([msg]);
+  expect(branchTurn(view, 'before')).toBeUndefined();
+  expect(branchTurn(view, 'after')).toBe('trn_1');
+  expect(
+    branchTurn(
+      {
+        ...view,
+        engineSegments: [
+          { segment: 1, providerId: 'other', modelId: 'model', startedAt: '', seq: 9 },
+        ],
+      },
+      'after',
+    ),
+  ).toBeUndefined();
 });

@@ -4,10 +4,12 @@
 
 import { useCallback, useState } from 'react';
 import {
+  ActionSheetIOS,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,7 +32,7 @@ export interface SheetAction {
   onPress: () => void;
 }
 
-/** 弹出一组操作（Android）；返回要放进页面里的元素与打开它的函数。 */
+/** iOS 用系统操作表，Android 用底部列表。 */
 export function useActionSheet(): [
   element: React.ReactNode,
   show: (actions: readonly SheetAction[], title?: string) => void,
@@ -38,9 +40,22 @@ export function useActionSheet(): [
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<{ actions: readonly SheetAction[]; title?: string }>();
-  const show = useCallback((actions: readonly SheetAction[], title?: string) => {
-    setOpen({ actions, ...(title !== undefined && { title }) });
-  }, []);
+  const show = useCallback(
+    (actions: readonly SheetAction[], title?: string) => {
+      if (Platform.OS === 'ios') {
+        ActionSheetIOS.showActionSheetWithOptions(
+          {
+            title,
+            options: [...actions.map((action) => action.label), t('add.cancel')],
+            cancelButtonIndex: actions.length,
+            userInterfaceStyle: theme.dark ? 'dark' : 'light',
+          },
+          (index) => actions[index]?.onPress(),
+        );
+      } else setOpen({ actions, ...(title !== undefined && { title }) });
+    },
+    [theme.dark],
+  );
   const element =
     Platform.OS === 'ios' ? null : (
       <Modal
@@ -61,37 +76,39 @@ export function useActionSheet(): [
                 {open.title}
               </Text>
             )}
-            {open?.actions.map((action) => (
-              <Pressable
-                key={action.id ?? action.label}
-                accessibilityRole="button"
-                android_ripple={{ color: theme.muted }}
-                onPress={() => {
-                  setOpen(undefined);
-                  action.onPress();
-                }}
-                style={styles.sheetRow}
-              >
-                <View style={styles.sheetLabel}>
-                  <Text
-                    style={[
-                      styles.sheetText,
-                      { color: action.destructive ? theme.destructive : theme.foreground },
-                    ]}
-                  >
-                    {action.label}
-                  </Text>
-                  {action.subtitle !== undefined && (
-                    <Text style={[styles.sheetSubtitle, { color: theme.mutedForeground }]}>
-                      {action.subtitle}
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {open?.actions.map((action) => (
+                <Pressable
+                  key={action.id ?? action.label}
+                  accessibilityRole="button"
+                  android_ripple={{ color: theme.muted }}
+                  onPress={() => {
+                    setOpen(undefined);
+                    action.onPress();
+                  }}
+                  style={styles.sheetRow}
+                >
+                  <View style={styles.sheetLabel}>
+                    <Text
+                      style={[
+                        styles.sheetText,
+                        { color: action.destructive ? theme.destructive : theme.foreground },
+                      ]}
+                    >
+                      {action.label}
                     </Text>
+                    {action.subtitle !== undefined && (
+                      <Text style={[styles.sheetSubtitle, { color: theme.mutedForeground }]}>
+                        {action.subtitle}
+                      </Text>
+                    )}
+                  </View>
+                  {action.checked === true && (
+                    <Icon name={{ android: 'check' }} size={22} color={theme.foreground} />
                   )}
-                </View>
-                {action.checked === true && (
-                  <Icon name={{ android: 'check' }} size={22} color={theme.foreground} />
-                )}
-              </Pressable>
-            ))}
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         </Pressable>
       </Modal>
@@ -179,11 +196,7 @@ export function RenameDialog({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.32)' },
-  sheet: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 12,
-  },
+  sheet: { maxHeight: '88%', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12 },
   sheetTitle: { fontSize: TEXT.small, paddingHorizontal: 24, paddingVertical: 8 },
   sheetRow: {
     minHeight: 52,
