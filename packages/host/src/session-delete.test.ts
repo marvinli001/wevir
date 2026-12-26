@@ -526,6 +526,30 @@ describe('session.archive 的 worktree 快照', () => {
 });
 
 describe('session.usage', () => {
+  it('计入支线独有的图片，排除与已归档分支共用的图片', async () => {
+    const h = await setup();
+    const { workspace } = await h.project('attachments');
+    const { session } = await h.methods['session.create'](
+      { workspaceId: workspace.id, providerId: 'mock' },
+      context,
+    );
+    const main = session.id as SessionId;
+    await h.send(main, 'main', true);
+    const { session: branch } = await h.methods['session.fork']({ sessionId: main }, context);
+    await h.archive(branch.id as SessionId);
+    const side = await h.sessions.fork({ sessionId: main, side: true });
+    const before = readdirImages(h.dataDir);
+    await h.send(side.id as SessionId, 'side', true);
+    const files = readdirImages(h.dataDir).filter((name) => !before.includes(name));
+    expect(files).toHaveLength(2);
+    const fileBytes = files.reduce(
+      (sum, name) => sum + statSync(join(h.dataDir, 'images', name)).size,
+      0,
+    );
+    const { sessions } = await h.methods['session.usage']({}, context);
+    expect(sessions).toMatchObject([{ sessionId: main, fileBytes }]);
+  });
+
   it('范围同 session.list：默认不含已归档的，archived 只列它们；按会话的事件字节数', async () => {
     const h = await setup();
     const { session: a } = await h.methods['session.create']({ providerId: 'mock' }, context);

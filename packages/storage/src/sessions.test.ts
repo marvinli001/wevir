@@ -164,6 +164,20 @@ describe('sessions', () => {
     expect(s.sessions.countOpenByWorkspace('ws_01')).toBe(1);
   });
 
+  it('批量取各家与逐个取一致：保留顺序、递归支线与子会话，普通分支单列', () => {
+    const s = storage();
+    const main = seedSession(s);
+    const forkedFrom = { sessionId: main.id };
+    const branch = seedSession(s, { id: 'branch', engineSessionId: 'b', forkedFrom });
+    const side = seedSession(s, { id: 'side', engineSessionId: 's', forkedFrom, side: true });
+    const child = seedSession(s, { id: 'child', engineSessionId: 'c', parentSessionId: main.id });
+    const nested = seedSession(s, { id: 'nested', engineSessionId: 'n', parentSessionId: side.id });
+    const roots = [branch, main];
+    const families = s.sessions.families(roots);
+    expect(families).toEqual([[branch], [main, child, side, nested]]);
+    expect(families).toEqual(roots.map(({ id }) => s.sessions.family(id)));
+  });
+
   it('归档（0009）：默认不列已归档的，only 只列它们，include 都列；可取消归档', () => {
     const s = storage();
     seedSession(s);
