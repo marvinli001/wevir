@@ -76,7 +76,7 @@ export function Collapse({
     const state = run.current;
     const want: Visual = open ? 'open' : 'closed';
     const box = { outer: o, inner: i, flow, motion };
-    if (reduced) {
+    if (reduced || o.closest('[data-collapse-snap]')) {
       state.token++;
       state.running = false;
       shown.current = want;

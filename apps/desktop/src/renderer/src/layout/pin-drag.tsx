@@ -180,6 +180,13 @@ export function beginPinDrag(
     const drag = pinDrag.get();
     stopDragging();
     if (!drag) return;
+    if (
+      document.elementFromPoint(up.clientX, up.clientY)?.closest('main[data-pane-id]') &&
+      window.innerWidth - up.clientX < Math.max(200, window.innerWidth * 0.35)
+    ) {
+      window.dispatchEvent(new CustomEvent('wevir-split', { detail: session }));
+      return;
+    }
     const target = dropTarget(drag.over, drag.index, drag.wasPinned);
     const listed = listedPins(nav);
     const next = applyPinDrop(listed, session.id, target);

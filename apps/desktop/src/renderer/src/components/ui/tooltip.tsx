@@ -7,8 +7,10 @@ import { withClasses } from './classes';
 import menu from './dropdown-menu.module.css';
 import styles from './tooltip.module.css';
 
-function TooltipProvider({ delay = 180, ...props }: TooltipPrimitive.Provider.Props) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
+function TooltipProvider({ delay = 650, ...props }: TooltipPrimitive.Provider.Props) {
+  return (
+    <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} timeout={0} {...props} />
+  );
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {

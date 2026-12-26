@@ -14,14 +14,18 @@ import type { ProviderProfile, SessionState, TurnId, TurnOutcome } from '@wevir/
 import { sourceOf } from '@/data/sources';
 import { t } from '@/i18n';
 import { formatDuration } from './format';
+import type { LiveState } from './live-indicator';
 import { visibleParts } from './subagent-model';
+import { todoProgress, turnTodos } from './todo-model';
 import {
+  changedPaths,
   editStats,
   groupWork,
   isImageTool,
   type LineStats,
   type StreamItem,
   toolLifecycle,
+  toolLine,
 } from './tool-model';
 
 /** 消息流的一块：一个回合的全部消息（用户消息、助手消息、插话），或一条不属于回合的系统消息。 */
@@ -70,6 +74,52 @@ export function groupTurns(messages: readonly ChatMessage[]): TranscriptBlock[] 
     }
   }
   return blocks;
+}
+
+export function turnStops(messages: readonly ChatMessage[]) {
+  const stops: Array<{ id: TurnId; index: number; size: number }> = [];
+  for (const [index, message] of messages.entries()) {
+    if (message.role === 'system') continue;
+    let stop = stops.at(-1);
+    if (!stop || stop.id !== message.turnId) {
+      stop = { id: message.turnId, index, size: 0 };
+      stops.push(stop);
+    }
+    stop.size += message.parts.length + message.seqRange[1] - message.seqRange[0];
+  }
+  return stops;
+}
+
+export function turnPreview(messages: readonly ChatMessage[]) {
+  const paths = new Set<string>();
+  const question = messages
+    .find((message) => message.role === 'user')
+    ?.parts.find((part) => part.type === 'text');
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue;
+    for (const part of message.parts) {
+      if (
+        part.type !== 'tool' ||
+        part.status !== 'completed' ||
+        (part.display.kind !== 'edit' && part.display.kind !== 'write')
+      )
+        continue;
+      const { edit, create } = changedPaths(part);
+      for (const path of [...edit, ...create]) if (path) paths.add(path);
+    }
+  }
+  return { text: question?.text.trim().split('\n', 1)[0]?.slice(0, 120), files: [...paths] };
+}
+
+export function firstUnreadBlock(
+  messages: readonly ChatMessage[],
+  after: number,
+): string | undefined {
+  return groupTurns(messages).find((block, index) => {
+    if (index === 0 || blockSeqRange(block)[1] <= after) return false;
+    const first = block.kind === 'turn' ? block.messages[0] : block.message;
+    return !(first?.role === 'user' && first.sentBy && first.seqRange[0] > after);
+  })?.key;
 }
 
 /** 标题栏的来源：按首次进入顺序去重，同一订阅的多个账号共用一个图标。 */
@@ -196,6 +246,34 @@ export function isActiveTurn(
       transcript.state === 'awaiting_approval' ||
       transcript.state === 'cancelling')
   );
+}
+
+export function jumpProgress(messages: readonly ChatMessage[], turnId: TurnId, live: LiveState) {
+  const last = messages.findLastIndex((m) => m.role === 'assistant' && m.turnId === turnId);
+  const assistant = messages[last];
+  if (assistant?.role !== 'assistant') return;
+  // 离底窗口可能已裁掉正在运行的回合，只读完整投影中这一轮的消息。
+  const turn = messages.slice(turnStart(messages, last), last + 1);
+  const todos = turnTodos(turn, turnId, true);
+  const progress = todos && todoProgress(todos.items);
+  const tail = assistant.parts.findLast((part) => part.type !== 'todo');
+  const tool = assistant.parts.findLast(
+    (part) => part.type === 'tool' && part.status === 'running',
+  );
+  let label = t('work.thinking');
+  if (live === 'awaiting') label = t('work.awaiting');
+  else if (live === 'input') label = t('work.awaitingInput');
+  else if (live === 'stopping') label = t('work.stopping');
+  else if (tool?.type === 'tool') label = toolLine(tool, true).label;
+  else if (tail?.type === 'text' && tail.state === 'streaming') label = t('agentStatus.writing');
+  else if (tail?.type === 'plan' && tail.state === 'streaming') label = t('plan.writing');
+  else if (tail?.type === 'compaction' && tail.status === 'running')
+    label = t('compaction.running');
+  return {
+    label,
+    startedAt: assistant.startedAt,
+    ratio: progress && `${progress.done}/${progress.total}`,
+  };
 }
 
 export interface TurnFold {

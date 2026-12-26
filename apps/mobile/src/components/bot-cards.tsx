@@ -190,6 +190,7 @@ export function PostView({
   onRetry,
   onLoadImage,
   clientId,
+  onLongPress,
   compactThread = false,
   onOpenFile,
   computer,
@@ -201,6 +202,7 @@ export function PostView({
   /** 读帖子里的一张图片，给本机文件的 URI；不给时不画图片（会话页借用这里的文字与审批）。 */
   onLoadImage?: LoadImage;
   clientId?: string | undefined;
+  onLongPress?: () => void;
   compactThread?: boolean;
   computer?: string;
   onOpenFile?: (file: Extract<BotCard, { kind: 'file' }>) => void;
@@ -211,7 +213,7 @@ export function PostView({
   const decide: Decide = (decision) => onDecide(post, decision);
   switch (card.kind) {
     case 'text':
-      return <TextPost post={post} text={card.text} />;
+      return <TextPost post={post} text={card.text} onLongPress={onLongPress} />;
     case 'brief':
       return <BriefCard card={card} at={timeAgo(post.createdAt, now)} />;
     case 'approval':
@@ -251,13 +253,25 @@ export function PostView({
   }
 }
 
-function TextPost({ post, text }: { post: BotPost; text: string }) {
+function TextPost({
+  post,
+  text,
+  onLongPress,
+}: {
+  post: BotPost;
+  text: string;
+  onLongPress: (() => void) | undefined;
+}) {
   const theme = useTheme();
   const author = post.author;
   if (author === 'user') {
     return (
       <View style={[styles.bubble, { backgroundColor: theme.dark ? theme.muted : theme.card }]}>
-        <Text style={[styles.body, { color: theme.foreground }]} selectable>
+        <Text
+          style={[styles.body, { color: theme.foreground }]}
+          selectable={!onLongPress}
+          onLongPress={onLongPress}
+        >
           {text}
         </Text>
       </View>
@@ -281,7 +295,7 @@ function TextPost({ post, text }: { post: BotPost; text: string }) {
           {t('bot.to', { name: post.to })}
         </Text>
       )}
-      <Markdown text={text} />
+      <Markdown text={text} {...(onLongPress && { onLongPress })} />
     </View>
   );
 }

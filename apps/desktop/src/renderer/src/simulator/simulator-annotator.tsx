@@ -210,6 +210,16 @@ export function SimulatorAnnotator({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (editing) return;
+    if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+      const next = (
+        { d: 'pen', a: 'arrow', t: 'text', e: 'box' } as Record<string, AnnotationTool>
+      )[event.key.toLowerCase()];
+      if (next) {
+        event.preventDefault();
+        setTool(next);
+        return;
+      }
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

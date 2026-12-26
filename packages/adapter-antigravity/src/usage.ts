@@ -4,6 +4,7 @@
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；双端点合并照 340ee237bf6f691634b91e21c1211570377ba678，计量端点优先照
 // 047d492736ef7ad6c46250b52afafbd0b731f32f；Carbon 额度照 e8d3075e4862c5d7909816821221efe57e217cf7；原生 `agy usage --json`
 // 隔离临时 HOME 读额度与邮箱照 78289b253a1248d57201ef14d4927acb95bb7f76
+// 托管账号无额度读数照 5d2e69c174195d07530317899de7db0fa9b7650f。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：改写成不依赖 `effect` 的普通 TS，输出 Wevir 的 `rateLimits`（0.45.0 的额度名 `scope`，窗口名由界面按长度说）；原生
 // `agy` CLI（1.5.22+）复制当前生效的 `antigravity-oauth-token*` 到临时 `HOME` 跑 `agy --log-file <file> usage --json`，旧版
@@ -209,6 +210,7 @@ interface CliUsageBucket {
 }
 
 interface CliUsageGroup {
+  description?: unknown;
   name?: unknown;
   buckets?: CliUsageBucket[];
 }
@@ -223,7 +225,7 @@ function normalizeCliGroupName(raw: unknown): string {
 
 /**
  * 原生 `agy usage --json`（1.5.22+）输出 → 窗口（T3 的 `antigravityUsageOutputToLimits` 映射到 Wevir 的 `summaryWindows`）：
- * 未启用过的桶 `reset_time` 报 Unix 纪元（`1970-01-01T00:00:00Z`），不写入 `resetsAt`。JSON 格式不符或非 `SUCCESS` 时返回 undefined。
+ * 未启用过的桶 `reset_time` 报 Unix 纪元（`1970-01-01T00:00:00Z`），不写入 `resetsAt`。托管账号明确不提供读数时返回空数组，其他空结果或失败返回 undefined。
  */
 export function cliUsageWindows(stdout: string): AccountRateLimitWindow[] | undefined {
   let parsed: {
@@ -239,8 +241,18 @@ export function cliUsageWindows(stdout: string): AccountRateLimitWindow[] | unde
   if (parsed?.status !== 'SUCCESS' || parsed.command?.name !== 'usage' || !Array.isArray(groups)) {
     return undefined;
   }
-  return summaryWindows({
-    groups: (groups as CliUsageGroup[]).map((group) => ({
+  const entries = groups as CliUsageGroup[];
+  if (
+    entries.every((group) => Array.isArray(group?.buckets) && group.buckets.length === 0) &&
+    entries.some(
+      (group) =>
+        typeof group.description === 'string' &&
+        /contact your administrator for usage details/i.test(group.description),
+    )
+  )
+    return [];
+  const windows = summaryWindows({
+    groups: entries.map((group) => ({
       displayName: normalizeCliGroupName(group?.name),
       buckets: Array.isArray(group?.buckets)
         ? group.buckets.map((bucket) => {
@@ -260,6 +272,7 @@ export function cliUsageWindows(stdout: string): AccountRateLimitWindow[] | unde
         : [],
     })),
   });
+  return windows.length ? windows : undefined;
 }
 
 export interface AntigravityUsageNativeOptions {
@@ -380,7 +393,7 @@ export class AntigravityUsage {
         }
         if (exitCode === 0) {
           const windows = cliUsageWindows(stdout);
-          if (windows === undefined || windows.length === 0) return { ok: false };
+          if (windows === undefined) return { ok: false };
           const logText = await readPrefixText(logFile, MAX_USAGE_STDOUT_BYTES);
           const logEmail = logText?.match(
             /server_oauth\.go:\d+\] applyAuthResult: email=([^,\s@]+@[^,\s@]+), authMethod=/u,

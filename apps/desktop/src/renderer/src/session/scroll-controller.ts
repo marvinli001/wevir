@@ -9,7 +9,7 @@
 // overflow-anchor 贴底时为 none、手动时为 auto（手动阅读时由浏览器锚定位置）；发送消息即回到贴底。U2：用户在消息流里
 // 点开或收起一处（工作组、回合）时转为手动、保持位置，不被拉回底部（holdPosition）；跳到某个事件时直接转为手动（release）。去掉
 // 移动端轮次留白、几何信息的落盘、历史分页、“跳到消息开头”；手动阅读的位置按会话记在进程内，只交出
-// “是否贴底”给“跳到最新”按钮。交互手感一轮：手势停下时离底部不超过 RESNAP_GAP_PX 就吸回贴底；“跳到最新”只在离底部超过
+// “是否贴底”给“跳到最新”按钮。交互手感一轮：未主动向上离底时，手势停下离底部不超过 RESNAP_GAP_PX 就吸回贴底；“跳到最新”只在离底部超过
 // JUMP_VISIBLE_GAP_PX 时出现，轻推几像素不闪出来。动效一轮：贴底时只有可能往上带的输入（向上的滚轮、触摸、向上的导航键、按住
 // 指针）才暂停跟随，在消息流里点一下、向下滚、横向滚代码块不再让跟随停 GESTURE_WINDOW_MS 之后跳一截；平滑跳到最新途中内容
 // 还在长时让它滚完再贴底，不在下一帧改成瞬移。
@@ -19,7 +19,7 @@ import { captureScrollPosition, restoreScrollPosition, scrollPositions } from '.
 
 /** 距底部不超过这么多像素算在底部。 */
 const BOTTOM_GAP_PX = 2;
-/** 手势停下时离底部不超过这么多像素，就吸回贴底（轻推一下不算离开）。 */
+/** 未主动向上离底时，手势结束后允许吸回贴底的范围。 */
 export const RESNAP_GAP_PX = 32;
 /** 离底部超过这么多像素才显示“跳到最新”。 */
 export const JUMP_VISIBLE_GAP_PX = 120;
@@ -47,8 +47,10 @@ export function shouldFollow(
 }
 
 /** 手势停下时：离底部不远就吸回贴底。 */
-export function shouldResnap(distanceFromBottom: number): boolean {
-  return distanceFromBottom > BOTTOM_GAP_PX && distanceFromBottom <= RESNAP_GAP_PX;
+export function shouldResnap(distanceFromBottom: number, upwardDetached = false): boolean {
+  return (
+    !upwardDetached && distanceFromBottom > BOTTOM_GAP_PX && distanceFromBottom <= RESNAP_GAP_PX
+  );
 }
 
 /** “跳到最新”是否显示：手动模式且离底部够远。 */
@@ -168,8 +170,11 @@ export function useStickToBottom(
     };
     const hasGesture = () => pointerDown || performance.now() - lastGestureAt < GESTURE_WINDOW_MS;
     const atBottom = () => !hasLaterRef?.current && distance() <= BOTTOM_GAP_PX;
+    let upwardDetached = false;
+    let downwardGesture = false;
     const jumpTo = (behavior: ScrollBehavior) => {
       stopRestoring();
+      upwardDetached = false;
       lastGestureAt = Number.NEGATIVE_INFINITY;
       parked = false;
       if (hasLaterRef) hasLaterRef.current = false;
@@ -204,7 +209,12 @@ export function useStickToBottom(
     const settleGesture = () => {
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
-        if (pointerDown || hasLaterRef?.current || mode !== 'manual' || !shouldResnap(distance()))
+        if (
+          pointerDown ||
+          hasLaterRef?.current ||
+          mode !== 'manual' ||
+          !shouldResnap(distance(), upwardDetached)
+        )
           return;
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         jumpTo(reduced ? 'auto' : 'smooth');
@@ -219,7 +229,7 @@ export function useStickToBottom(
       if (!held) return;
       held = false;
       window.clearTimeout(heldTimer);
-      if (mode === 'manual' && atBottom()) setMode('sticky');
+      if (mode === 'manual' && !upwardDetached && atBottom()) setMode('sticky');
     };
 
     const reconcile = () => {
@@ -247,14 +257,16 @@ export function useStickToBottom(
         parked = false;
         // 贴底时往下移不算离开底部：内容刚长了一截、滚轮又往下推了一点，离底部可能暂时超过 BOTTOM_GAP_PX。
         const stillSticky = mode === 'sticky' && top > lastKnownTop;
-        setMode(atBottom() || stillSticky ? 'sticky' : 'manual');
+        if (atBottom() && top > lastKnownTop && (downwardGesture || pointerDown))
+          upwardDetached = false;
+        setMode((!upwardDetached && atBottom()) || stillSticky ? 'sticky' : 'manual');
         settleGesture();
       } else if (smoothJump) {
         if (atBottom()) smoothJump = false;
       } else if (mode === 'sticky' && top < lastKnownTop && !atBottom()) {
         // 没有滚动手势却往上移了：键盘焦点等把旧内容滚进视野，用户在读它，不要在下一个片段到达时拉回去。
         setMode('manual');
-      } else if (mode === 'manual' && atBottom() && !parked) {
+      } else if (mode === 'manual' && !upwardDetached && atBottom() && !parked) {
         // 别的方式（查找、焦点移动）把视图带到了底部：同样回到贴底。
         setMode('sticky');
       }
@@ -262,7 +274,13 @@ export function useStickToBottom(
       updateJump();
     };
 
-    const markGesture = (upward: boolean) => {
+    const markGesture = (upward: boolean, touch = false) => {
+      downwardGesture = touch || !upward;
+      if (upward && !touch) upwardDetached = true;
+      if (!upward && atBottom() && upwardDetached) {
+        upwardDetached = false;
+        setMode('sticky');
+      }
       stopRestoring();
       lastGestureAt = performance.now();
       if (upward) lastUpwardAt = lastGestureAt;
@@ -274,9 +292,11 @@ export function useStickToBottom(
       }
     };
     const onScrollEnd = () => endSmoothJump();
-    const onWheel = (event: WheelEvent) => markGesture(event.deltaY < 0);
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY !== 0) markGesture(event.deltaY < 0);
+    };
     // 触摸的方向要等 scroll 事件才知道，按可能往上算。
-    const onTouchMove = () => markGesture(true);
+    const onTouchMove = () => markGesture(true, true);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (

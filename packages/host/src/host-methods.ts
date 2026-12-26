@@ -57,6 +57,7 @@ import type { ExternalImport } from './external-import/service.js';
 import { type FileUrls, isServablePath } from './file-urls.js';
 import { FileReadRejected, readFileChunk } from './files-read.js';
 import { createProjectDirectory } from './git/project.js';
+import { readPullRequests } from './git/pull-request.js';
 import type { GitService } from './git/service.js';
 import {
   isSafeRelativePath,
@@ -126,6 +127,7 @@ import {
   WriteRejected,
   writeWorkspaceFile,
 } from './workspace-files.js';
+import { searchCode, worktreePaths } from './workspace-tools.js';
 import { WritingStyleError, type WritingStyleStore } from './writing-style/store.js';
 import type { ZuvApiConnection } from './zuv/api-connection.js';
 import { discoverZuvModels, isZuvApiBaseURL } from './zuv-models.js';
@@ -967,7 +969,7 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
       readGitStatus((await changeDirectory(workspaceId, sessionId, folder)).dir),
 
     // 0.20.0：改动的 diff。`turn` 要给会话，读这个会话目录里的快照。
-    'workspace.diff': async ({ workspaceId, sessionId, folder, source }) => {
+    'workspace.diff': async ({ workspaceId, sessionId, folder, source, ignoreWhitespace }) => {
       const snapshot = source.kind === 'turn' || source.kind === 'session';
       if (snapshot && folder !== undefined) {
         throw invalidParams(['folder'], `a ${source.kind} diff does not accept folder`);
@@ -976,9 +978,9 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
         throw invalidParams(['sessionId'], `a ${source.kind} diff needs sessionId`);
       }
       const { dir } = await changeDirectory(workspaceId, sessionId, folder);
-      if (source.kind === 'uncommitted') return readUncommitted(dir);
-      if (source.kind === 'branch') return readBranch(dir);
-      if (source.kind === 'staged') return readStaged(dir);
+      if (source.kind === 'uncommitted') return readUncommitted(dir, ignoreWhitespace);
+      if (source.kind === 'branch') return readBranch(dir, ignoreWhitespace);
+      if (source.kind === 'staged') return readStaged(dir, ignoreWhitespace);
       if (!options.checkpoints || sessionId === undefined) {
         return { repo: true, unavailable: 'no_checkpoint' };
       }
@@ -992,9 +994,9 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
           ]),
           storage.sessions.get(sessionId)?.forkedFrom?.turnId,
         );
-        return options.checkpoints.sessionDiff(sessionId, dir, range);
+        return options.checkpoints.sessionDiff(sessionId, dir, range, ignoreWhitespace);
       }
-      return options.checkpoints.diff(sessionId, dir, source.turnId);
+      return options.checkpoints.diff(sessionId, dir, source.turnId, ignoreWhitespace);
     },
 
     'workspace.diffFile': async ({
@@ -1029,6 +1031,18 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
     },
 
     // 0.22.0：工作区的文件。路径相对会话目录（或工作区根目录），不能往上走。
+    'workspace.searchCode': async (params) =>
+      searchCode(
+        await resolveWorkspacePath(diffDirectory(params.workspaceId, params.sessionId)),
+        params,
+      ),
+    'git.worktrees': async (params, context) => {
+      if (context.principal?.kind === 'device')
+        throw invalidParams(['workspaceId'], 'local workspace required');
+      return { paths: await worktreePaths((await repositoryDirectory(params, context)).dir) };
+    },
+    'git.pullRequests': async (params, context) =>
+      readPullRequests((await repositoryDirectory(params, context)).dir, params.number),
     'workspace.files': async ({ workspaceId, sessionId, query, limit, kind }) => {
       const dir = await resolveWorkspacePath(diffDirectory(workspaceId, sessionId));
       return searchIndex(await fileIndex.snapshot(dir), query, limit ?? DEFAULT_FILES_LIMIT, kind);
@@ -1684,6 +1698,7 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
     }),
     'session.rewind': (params) => sessions.rewind(params),
     'session.undo': (params) => sessions.undo(params),
+    'session.workGroupSummaries': (params) => sessions.readWorkGroupSummaries(params),
     'session.recap': (params) => sessions.recap(params),
     'session.respondInsight': (params) => sessions.respondInsight(params),
     'session.redo': (params) => sessions.redo(params),

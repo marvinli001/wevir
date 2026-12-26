@@ -50,4 +50,5 @@ export * from './transaction.js';
 export * from './tuning-proposals.js';
 export * from './tuning-runs.js';
 export * from './usage.js';
+export * from './work-group-summaries.js';
 export * from './workspaces.js';

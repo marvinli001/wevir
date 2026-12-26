@@ -26,9 +26,22 @@ export function ToolThumb({ image, className }: { image: UserImagePart; classNam
 }
 
 /** 展开后的图片：按比例显示，最高 320 px，点开看大图。 */
-export function ToolImageList({ images }: { images: readonly UserImagePart[] }) {
+export function ToolImageList({
+  images,
+  compact,
+}: {
+  images: readonly UserImagePart[];
+  compact?: boolean;
+}) {
   return (
-    <div className="flex flex-col items-start gap-2" data-tool-images>
+    <div
+      className={
+        compact
+          ? 'flex gap-1 overflow-x-auto [&>button]:size-12 [&>button]:shrink-0'
+          : 'flex flex-col items-start gap-2'
+      }
+      data-tool-images
+    >
       {images.map((image) => (
         <ToolImage key={image.imageId} image={image} />
       ))}

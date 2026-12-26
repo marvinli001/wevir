@@ -1,0 +1,31 @@
+{
+  "protocolVersion": "0.206.0",
+  "methods": {},
+  "notifications": {},
+  "events": [
+    {
+      "type": "subagent.updated",
+      "sessionId": "ses_01JA2B3C4D5E6F7G8H9JKMNPQR",
+      "source": "host",
+      "seq": 3,
+      "ts": "2026-12-26T00:00:00.000Z",
+      "payload": {
+        "subagent": {
+          "sessionId": "ses_01JA2B3C4D5E6F7G8H9JKMNPQS",
+          "parentToolCallId": "spawn",
+          "title": "检查测试",
+          "modelId": "test",
+          "status": "running",
+          "startedAt": "2026-12-26T00:00:00.000Z",
+          "pendingApprovals": [],
+          "currentActivity": {
+            "kind": "shell",
+            "toolName": "bash",
+            "target": "pnpm test"
+          }
+        }
+      }
+    }
+  ],
+  "errors": []
+}

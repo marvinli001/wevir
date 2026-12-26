@@ -7,7 +7,7 @@ import { type ChatPartOf, usageLimitState } from '@wevir/client-sdk';
 import type { TurnId } from '@wevir/protocol';
 import { cn } from 'cn';
 import { ChevronRight, Gauge, RotateCw, Shuffle } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Collapse } from '@/components/collapse';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -172,6 +172,13 @@ function SwitchModelButton({
 export function RetryRow({ part, active }: { part: ChatPartOf<'retry'>; active: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active || !part.retryAt) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active, part.retryAt]);
   const counted = part.attempt !== undefined && part.maxAttempts !== undefined;
   const label = counted
     ? t(active ? 'retry.active' : 'retry.done', {
@@ -191,6 +198,10 @@ export function RetryRow({ part, active }: { part: ChatPartOf<'retry'>; active: 
       >
         <RotateCw aria-hidden className={cn('size-3.5', active && 'animate-spin')} />
         <span className={cn(active && 'shimmer')}>{label}</span>
+        {active && part.reason?.match(/HTTP [45]\d\d/)?.[0]}
+        {active && part.retryAt && part.retryAt > now && (
+          <span>{Math.ceil((part.retryAt - now) / 1000)} s</span>
+        )}
         {part.reason !== undefined && (
           <ChevronRight
             aria-hidden

@@ -1,14 +1,24 @@
 import type { ChatMessage, Transcript, TranscriptChapter } from '@wevir/client-sdk';
 import { cn } from 'cn';
 import { ArrowDown } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Hint } from '@/components/hint';
 import { useScrollFade } from '@/components/scroll-fade';
 import { Button } from '@/components/ui/button';
 import { turnOrb } from '@/fx/orb-state';
 import { t } from '@/i18n';
+import { RunClock } from './agent-status';
 import { CHAPTER_NAV_MIN } from './chapter-model';
 import { ChapterNav } from './chapter-nav';
+import { CitationLinks } from './citation';
 import { FoldScopeProvider, setFolds } from './fold-state';
 import type { LiveState } from './live-indicator';
 import { SystemMessage } from './message-view';
@@ -16,6 +26,7 @@ import { groupPending } from './pending-model';
 import { useStickToBottom } from './scroll-controller';
 import { scrollPositions } from './scroll-position';
 import { type QuoteActions, SelectionToolbar } from './selection-toolbar';
+import { SessionFind } from './session-find';
 import {
   FOCUS_HIGHLIGHT,
   FOCUS_HIGHLIGHT_MS,
@@ -33,12 +44,15 @@ import {
   adjoinsNotice,
   blockSeqRange,
   continuesAgent,
+  firstUnreadBlock,
   groupTurns,
   isActiveTurn,
   isReportOnly,
+  jumpProgress,
   messageIndexForSeq,
   turnStart,
 } from './turn-model';
+import { TurnRail } from './turn-rail';
 import { TurnView } from './turn-view';
 import { WorkspaceRoot } from './work-group';
 
@@ -72,6 +86,7 @@ export function TranscriptView({
   cwd,
   onReady,
   compact = false,
+  unreadAfterSeq,
   quote,
   footer,
 }: {
@@ -83,6 +98,7 @@ export function TranscriptView({
   onReady?: (handle: TranscriptViewHandle) => void;
   /** 窗格里（U23.1 的支线）：左右内边距收成 16 px。 */
   compact?: boolean;
+  unreadAfterSeq?: number | undefined;
   /** 选中消息里的文字时工具条的操作（只读的会话没有）。 */
   quote?: QuoteActions;
   /** 画在消息流末尾、随消息一起滚动的内容（待审批的卡片，照 Claude Code 放在消息里）。 */
@@ -93,12 +109,13 @@ export function TranscriptView({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const laterRef = useRef<HTMLDivElement>(null);
   const hasLaterRef = useRef(false);
-  const { sticky, showJump, jumpToLatest, holdPosition, release } = useStickToBottom(
-    containerRef,
-    contentRef,
-    sessionId,
-    hasLaterRef,
-  );
+  const {
+    sticky,
+    showJump,
+    jumpToLatest: scrollLatest,
+    holdPosition,
+    release,
+  } = useStickToBottom(containerRef, contentRef, sessionId, hasLaterRef);
   // 顶部（标题栏下方）与手动阅读时的底部渐隐；贴底时底部不渐隐。
   useScrollFade(containerRef, { bottom: !sticky });
   const { messages } = transcript;
@@ -131,6 +148,10 @@ export function TranscriptView({
   hasLaterRef.current = hasLater;
   const hidden = start;
   const firstRendered = messages[start]?.id;
+  const unreadKey = useMemo(
+    () => (unreadAfterSeq === undefined ? undefined : firstUnreadBlock(messages, unreadAfterSeq)),
+    [messages, unreadAfterSeq],
+  );
   const blocks = groupTurns(messages.slice(start, end));
   // 最后一个回合之前的回合都“后面还有回合”：它们的下一步卡片不再画。
   const lastTurnIndex = blocks.findLastIndex((block) => block.kind === 'turn');
@@ -148,28 +169,51 @@ export function TranscriptView({
   // 跳到某个事件（任务回顾的出处 `revealSeq`，0.76.0；搜索结果 transcript-focus.ts，0.77.0）：转为手动阅读、把它所在的消息
   // 放进渲染的一段，下一帧起滚过去（scrollToFocus）。
   const focusTarget = useRef<FocusTarget>(undefined);
+  // 跨段返回时旧窗口的底部不是会话末尾。先切回最后一段，布局后再按新高度贴底。
+  const returning = useRef(false);
+  const jumpToLatest = useCallback(
+    (behavior: ScrollBehavior = 'smooth') => {
+      if (focusTarget.current) focusTarget.current.cancelled = true;
+      returning.current = hasLaterRef.current;
+      if (returning.current) {
+        setPinnedStart(undefined);
+        setPinnedEnd(undefined);
+        setFocusPin(undefined);
+      }
+      scrollLatest(returning.current ? 'auto' : behavior);
+    },
+    [scrollLatest],
+  );
+  useLayoutEffect(() => {
+    if (!returning.current || !sticky || hasLater) return;
+    returning.current = false;
+    scrollLatest('auto');
+  }, [sticky, hasLater, scrollLatest]);
+
   const [focusTick, setFocusTick] = useState(0);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const sourceEventsRef = useRef(transcript.sourceEventMessages);
   sourceEventsRef.current = transcript.sourceEventMessages;
   const claim = useMemo(
-    () => (index: number, text?: string, anchor?: string) => {
-      const message = messagesRef.current[index];
-      if (!message) return false;
-      release();
-      setFocusPin(message.id);
-      setPinnedEnd(undefined);
-      focusTarget.current = {
-        messageId: message.id,
-        ...(message.role !== 'system' && { turnId: message.turnId }),
-        ...(text !== undefined && { text }),
-        ...(anchor !== undefined && { anchor }),
-        tries: 0,
-      };
-      setFocusTick((tick) => tick + 1);
-      return true;
-    },
+    () =>
+      (index: number, text?: string, anchor?: string, turnTop = false) => {
+        const message = messagesRef.current[index];
+        if (!message) return false;
+        release();
+        setFocusPin(message.id);
+        setPinnedEnd(undefined);
+        focusTarget.current = {
+          messageId: message.id,
+          turnTop,
+          ...(message.role !== 'system' && { turnId: message.turnId }),
+          ...(text !== undefined && { text }),
+          ...(anchor !== undefined && { anchor }),
+          tries: 0,
+        };
+        setFocusTick((tick) => tick + 1);
+        return true;
+      },
     [release],
   );
   const revealSeq = useMemo(
@@ -282,9 +326,41 @@ export function TranscriptView({
     return () => observer.disconnect();
   }, [hasLater, start, end]);
 
+  const baseline = useRef({ sessionId, seq: transcript.lastSeq });
+  if (sticky || baseline.current.sessionId !== sessionId)
+    baseline.current = { sessionId, seq: transcript.lastSeq };
+  let unseenBelow = 0;
+  for (let i = messages.length - 1; i >= 0 && unseenBelow < 100; i--) {
+    const message = messages[i];
+    if (!message || message.seqRange[0] <= baseline.current.seq) break;
+    if (message.role === 'assistant') unseenBelow++;
+  }
+  const count = unseenBelow > 99 ? '99+' : String(unseenBelow);
+  const running = transcript.state === 'running';
+  const jumpLabel = unseenBelow
+    ? t('transcript.jumpNew', { count })
+    : running
+      ? t('transcript.jumpRunning')
+      : t('transcript.jumpToLatest');
+  const progress =
+    (showJump || hasLater) &&
+    transcript.activeTurnId &&
+    isActiveTurn(transcript.activeTurnId, transcript)
+      ? jumpProgress(messages, transcript.activeTurnId, liveState(transcript))
+      : undefined;
+  const jumpDescription = progress
+    ? [jumpLabel, progress.label, progress.ratio].filter(Boolean).join(' · ')
+    : jumpLabel;
   const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
-    <div className="relative min-h-0 flex-1">
+    <div data-session-surface="" className="@container/transcript relative min-h-0 flex-1">
+      <SessionFind
+        sessionId={sessionId}
+        messages={messages}
+        container={containerRef}
+        claim={claim}
+        compact={compact}
+      />
       <section
         ref={containerRef}
         data-message-scroll=""
@@ -313,54 +389,64 @@ export function TranscriptView({
           )}
           <FoldScopeProvider sessionId={sessionId} onToggle={holdPosition}>
             <WorkspaceRoot value={cwd}>
-              {blocks.map((block, index) => {
-                const active = block.kind === 'turn' && isActiveTurn(block.turnId, transcript);
-                if (!seenKeys.has(block.key))
-                  seenKeys.set(block.key, !firstRender && sticky ? renderedAt : -Infinity);
-                const fresh = renderedAt - (seenKeys.get(block.key) ?? -Infinity) < BLOCK_ENTER_MS;
-                const [seqFirst, seqLast] = blockSeqRange(block);
-                return (
-                  <div
-                    key={block.key}
-                    className={cn(
-                      'transcript-item first:pt-0',
-                      isReportOnly(block) || adjoinsNotice(block, blocks[index - 1])
-                        ? 'pt-2'
-                        : continuesAgent(block)
-                          ? 'pt-0'
-                          : 'pt-6',
-                      fresh && 'block-enter',
-                    )}
-                    data-message-id={block.key}
-                    data-seq-first={seqFirst}
-                    data-seq-last={seqLast}
-                  >
-                    {block.kind === 'turn' ? (
-                      <TurnView
-                        turnId={block.turnId}
-                        messages={block.messages}
-                        turnActive={active}
-                        {...(active && {
-                          live: liveState(transcript),
-                          orb: turnOrb(sessionId, block.turnId),
-                          // 交给模型、还没插进来的插话画在进行中的回合末尾（照 Claude 桌面端），不在输入框上方的待发区。
-                          steers: groupPending(transcript.pendingMessages).steer,
-                          // 别的会话与后台进程发来的消息不是用户写的，不进输入框上方的待发区，也不画成用户气泡。
-                          notices: groupPending(transcript.pendingMessages).notices,
-                          runningSubagents: transcript.subagents.filter(
-                            (summary) => summary.status === 'running',
-                          ).length,
-                        })}
-                        hasSubagents={transcript.subagents.length > 0}
-                        lastTurn={index === blocks.length - 1}
-                        laterTurn={index < lastTurnIndex}
-                      />
-                    ) : (
-                      block.message.role === 'system' && <SystemMessage message={block.message} />
-                    )}
-                  </div>
-                );
-              })}
+              <CitationLinks messages={messages} jump={claim}>
+                {blocks.map((block, index) => {
+                  const active = block.kind === 'turn' && isActiveTurn(block.turnId, transcript);
+                  if (!seenKeys.has(block.key))
+                    seenKeys.set(block.key, !firstRender && sticky ? renderedAt : -Infinity);
+                  const fresh =
+                    renderedAt - (seenKeys.get(block.key) ?? -Infinity) < BLOCK_ENTER_MS;
+                  const [seqFirst, seqLast] = blockSeqRange(block);
+                  return (
+                    <div
+                      key={block.key}
+                      className={cn(
+                        'transcript-item first:pt-0',
+                        isReportOnly(block) || adjoinsNotice(block, blocks[index - 1])
+                          ? 'pt-2'
+                          : continuesAgent(block)
+                            ? 'pt-0'
+                            : 'pt-6',
+                        fresh && 'block-enter',
+                      )}
+                      data-message-id={block.key}
+                      data-seq-first={seqFirst}
+                      data-seq-last={seqLast}
+                    >
+                      {block.key === unreadKey && (
+                        <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                          <span className="h-px flex-1 bg-border" />
+                          {t('transcript.newMessages')}
+                          <span className="h-px flex-1 bg-border" />
+                        </div>
+                      )}
+                      {block.kind === 'turn' ? (
+                        <TurnView
+                          turnId={block.turnId}
+                          messages={block.messages}
+                          turnActive={active}
+                          {...(active && {
+                            live: liveState(transcript),
+                            orb: turnOrb(sessionId, block.turnId),
+                            // 交给模型、还没插进来的插话画在进行中的回合末尾（照 Claude 桌面端），不在输入框上方的待发区。
+                            steers: groupPending(transcript.pendingMessages).steer,
+                            // 别的会话与后台进程发来的消息不是用户写的，不进输入框上方的待发区，也不画成用户气泡。
+                            notices: groupPending(transcript.pendingMessages).notices,
+                            runningSubagents: transcript.subagents.filter(
+                              (summary) => summary.status === 'running',
+                            ).length,
+                          })}
+                          hasSubagents={transcript.subagents.length > 0}
+                          lastTurn={index === blocks.length - 1}
+                          laterTurn={index < lastTurnIndex}
+                        />
+                      ) : (
+                        block.message.role === 'system' && <SystemMessage message={block.message} />
+                      )}
+                    </div>
+                  );
+                })}
+              </CitationLinks>
             </WorkspaceRoot>
           </FoldScopeProvider>
           {hasLater && <div ref={laterRef} data-render-later className="h-4" />}
@@ -370,6 +456,14 @@ export function TranscriptView({
       {quote && (
         <SelectionToolbar containerRef={containerRef} sessionId={sessionId} actions={quote} />
       )}
+      <TurnRail
+        messages={messages}
+        containerRef={containerRef}
+        compact={compact}
+        hasLater={hasLater}
+        focusPin={focusPin}
+        onJump={(index) => claim(index, undefined, undefined, true)}
+      />
       {showChapters && (
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-end px-3">
           <ChapterNav
@@ -385,21 +479,55 @@ export function TranscriptView({
         aria-hidden={!(showJump || hasLater) || undefined}
         className="pointer-events-none absolute inset-x-0 bottom-3 flex translate-y-1 scale-90 justify-center opacity-0 transition-[opacity,translate,scale] duration-110 ease-smooth data-shown:translate-y-0 data-shown:scale-100 data-shown:opacity-100 data-shown:duration-(--spring-reveal-duration) data-shown:ease-spring-reveal"
       >
-        <Hint label={t('transcript.jumpToLatest')}>
+        <Hint label={jumpDescription}>
           <Button
             variant="outline"
             size="icon"
             type="button"
-            aria-label={t('transcript.jumpToLatest')}
+            aria-label={jumpDescription}
             tabIndex={showJump || hasLater ? undefined : -1}
             onClick={() => jumpToLatest('smooth')}
             data-action="jump-to-latest"
             className={cn(
-              'rounded-full shadow-md',
+              'gap-1.5 rounded-full shadow-md transition-[width] duration-200 ease-expand',
+              progress
+                ? 'w-auto max-w-5/6 px-3'
+                : unseenBelow
+                  ? unseenBelow > 99
+                    ? 'w-18'
+                    : 'w-16'
+                  : running
+                    ? 'w-12'
+                    : 'w-(--arc-control-height-md)',
               (showJump || hasLater) && 'pointer-events-auto',
             )}
           >
-            <ArrowDown aria-hidden className="size-4" />
+            <ArrowDown aria-hidden className="size-4 shrink-0" />
+            {unseenBelow > 0 ? (
+              <span aria-hidden className="text-xs tabular-nums">
+                {count}
+              </span>
+            ) : running ? (
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 animate-pulse rounded-full bg-current/70"
+              />
+            ) : null}
+            {progress && (
+              <>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  {progress.label}
+                </span>
+                {progress.ratio ? (
+                  <span className="shrink-0 text-xs tabular-nums">{progress.ratio}</span>
+                ) : (
+                  <RunClock
+                    since={progress.startedAt}
+                    className="shrink-0 text-xs text-muted-foreground"
+                  />
+                )}
+              </>
+            )}
           </Button>
         </Hint>
       </div>
@@ -437,6 +565,7 @@ function liveState(transcript: Transcript): LiveState {
 }
 
 interface FocusTarget {
+  turnTop: boolean;
   messageId: string;
   turnId?: string;
   text?: string;
@@ -492,19 +621,26 @@ function scrollToFocus(
   if (anchor) target.marked = true;
   const range =
     message && target.text !== undefined ? findTextRange(message, target.text) : undefined;
-  if (!range && !target.unfolded && target.turnId && turn?.hasAttribute('data-turn-folded')) {
+  if (
+    !target.turnTop &&
+    !range &&
+    !target.unfolded &&
+    target.turnId &&
+    turn?.hasAttribute('data-turn-folded')
+  ) {
     target.unfolded = true;
     setFolds(sessionId, [`turn:${target.turnId}`], true);
     return 'retry';
   }
   const box =
+    (target.turnTop ? turn : null) ??
     anchor ??
     (message && getComputedStyle(message).display !== 'contents' ? message : (turn ?? message));
   const rect = (range ?? box)?.getBoundingClientRect();
   const offset = rect
     ? rect.top -
       container.getBoundingClientRect().top -
-      (anchor ? CHAPTER_TOP_PX : container.clientHeight / 3)
+      (anchor || target.turnTop ? CHAPTER_TOP_PX : container.clientHeight / 3)
     : 0;
   const before = container.scrollTop;
   container.scrollTop += offset;

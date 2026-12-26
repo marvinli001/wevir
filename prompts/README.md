@@ -15,6 +15,7 @@
 | [`auto-review.md`](auto-review.md) | 审批自动复核员 | Host（新功能），与引擎无关 | 可用；只读工具是占位 |
 | [`thread-title.md`](thread-title.md) | 会话标题与检索摘要 | Host（R3，`packages/host/src/title.ts`）：去掉注释作为说明；请求由适配器的 `generateTitle` 用会话的模型发（Codex 引擎，docs/architecture/codex-event-mapping.md §4.4） | 已接入（Codex 引擎） |
 | [`prompt-suggestion.md`](prompt-suggestion.md) | 输入建议：预测用户接着会发的一句话 | Host（0.53.0，`packages/host/src/prompt-suggestion.ts`）：去掉注释作为说明；请求同样由适配器的 `generateTitle` 用会话的模型发（不带工具的单次生成，不另开引擎连接） | 已接入（有 `generateTitle` 的引擎：Codex、Claude、OpenCode） |
+| [`work-group-summary.md`](work-group-summary.md) | 收起的工作组摘要 | Host（0.205.0），使用会话模型的 `generateTitle` 单次生成 | 已接入，输入先脱敏 |
 | [`session-recap.md`](session-recap.md) | 离开后摘要：回到离开过的会话时的一到三句话小结 | Host（0.54.0，`packages/host/src/recap.ts`）：去掉注释作为说明；请求同样由适配器的 `generateTitle` 用会话的模型发 | 已接入（带 `generateTitle` 的引擎：Codex、Claude、OpenCode） |
 | [`session-insight.md`](session-insight.md) | 你应该知道：旁观会话，偶尔提出一件用户大概没注意到、但有后果的事 | Host（0.79.0，`packages/host/src/insight.ts`）：去掉注释作为说明；回合结束后按频率限制由适配器的 `generateTitle` 用会话的模型发；设置里默认关 | 已接入（带 `generateTitle` 的引擎：Codex、Claude、OpenCode） |
 | [`session-retro.md`](session-retro.md) | 任务回顾的模型摘要：把确定性生成的回顾压成几点，每点引用回顾里的行 ID | Host（0.76.0，`packages/host/src/retro/summary.ts`）：去掉注释作为说明；只在用户点“生成摘要”时由适配器的 `generateTitle` 用会话的模型发一次，输入是脱敏后的回顾；输出不覆盖回顾本身，没有有效出处的点标“推断” | 已接入（带 `generateTitle` 的引擎：Codex、Claude、OpenCode） |

@@ -52,7 +52,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       if (setup.hangPrompt) { pendingPrompt = id; break; }
       configOptions = setup.nextOptions ?? configOptions;
       notifyOptions(configOptions);
-      reply(id, { stopReason: 'end_turn' });
+      reply(id, { stopReason: 'end_turn', usage: setup.usage });
       break;
     case 'fixture/releasePrompt':
       reply(id, {});
@@ -260,7 +260,59 @@ it('preserves a config update received during route selection even when the resp
   expect(await calls(adapter)).not.toContain('session/prompt');
 });
 
+it('按回合记录标准用量，缓存从输入扣除，推理不超过输出', async () => {
+  const adapter = setup('config_option', {
+    usage: {
+      totalTokens: 110,
+      inputTokens: 100,
+      outputTokens: 10,
+      cachedReadTokens: 30,
+      cachedWriteTokens: 20,
+      thoughtTokens: 12,
+    },
+  });
+  const { engineSessionId: id } = await adapter.createSession(config('a'));
+  const events = adapter.subscribe(id)[Symbol.asyncIterator]();
+  const requests = new Set<string>();
+  for (let i = 0; i < 2; i++) {
+    await adapter.send(id, { content: [{ type: 'text', text: 'hi' }] });
+    const turn: AgentEvent[] = [];
+    do {
+      turn.push((await events.next()).value);
+    } while (turn.at(-1)?.type !== 'turn.settled');
+    const usage = turn.filter((event) => event.type === 'usage.recorded');
+    expect(usage).toMatchObject([
+      {
+        granularity: 'turn',
+        inputTokens: 50,
+        outputTokens: 10,
+        cacheReadTokens: 30,
+        cacheWriteTokens: 20,
+        reasoningTokens: 10,
+      },
+    ]);
+    requests.add(usage[0]?.requestId ?? '');
+  }
+  expect(requests.size).toBe(2);
+});
+
 describe('ACP 额度失败结算', () => {
+  it.each([
+    ['promptError', '2028-02-29T23:59:59.123-05:00', true],
+    ['resultError', '2026-02-29T05:00:00Z', false],
+    ['promptError', '2026-12-31T12:00:00', false],
+  ] as const)('识别 %s 的 -32003 并校验恢复时间 %s', async (source, resetsAt, valid) => {
+    const adapter = setup('config_option', {
+      [source]: { code: -32003, message: 'quota', data: { resetsAt } },
+    });
+    const { engineSessionId: id } = await adapter.createSession(config('a'));
+    const next = adapter.subscribe(id)[Symbol.asyncIterator]().next();
+    await adapter.send(id, { content: [{ type: 'text', text: 'quota' }] });
+    const event = (await next).value;
+    expect(event).toMatchObject({ type: 'turn.failed', code: -32003, category: 'provider' });
+    expect(event.usageLimit).toEqual(valid ? { resetsAt } : {});
+    expect(adapter.refresh).toHaveBeenCalledOnce();
+  });
   it.each(['promptError', 'resultError', 'completion'])('%s：先刷新，再报失败', async (source) => {
     const adapter = setup('config_option', {
       usageLimit: true,
@@ -587,8 +639,20 @@ describe.each(['config_option', 'set_model'] as const)('ACP 模型目录（%s）
     await expect(empty.createSession(config('b'))).rejects.toMatchObject({ code: 'invalid_input' });
   });
 
-  it('运行中模型目录更新后，下一回合拒绝已移除的模型', async () => {
+  it('当前模型不在选项中仍可续跑，其他未知模型仍拒绝', async () => {
     const adapter = setup(method, { nextOptions: [option(['b'])] });
+    const { engineSessionId: id } = await adapter.createSession(config('a'));
+    const events = adapter.subscribe(id)[Symbol.asyncIterator]();
+    for (const text of ['hi', 'again']) {
+      await adapter.send(id, { content: [{ type: 'text', text }] });
+      while ((await events.next()).value?.type !== 'turn.settled') {}
+    }
+    await expect(adapter.select(id, 'missing')).rejects.toMatchObject({ code: 'invalid_input' });
+    expect((await calls(adapter)).filter((m) => m === 'session/prompt')).toHaveLength(2);
+  });
+
+  it('运行中目录与当前模型均已变更，下一回合拒绝已移除的模型', async () => {
+    const adapter = setup(method, { nextOptions: [{ ...option(['b']), currentValue: 'b' }] });
     const session = await adapter.createSession(config('a'));
     const events = adapter.subscribe(session.engineSessionId)[Symbol.asyncIterator]();
     await adapter.send(session.engineSessionId, { content: [{ type: 'text', text: 'hi' }] });

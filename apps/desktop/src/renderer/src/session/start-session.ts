@@ -1,3 +1,4 @@
+import { alternatives, runSetup, setupKey } from './worktree-start';
 // 发消息与新建会话（U4 从 session-view.tsx 抽出）：新会话草稿页与首页的大输入框共用同一套建会话的流程。
 
 import { goalsSupported, hostSupports, isRpcError, type WevirClient } from '@wevir/client-sdk';
@@ -174,12 +175,6 @@ export function useStartSession(
     client.request('provider.prewarm', { providerId }).catch(() => {});
   }, [client, prewarm, providerId]);
 
-  // 快速模式（0.148.0）要看选中模型的 `supportsFast`。
-  const chosen =
-    data.status === 'ready' && choice !== undefined
-      ? data.providers.find((provider) => provider.id === choice.providerId)
-      : undefined;
-
   const start = useCallback(
     /**
      * `target`：在别的工作区里建（首页没有项目时，先建项目再接着发）；`images`：带的图片（0.28.0）；`collaborationMode`：第一条
@@ -198,47 +193,70 @@ export function useStartSession(
       // 新会话还没有目标可管：只有 `/goal 〈目标〉` 建会话，其余写法留在输入框里。
       if (goal !== undefined && goal.type !== 'set') return false;
       setError(undefined);
-      let session: Session;
-      try {
-        ({ session } = await client.request('session.create', {
-          ...(workspaceId !== undefined && { workspaceId }),
-          providerId: choice.providerId,
-          modelId: choice.modelId,
-          ...(choice.reasoningEffort !== undefined && { reasoningEffort: choice.reasoningEffort }),
-          ...fastParam(chosen, choice),
-          ...(permissions && permissionMode !== undefined && { permissionMode }),
-          // 环境与新工作树只对选的那个项目生效（首页先建项目再接着发时 target 是新项目）。
-          ...(environmentId !== undefined &&
-            workspaceId &&
-            target === primary && { environmentId }),
-          ...(newWorktree && workspaceId && target === primary && { worktree: 'new' as const }),
-        }));
-      } catch (reason) {
-        setError(t('session.createFailed', { error: describe(reason) }));
+      const selected = alternatives.get();
+      const extra =
+        selected && selected.id === workspaceId && target === primary && !environmentId
+          ? selected.models.filter(
+              (m) => m.providerId !== choice.providerId || m.modelId !== choice.modelId,
+            )
+          : [];
+      const batch = [choice, ...extra];
+      const results = await Promise.allSettled(
+        batch.map(async (model) => {
+          const provider =
+            data.status === 'ready'
+              ? data.providers.find((p) => p.id === model.providerId)
+              : undefined;
+          const isolated = (extra.length > 0 || newWorktree) && workspaceId && target === primary;
+          const { session } = await client.request('session.create', {
+            ...(workspaceId !== undefined && { workspaceId }),
+            providerId: model.providerId,
+            modelId: model.modelId,
+            ...(model.reasoningEffort !== undefined && { reasoningEffort: model.reasoningEffort }),
+            ...fastParam(provider, model),
+            ...(permissions && permissionMode !== undefined && { permissionMode }),
+            // 环境与新工作树只对选的那个项目生效（首页先建项目再接着发时 target 是新项目）。
+            ...(environmentId !== undefined &&
+              workspaceId &&
+              target === primary && { environmentId }),
+            ...(isolated && { worktree: 'new' as const }),
+          });
+          store?.upsertSession(session);
+          if (isolated && workspaceId) {
+            const command = localStorage.getItem(setupKey(workspaceId));
+            if (command) await runSetup(client, session, command);
+          }
+          // 第一个对话：“对话”工作区刚建，列表里还没有它，跳过去之前先重读；和第一条消息同时进行，不让消息等它。
+          await alongside(
+            async () => {
+              if (goal?.type === 'set') {
+                await client.request('session.setGoal', {
+                  sessionId: session.id,
+                  objective: goal.objective,
+                });
+              } else {
+                await sendText(client, session.id, text, undefined, images, collaborationMode);
+              }
+            },
+            workspaceId || !store ? undefined : () => store.refresh(),
+          );
+          if (collaborationMode !== undefined)
+            setPlanMode(session.id, collaborationMode === 'plan');
+          return session;
+        }),
+      );
+      const completed = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      const failed = results.flatMap((r, i) =>
+        r.status === 'rejected' ? [`${batch[i]?.modelId} · ${sendError(r.reason)}`] : [],
+      );
+      if (failed.length) {
+        setError(failed.join(' / '));
+        if (completed.length) alternatives.set(undefined);
         return false;
       }
-      store?.upsertSession(session);
-      try {
-        // 第一个对话：“对话”工作区刚建，列表里还没有它，跳过去之前先重读；和第一条消息同时进行，不让消息等它。
-        await alongside(
-          async () => {
-            if (goal?.type === 'set') {
-              await client.request('session.setGoal', {
-                sessionId: session.id,
-                objective: goal.objective,
-              });
-            } else {
-              await sendText(client, session.id, text, undefined, images, collaborationMode);
-            }
-          },
-          workspaceId || !store ? undefined : () => store.refresh(),
-        );
-      } catch (reason) {
-        setError(sendError(reason));
-        return false;
-      }
-      // 会话页的开关接着草稿的（它最近一条消息就是这个模式，这里只是不等事件到）。
-      if (collaborationMode !== undefined) setPlanMode(session.id, collaborationMode === 'plan');
+      const session = completed[0];
+      if (!session) return false;
+      alternatives.set(undefined);
       rememberWorkspace(workspaceId ?? null);
       onCreated?.(session);
       navigate(paths.session(session.workspaceId, session.id));
@@ -248,7 +266,7 @@ export function useStartSession(
       client,
       workspaceId,
       choice,
-      chosen,
+      data,
       store,
       navigate,
       onCreated,

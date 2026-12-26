@@ -1,3 +1,5 @@
+// 模型路由参考 pingdotgg/t3code apps/server/src/provider/acp/AntigravityAcpSupport.ts
+// 1b7699daf7786cf71ee4ab73e4b6d22379da2bd5、9be89ff8bc2066edaafb5131b877a4b058048115（MIT，Copyright (c) 2026 T3 Tools Inc.）。
 // Antigravity 的引擎描述（ADR-0005 补记 14，docs/architecture/antigravity-event-mapping.md）：通用 ACP 适配器
 // （`@wevir/adapter-acp`）按它驱动 Google 的 Antigravity ACP 运行体。可执行文件、profile 与环境在启动器里（process.ts）。
 
@@ -23,6 +25,8 @@ const INVALID_PARAMS = -32602;
  */
 export const ANTIGRAVITY_ROUTE: AcpRouteCodec = Object.freeze<AcpRouteCodec>({
   modelOption: 'model',
+  alwaysSetModel: true,
+  allowUnlistedModel: true,
   encode: (_providerId, modelId) => modelId,
   decodeModel: (value) => (value.trim() === '' ? undefined : value),
 });

@@ -28,6 +28,10 @@ export function recordBaselines(sessions: readonly Session[]): void {
   });
 }
 
+export function getSeenSeq(sessionId: string): number | undefined {
+  return seen.get()[sessionId];
+}
+
 export function markSeen(session: Session): void {
   if (seen.get()[session.id] === session.lastSeq) return;
   seen.set((current) => ({ ...current, [session.id]: session.lastSeq }));

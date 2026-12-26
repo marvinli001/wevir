@@ -9,6 +9,7 @@
 // 72ddc3ee32e55fddc170a811b6e0199cd4968f6e（#37355，子 agent 结果去掉 Claude Code 给父模型的包装）、9e716b694ae38c0598251baee553704bdb38e9c0（#34822，恢复的会话等 MCP 服务连上）、
 // 729f6757d91d9c45614150da297ea7d919bbe81d（#20276，子 agent 同一请求的快照取各项的最大值）、
 // 580601b9f02b370625421c38e88b830f21e63cb8（#58077，WebFetch 结果显示抓取摘要）
+// 命令退出码参考 apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts 9528e0d2342a04286a254194fe3db202ea9ba93f（#61672）。
 // Copyright (c) 2026 T3 Tools Inc.
 // 缓存到期计算参考同文件 a03648901640216a154d387cfb2cdec268e6527e（MIT，#21682）。
 // 修改：改写成不依赖 `effect` 的普通 TS，实现 Wevir 的 `AgentRuntimeAdapter`；插话用 priority next（T3 用 now）；关掉后台任务；不移植 T3 编排专用的部分（唤醒回合、prompt 回声的门控、后台任务名单、goal、回滚、编排用的 MCP 工具）。
@@ -2854,6 +2855,13 @@ export class ClaudeAdapter implements AgentRuntimeAdapter {
         kind === 'interrupted' ||
         (kind === 'permission-rule' && session.turn?.rejectedTools.has(toolCallId) === true);
       const status = cancelled ? 'cancelled' : failed ? 'failed' : 'completed';
+      const exitCode =
+        status === 'failed' &&
+        tool &&
+        /^(bash|powershell)$/.test(normalizeToolName(tool.name)) &&
+        text !== undefined
+          ? /^(?:Error: )?Exit code (\d{1,9})(?:\r?\n|$)/.exec(text)?.[1]
+          : undefined;
       const images = status === 'completed' ? toolResultImages(fields.content) : undefined;
       owner.hub.emit({
         type: 'tool.finished',
@@ -2861,6 +2869,7 @@ export class ClaudeAdapter implements AgentRuntimeAdapter {
         toolCallId,
         status,
         ...(status === 'failed' && { failureConfirmed: true }),
+        ...(exitCode !== undefined && { exitCode: Number(exitCode) }),
         ...(text !== undefined && boundedToolOutput(text)),
         ...(images !== undefined && { images }),
       });
@@ -2963,7 +2972,8 @@ export class ClaudeAdapter implements AgentRuntimeAdapter {
       turn.kind === 'compact' &&
       usageLimit !== undefined &&
       turn.compactionFailure !== undefined &&
-      message.subtype === 'success'
+      message.subtype === 'success' &&
+      !message.is_error
     ) {
       this.#settle(session, turn, {
         type: 'turn.failed',

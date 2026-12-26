@@ -110,7 +110,6 @@ function ProjectRows({
           <DropdownMenuRadioItem
             key={workspace.id}
             value={workspace.id}
-            title={workspace.rootPath}
             onContextMenu={(event) => {
               if (!remove) return;
               event.preventDefault();

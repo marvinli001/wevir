@@ -5,20 +5,21 @@ import { forgetAttachments } from './attachment-store';
 const drafts = new Map<string, SavedDraft>();
 const generations = new Map<string, number>();
 const forgetting = new Map<string, Promise<void>>();
-const listeners = new Map<string, Set<(value: SavedDraft, previous?: SavedDraft) => void>>();
-function changed(key: string, previous?: SavedDraft) {
-  for (const listener of listeners.get(key) ?? []) listener(readDraftState(key), previous);
+type Listener = (value: SavedDraft, previous?: SavedDraft) => void;
+const listeners = new Map<string, Map<Listener, boolean>>();
+export function canInsertDraft(key: string) {
+  return Array.from(listeners.get(key)?.values() ?? []).includes(true);
 }
-export function watchDraft(
-  key: string,
-  listener: (value: SavedDraft, previous?: SavedDraft) => void,
-) {
-  const set = listeners.get(key) ?? new Set();
-  set.add(listener);
-  listeners.set(key, set);
+function changed(key: string, previous?: SavedDraft) {
+  for (const listener of listeners.get(key)?.keys() ?? []) listener(readDraftState(key), previous);
+}
+export function watchDraft(key: string, listener: Listener, canSend: boolean) {
+  const editors = listeners.get(key) ?? new Map();
+  editors.set(listener, canSend);
+  listeners.set(key, editors);
   return () => {
-    set.delete(listener);
-    if (!set.size) listeners.delete(key);
+    editors.delete(listener);
+    if (!editors.size) listeners.delete(key);
   };
 }
 let database: Promise<ComputerCache> | undefined;
@@ -45,6 +46,17 @@ export async function loadDraft(key: string): Promise<SavedDraft> {
   if (!drafts.has(key)) drafts.set(key, value);
   return readDraftState(key);
 }
+// 只向仍打开的输入栏插入文字，由输入栏照常保存。未确认的提交须先按原幂等键对账。
+export function insertDraft(key: string, insert: (text: string) => string | undefined) {
+  const current = drafts.get(key);
+  if (!current || !canInsertDraft(key)) return 'draft.failed';
+  if (current.uncertain) return 'draft.sendUnknown';
+  const text = insert(current.text);
+  if (text === undefined) return 'reading.limit';
+  drafts.set(key, { ...current, text });
+  changed(key, current);
+}
+
 export function writeDraft(key: string, text: string, uncertain = false): Promise<void> {
   const current = readDraftState(key);
   const value = { ...current, text, uncertain: current.uncertain || uncertain };

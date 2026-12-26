@@ -9,7 +9,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCan, useHostConnection } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
 import { createPersistedStore } from '@/lib/store';
@@ -154,27 +153,20 @@ export function PermissionPicker({
   }
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              data-testid="permission-picker"
-              data-mode={value}
-              aria-label={t('permission.label', { mode: t(label) })}
-              render={
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="min-w-0 gap-1.5 @max-[30rem]/composer:w-7 @max-[30rem]/composer:px-0"
-                />
-              }
-            />
-          }
-        >
-          {chip}
-        </TooltipTrigger>
-        <TooltipContent>{t('permission.change')}</TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger
+        data-testid="permission-picker"
+        data-mode={value}
+        aria-label={t('permission.label', { mode: t(label) })}
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="min-w-0 gap-1.5 @max-[30rem]/composer:w-7 @max-[30rem]/composer:px-0"
+          />
+        }
+      >
+        {chip}
+      </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-52">
         <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{t('permission.title')}</p>
         <DropdownMenuRadioGroup

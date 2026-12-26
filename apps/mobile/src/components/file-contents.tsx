@@ -113,6 +113,7 @@ export function FileContents({
   if (view.changed) notes.push(t('changes.file.changed'));
   return (
     <CodeView
+      source={{ path }}
       rows={rows}
       focusLine={line}
       mode="file"

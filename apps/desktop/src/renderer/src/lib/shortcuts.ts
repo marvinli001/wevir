@@ -12,6 +12,10 @@ export interface Shortcut {
   shift?: boolean;
 }
 
+export const IS_MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 export const SHORTCUTS = {
   /** U35：新建会话（当前项目的草稿页，没有项目时回首页）与打开设置。 */
   newSession: { code: 'KeyN', mod: true },
@@ -29,7 +33,12 @@ export const SHORTCUTS = {
   /** 顶栏的终端、浏览器、文件按钮（照 Claude Code 桌面端）：显示那种窗格，没有就新开。 */
   terminal: { code: 'KeyJ', mod: true },
   browser: { code: 'KeyB', mod: true, shift: true },
-  files: { code: 'KeyF', mod: true, shift: true },
+  files: { code: 'KeyE', mod: true, shift: true },
+  searchCode: { code: 'KeyF', mod: true, shift: true },
+  quickFile: { code: 'KeyP', mod: true },
+  commands: { code: 'KeyP', mod: true, shift: true },
+  find: { code: 'KeyF', mod: true },
+  reopen: { code: 'KeyT', mod: true, shift: true },
   splitRight: { code: 'Backslash', mod: true },
   nextTab: { code: 'Tab', ctrl: true },
   previousTab: { code: 'Tab', ctrl: true, shift: true },
@@ -39,13 +48,11 @@ export const SHORTCUTS = {
   previousPane: { code: 'ArrowLeft', mod: true, alt: true },
   previousSession: { code: 'ArrowUp', mod: true, alt: true },
   nextSession: { code: 'ArrowDown', mod: true, alt: true },
+  previousTurn: { code: 'ArrowUp', ctrl: true, alt: true, shift: !IS_MAC },
+  nextTurn: { code: 'ArrowDown', ctrl: true, alt: true, shift: !IS_MAC },
   lowerEffort: { code: 'BracketLeft', mod: true, shift: true },
   higherEffort: { code: 'BracketRight', mod: true, shift: true },
 } as const satisfies Record<string, Shortcut>;
-
-export const IS_MAC =
-  typeof navigator !== 'undefined' &&
-  /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 type KeyState = Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
 export type ShortcutId = keyof typeof SHORTCUTS;

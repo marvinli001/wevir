@@ -1591,9 +1591,14 @@ const standaloneCases: Case[] = [
     valid: [
       { sendWhileBusy: 'steer' },
       { sendWhileBusy: 'queue', sessionRecap: false },
+      { sendWhileBusy: 'queue', workGroupSummaries: false },
       { sendWhileBusy: 'steer', sessionInsights: true },
     ],
-    invalid: [{ sessionRecap: true }, { sendWhileBusy: 'steer', sessionRecap: 'yes' }],
+    invalid: [
+      { sessionRecap: true },
+      { sendWhileBusy: 'steer', workGroupSummaries: 1 },
+      { sendWhileBusy: 'steer', sessionRecap: 'yes' },
+    ],
   },
   {
     name: 'FilesRestore',
@@ -1968,8 +1973,17 @@ const standaloneCases: Case[] = [
   {
     name: 'SubagentSummary',
     schema: SubagentSummarySchema,
-    valid: [subagentSummary],
-    invalid: [{ ...subagentSummary, modelId: '' }],
+    valid: [
+      subagentSummary,
+      { ...subagentSummary, currentActivity: { kind: 'thinking' } },
+      { ...subagentSummary, currentActivity: { kind: 'writing' } },
+      { ...subagentSummary, currentActivity: { kind: 'read', target: 'src/main.ts' } },
+    ],
+    invalid: [
+      { ...subagentSummary, modelId: '' },
+      { ...subagentSummary, currentActivity: { kind: 'invalid' } },
+      { ...subagentSummary, currentActivity: { kind: 'read', target: 'x'.repeat(161) } },
+    ],
   },
   // 账号（0.7.0）
   {

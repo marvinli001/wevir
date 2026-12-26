@@ -118,7 +118,13 @@ export function presentApproval(
         ? t('approval.permission.fullAccess')
         : detail.sandboxPermissions;
   }
-  if (detail.justification) presentation.justification = detail.justification;
+  const description = isRecord(detail.input) ? detail.input.description : undefined;
+  if (detail.justification?.trim()) presentation.justification = detail.justification;
+  else if (typeof description === 'string') {
+    const text = description.trim();
+    if (text && text !== target && text !== detail.reason?.trim())
+      presentation.justification = text;
+  }
   const content = isRecord(detail.input) ? detail.input.content : undefined;
   if (kind === 'write' && typeof content === 'string') {
     const lines = content.split('\n');
@@ -150,7 +156,7 @@ export function elicitationLink(approval: Pick<ApprovalRequest, 'detail'>): stri
 export interface ApprovalLayout {
   reject: ApprovalOption | undefined;
   allow: ApprovalOption | undefined;
-  /** 从左到右，第 i 个对应数字键 i + 1。 */
+  /** 从上到下，第 i 个对应数字键 i + 1。 */
   numbered: ApprovalOption[];
   alternatives: ApprovalOption[];
 }
@@ -166,7 +172,7 @@ export function approvalLayout(options: readonly ApprovalOption[]): ApprovalLayo
   return {
     reject,
     allow,
-    numbered: [reject, allow].filter((option) => option !== undefined),
+    numbered: [allow, reject].filter((option) => option !== undefined),
     alternatives: options.filter((option) => option !== reject && option !== allow),
   };
 }

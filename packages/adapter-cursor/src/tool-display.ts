@@ -2,6 +2,7 @@
 // 移植自 pingdotgg/t3code packages/provider-cursor/src/server/adapter.ts（cursorToolFailed、cursorToolOutput、cursorToolOutputText、
 // cursorToolName、cursorToolSearchPattern、cursorTodoSteps、assistantTextsFromConversationSteps）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8
+// 失败原因与缺失路径照 d99354f4c37b41757032e8d4059ea435739f5a90、6b29893438d3aa5c204758063dc3a132248571c4。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：T3 投影成自己的回合项（命令、文件改动、搜索结果）；这里换成 Wevir 的 ToolDisplay 与输出文本，待办状态换成 in_progress 写法。
 // 跟进 T3 8871c265a2（退出码非零的命令算失败）与 d51bc58f5e（MCP 结果里的图片，这里交给 tool.finished.images）。
@@ -51,15 +52,21 @@ export function toolDisplay(toolCall: ToolCall): ToolDisplay {
       return { kind: 'shell', summary: command, command };
     }
     case 'read':
-      return { kind: 'read', summary: toolCall.args.path, paths: [toolCall.args.path] };
+    case 'ls':
+    case 'edit':
+    case 'delete':
+    case 'write': {
+      const path = str(args.path);
+      const kind =
+        toolCall.type === 'ls' ? 'search' : toolCall.type === 'delete' ? 'edit' : toolCall.type;
+      return path === undefined ? { kind } : { kind, summary: path, paths: [path] };
+    }
     case 'readLints':
       return {
         kind: 'read',
         summary: toolCall.args.paths.join(', '),
         paths: [...toolCall.args.paths],
       };
-    case 'ls':
-      return { kind: 'search', summary: toolCall.args.path, paths: [toolCall.args.path] };
     case 'glob': {
       const query = toolCall.args.globPattern;
       const dir = toolCall.args.targetDirectory;
@@ -80,13 +87,8 @@ export function toolDisplay(toolCall: ToolCall): ToolDisplay {
         ...(dirs !== undefined && dirs.length > 0 && { paths: [...dirs] }),
       };
     }
-    case 'edit':
-    case 'delete':
-      return { kind: 'edit', summary: toolCall.args.path, paths: [toolCall.args.path] };
-    case 'write':
-      return { kind: 'write', summary: toolCall.args.path, paths: [toolCall.args.path] };
     case 'generateImage': {
-      const path = toolCall.args.filePath;
+      const path = str(args.filePath);
       return path === undefined
         ? { kind: 'write', summary: 'generateImage' }
         : { kind: 'write', summary: path, paths: [path] };
@@ -168,8 +170,15 @@ export function toolOutput(toolCall: ToolCall, streamed = ''): string | undefine
   if (result === undefined) return streamed === '' ? undefined : streamed;
   if (result.status === 'error') {
     const error = result.error;
-    const text =
-      typeof error === 'string' ? error : (str(record(error)?.error) ?? stableJson(error));
+    const reasons = Object.entries(record(error) ?? {}).filter(
+      ([key]) => !['command', 'workingDirectory', 'isReadonly', 'path'].includes(key),
+    );
+    const [key, value] = reasons[0] ?? [];
+    const reason =
+      reasons.length === 1 && (key === 'message' || key === 'error' || key === 'errorMessage')
+        ? str(value)
+        : undefined;
+    const text = typeof error === 'string' ? error : (reason ?? stableJson(error));
     return text === '' ? undefined : text;
   }
   let text: string;

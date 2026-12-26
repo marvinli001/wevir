@@ -1,17 +1,29 @@
 import type { ChatMessage } from '@wevir/client-sdk';
 import type { PendingMessage, TurnId, TurnOutcome } from '@wevir/protocol';
 import { cn } from 'cn';
-import { ChevronRight } from 'lucide-react';
-import { memo, useContext, useEffect, useId, useRef } from 'react';
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileSymlink,
+  PanelRightOpen,
+} from 'lucide-react';
+import { memo, useContext, useEffect, useId, useMemo, useRef } from 'react';
 import type { OrbState } from 'thinking-orbs';
-import { turnChangeStats } from '@/changes/changes-model';
+import { recordedChangePreviews, turnChangeStats } from '@/changes/changes-model';
 import { Collapse } from '@/components/collapse';
 import { GlideGroup } from '@/components/glide';
+import { Hint } from '@/components/hint';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
+import { OpenSessionFile } from '@/files/file-links';
 import { t } from '@/i18n';
+import { type ChangeKind, changeKind } from './change-kinds';
+import { RepliesTo } from './citation';
 import { CopyButton } from './copy-button';
 import { Elapsed } from './elapsed';
-import { useFold, useFoldSetter } from './fold-state';
+import { FilePreviewBlock } from './file-preview';
+import { useAllOpen, useFold, useFoldSetter } from './fold-state';
 import { AWAITING_PILL, LiveIndicator, type LiveState, TurnOrb } from './live-indicator';
 import { BranchButton, useMessageActions } from './message-actions';
 import {
@@ -24,8 +36,8 @@ import {
 import { PendingNoticeLine } from './pending-area';
 import { visibleParts } from './subagent-model';
 import { TurnTodoCard } from './todo-card';
-import { turnTodos } from './todo-model';
-import { editStats, groupWork } from './tool-model';
+import { TODO_FOLD_THRESHOLD, turnTodos } from './todo-model';
+import { editStats, groupWork, type LineStats, relativeToRoot } from './tool-model';
 import { OpenTurnChanges } from './turn-changes';
 import {
   filesAfterAnswer,
@@ -37,7 +49,8 @@ import {
   turnHeaderText,
   turnTail,
 } from './turn-model';
-import { DiffStat } from './work-group';
+import { TurnUsage } from './turn-usage';
+import { DiffStat, WorkspaceRoot } from './work-group';
 import { WrapUpCard } from './wrap-up-card';
 import { turnWrapUp } from './wrap-up-model';
 
@@ -107,6 +120,32 @@ export const TurnView = memo(
       hadHeader.current = fold.showHeader;
     });
     const lead = messages[0]?.role === 'user' && !messages[0].steered ? 1 : 0;
+    const processKeys: string[] = [];
+    if (fold.showHeader && todos && todos.items.length > TODO_FOLD_THRESHOLD)
+      processKeys.push(`todos:${turnId}`);
+    const grouped = messages.map((message) => {
+      if (message.role !== 'assistant') return [];
+      const visible = visibleParts(message.parts, hasSubagents);
+      // 清单不在它第一次出现的位置画，统一画在回合末尾（todo-card.tsx）。
+      const parts = filesAfterAnswer<(typeof visible)[number]>(
+        message.id,
+        visible.filter((part) => part.type !== 'todo'),
+        fold,
+      );
+
+      const items = foldItems(message.id, parts, fold);
+
+      if (fold.showHeader)
+        for (const { item } of items) {
+          if (item.kind !== 'work') continue;
+          processKeys.push(item.key);
+          for (const entry of item.entries) {
+            if (entry.type !== 'hook' && (entry.type !== 'reasoning' || entry.text.trim()))
+              processKeys.push(`line:${entry.key}`);
+          }
+        }
+      return items;
+    });
     const last = messages.at(-1);
     // 进行中：最后一项是工作组（或进行中的压缩，0.24.0）时它显示当前动作，否则末尾另起“正在思考”一行；压缩上下文的回合
     // 在压缩开始之前那一行就写“正在压缩上下文”，计划写到一半时写“正在写计划”。
@@ -173,6 +212,9 @@ export const TurnView = memo(
             {fold.finished && (
               <TurnHeader
                 controls={id}
+                turnKey={`turn:${turnId}`}
+                processKeys={processKeys}
+                hasProcess={fold.hasProcess}
                 outcome={fold.finished.outcome}
                 text={turnHeaderText(fold.finished)}
                 open={open}
@@ -181,7 +223,7 @@ export const TurnView = memo(
             )}
           </Collapse>
           <div id={id}>
-            {messages.slice(lead).map((message) => {
+            {messages.slice(lead).map((message, indexInBody) => {
               if (message.role === 'user') {
                 // 回合中途插进来的后台进程通知与别的会话发来的消息属于过程：随过程一起收进“已处理”，不堆在回答上面。进行中
                 // 也包着，结束时不重新挂载。开启回合的那条（lead）仍留在上面，它是这个回合的起因。
@@ -201,15 +243,8 @@ export const TurnView = memo(
                 );
               }
               if (message.role !== 'assistant') return null;
-              const visible = visibleParts(message.parts, hasSubagents);
-              // 清单不在它第一次出现的位置画，统一画在回合末尾（todo-card.tsx）。
-              const parts = filesAfterAnswer<(typeof visible)[number]>(
-                message.id,
-                visible.filter((part) => part.type !== 'todo'),
-                fold,
-              );
-              if (parts.length === 0) return null;
-              const items = foldItems(message.id, parts, fold);
+              const items = grouped[indexInBody + lead];
+              if (!items?.length) return null;
               // 整条都是过程：连同上边距一起收起（这时各项不再各自收起）。
               const whole = fold.showHeader && items.every(({ kept }) => !kept);
               // 进行中与结束后是同一棵树（消息与每一项都包着 Collapse，展开静止时是 display: contents）：回合结束时只有
@@ -221,6 +256,7 @@ export const TurnView = memo(
                     data-message-role="assistant"
                     data-chat-message={message.id}
                   >
+                    <RepliesTo id={message.id} />
                     {items.map(({ item, kept }, index) => (
                       <Collapse
                         key={streamItemKey(item)}
@@ -298,6 +334,7 @@ export const TurnView = memo(
                   turnId={turnId}
                   className={cn('text-muted-foreground', answer === '' && '-ml-1')}
                 />
+                <TurnUsage turnId={turnId} start={fold.startedAt} />
                 {answeredAt !== undefined && <RelativeTime ts={answeredAt} />}
               </GlideGroup>
             </Collapse>
@@ -330,36 +367,70 @@ export const TurnView = memo(
  */
 function TurnHeader({
   controls,
+  turnKey,
+  processKeys,
+  hasProcess,
   outcome,
   text,
   open,
   onToggle,
 }: {
   controls: string;
+  turnKey: string;
+  processKeys: string[];
+  hasProcess: boolean;
   outcome: TurnOutcome;
   text: string;
   open: boolean;
   onToggle(): void;
 }) {
+  const setFolds = useFoldSetter();
+  const detailsOpen = useAllOpen(processKeys);
+  const allOpen = open && detailsOpen;
+  const toggleAll = (button: HTMLElement) => {
+    const turn = button.closest<HTMLElement>('[data-turn]');
+    const scroll = button.closest<HTMLElement>('[data-message-scroll]');
+    const top = button.getBoundingClientRect().top;
+    if (turn && processKeys.length >= 2) turn.dataset.collapseSnap = '';
+    setFolds([turnKey, ...processKeys], !allOpen);
+    requestAnimationFrame(() => {
+      if (turn) delete turn.dataset.collapseSnap;
+      if (scroll && button.isConnected)
+        scroll.scrollTop += button.getBoundingClientRect().top - top;
+    });
+  };
   return (
     <div className="mt-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={controls}
-        data-turn-header={outcome}
-        onClick={onToggle}
-        className="flex min-h-6 max-w-full items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
-      >
-        <span className="shrink-0">{text}</span>
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 opacity-75 transition-transform duration-200 ease-expand',
-            open && 'rotate-90',
-          )}
-        />
-      </button>
+      <div className="flex items-center justify-between gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={controls}
+          data-turn-header={outcome}
+          onClick={onToggle}
+          className="flex min-h-6 max-w-full items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
+        >
+          <span className="shrink-0">{text}</span>
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5 shrink-0 opacity-75 transition-transform duration-200 ease-expand',
+              open && 'rotate-90',
+            )}
+          />
+        </button>
+        {hasProcess && (
+          <IconButton
+            size="icon-xs"
+            label={allOpen ? t('changes.collapseAllFiles') : t('changes.expandAll')}
+            aria-controls={controls}
+            onClick={(event) => toggleAll(event.currentTarget)}
+            className="text-muted-foreground"
+          >
+            {allOpen ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
+          </IconButton>
+        )}
+      </div>
       <div aria-hidden className="mt-1.5 h-px bg-border" />
     </div>
   );
@@ -400,10 +471,6 @@ function LiveLine({
   );
 }
 
-/**
- * 回答下面的“N 个文件已更改 +a −d”。0.20.0 起点它打开“变更”窗格到这个回合（turn-changes.ts）；没有这个入口时（子智能体、
- * 支线、旧的 Host）展开这个回合的过程，连同其中有修改的工作组，展开过程就能看到每个修改的 diff。
- */
 function ChangesChip({
   turnId,
   messages,
@@ -417,7 +484,15 @@ function ChangesChip({
 }) {
   const setFolds = useFoldSetter();
   const { open: openTurn } = useContext(OpenTurnChanges);
+  const root = useContext(WorkspaceRoot);
+  const [open, setOpen] = useFold(`changes:${turnId}`, false);
+  const [all, setAll] = useFold(`changes-all:${turnId}`, false);
+  const { files, kinds, total } = useMemo(() => changeList(messages, root), [messages, root]);
   const expand = () => {
+    if (files.length) {
+      setOpen(!open);
+      return;
+    }
     if (openTurn) {
       openTurn(turnId);
       return;
@@ -436,17 +511,155 @@ function ChangesChip({
     }
     setFolds(keys, true);
   };
+
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      type="button"
-      onClick={expand}
-      data-turn-changes
-      className="gap-2 pr-2 pl-3"
-    >
-      {t('turn.changes', { count: changes.files })}
-      <DiffStat stats={changes} className="rounded-md" />
-    </Button>
+    <div className="w-full min-w-0">
+      <div className="flex items-center gap-1">
+        <Hint
+          label={
+            kinds.size >= 2 && (
+              <span className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 font-mono text-xs tabular-nums">
+                {[...kinds].map(([kind, stats]) => (
+                  <ChangeCounts key={kind} label={t(`turn.kind.${kind}`)} stats={stats} />
+                ))}
+                <span className="col-span-3 my-1 border-t border-current opacity-25" />
+                <ChangeCounts label={t('usage.tokens.total')} stats={total} />
+              </span>
+            )
+          }
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            onClick={expand}
+            data-turn-changes
+            aria-expanded={files.length ? open : undefined}
+            className="gap-2 pr-2 pl-3"
+          >
+            {t('turn.changes', { count: changes.files })}
+            <DiffStat stats={changes} className="rounded-md" />
+            {files.length > 0 && (
+              <ChevronRight
+                aria-hidden
+                className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+              />
+            )}
+          </Button>
+        </Hint>
+        {files.length > 0 && openTurn && (
+          <IconButton size="icon-xs" label={t('turn.openChanges')} onClick={() => openTurn(turnId)}>
+            <PanelRightOpen aria-hidden />
+          </IconButton>
+        )}
+      </div>
+      <Collapse open={open && files.length > 0}>
+        <div className="mt-2 rounded-lg border border-border p-1">
+          {(all ? files : files.slice(0, 6)).map((file) => (
+            <ChangeRow key={file.key} file={file} />
+          ))}
+          {!all && files.length > 6 && (
+            <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
+              {t('retro.moreFiles', { count: files.length - 6 })}
+            </Button>
+          )}
+        </div>
+      </Collapse>
+    </div>
+  );
+}
+
+interface RecordedFile extends LineStats {
+  key: string;
+  path: string;
+  previews: ReturnType<typeof recordedChangePreviews>;
+}
+
+function changeList(messages: readonly ChatMessage[], root: string | undefined) {
+  const byPath = new Map<string, RecordedFile>();
+  const kinds = new Map<ChangeKind, LineStats>();
+  const total = { added: 0, removed: 0 };
+  for (const item of recordedChangePreviews(messages)) {
+    const path = relativeToRoot(item.preview.path, root).replaceAll('\\', '/');
+    const key = path || item.key;
+    const file: RecordedFile = byPath.get(key) ?? {
+      key: item.key,
+      path,
+      previews: [],
+      added: 0,
+      removed: 0,
+    };
+    file.previews.push(item);
+    byPath.set(key, file);
+    const kind = changeKind(path);
+    const stats = kinds.get(kind) ?? { added: 0, removed: 0 };
+    kinds.set(kind, stats);
+    for (const line of item.preview.lines) {
+      if (line.kind === 'context') continue;
+      const field = line.kind === 'add' ? 'added' : 'removed';
+      file[field]++;
+      stats[field]++;
+      total[field]++;
+    }
+  }
+  return { files: [...byPath.values()], kinds, total };
+}
+
+function ChangeCounts({ label, stats }: { label: string; stats: LineStats }) {
+  return (
+    <>
+      <span>{label}</span>
+      <span className={cn('text-right', !stats.added && 'opacity-50')}>+{stats.added}</span>
+      <span className={cn('text-right', !stats.removed && 'opacity-50')}>−{stats.removed}</span>
+    </>
+  );
+}
+
+function ChangeRow({ file }: { file: RecordedFile }) {
+  const root = useContext(WorkspaceRoot);
+  const openFile = useContext(OpenSessionFile);
+  const [open, setOpen] = useFold(`change:${file.key}`, false);
+  const split = file.path.lastIndexOf('/');
+  return (
+    <>
+      <div className="group/file flex min-w-0 items-center gap-1 rounded-md hover:bg-muted/60">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:focus-ring"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-90',
+            )}
+          />
+          <span className="truncate">{file.path.slice(split + 1) || '—'}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {split > 0 && file.path.slice(0, split)}
+          </span>
+          <DiffStat stats={file} />
+        </button>
+        {openFile && file.path && (
+          <IconButton
+            size="icon-xs"
+            label={t('turn.openFile')}
+            onClick={() => openFile(file.path)}
+            className="opacity-0 group-hover/file:opacity-100 focus-visible:opacity-100"
+          >
+            <FileSymlink aria-hidden />
+          </IconButton>
+        )}
+      </div>
+      <Collapse open={open}>
+        <div className="space-y-1 p-1">
+          {file.previews.map(({ key, preview }) => (
+            <FilePreviewBlock key={key} preview={preview} root={root} />
+          ))}
+        </div>
+      </Collapse>
+    </>
   );
 }

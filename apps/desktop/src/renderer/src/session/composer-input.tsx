@@ -273,6 +273,7 @@ export function useComposerInput(
     ),
     strip: (
       <DraftStrip
+        draftKey={key}
         draft={draft}
         onRetry={(id) => {
           store.edit((d) => ({
@@ -300,16 +301,18 @@ export function useComposerInput(
 }
 
 function DraftStrip({
+  draftKey,
   draft,
   onRemove,
   onRetry,
 }: {
+  draftKey: string;
   draft: ComposerDraft;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
 }) {
   const [paste, setPaste] = useState<string>();
-  const [preview, setPreview] = useState<{ src: string; name?: string }>();
+  const [preview, setPreview] = useState<{ src: string; key: string; name?: string }>();
   const [filePreview, setFilePreview] = useState<DraftAttachment>();
   const [error, setError] = useState<string>();
   const count = draft.attachments.length + draft.pastes.length;
@@ -353,7 +356,9 @@ function DraftStrip({
             <DraftImage
               key={item.key}
               item={item}
-              onOpen={(src) => setPreview({ src, ...(item.name && { name: item.name }) })}
+              onOpen={(src) =>
+                setPreview({ src, key: item.key, ...(item.name && { name: item.name }) })
+              }
               onError={setError}
               onRemove={() => onRemove(item.key)}
             />
@@ -385,6 +390,8 @@ function DraftStrip({
       </AttachmentStrip>
       {error && <ErrorNote className="px-4 text-xs">{error}</ErrorNote>}
       <ImagePreview
+        draftKey={draftKey}
+        replace={preview?.key}
         src={preview?.src}
         {...(preview?.name && { name: preview.name })}
         onClose={() => setPreview(undefined)}

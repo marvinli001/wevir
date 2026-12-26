@@ -8,6 +8,11 @@
 // e9e934bb3db7b13c8d09f103a59f317935e0bd72；没有动静的回合超时（`promptInactivityTimeoutMs`）参考同一文件
 // 3f905cac2e4dd968684298673546aacca3323b1d（MIT，Copyright (c) 2026 T3 Tools Inc.）。
 
+// 当前模型与回合用量参考同一 adapter.ts 的 79b27ad65a69f98e0268246424a8b77e90088926、e23250098468a94d30abd968be13d009ec08cf6b。
+// 额度错误参考 pingdotgg/t3code packages/provider-acp-registry/src/server/adapter.ts
+// 18421f79778091a5a90979202406b6a73e8a416b（MIT，Copyright (c) 2026 T3 Tools Inc.）。
+
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import {
@@ -163,6 +168,7 @@ const PROMPT_ACTIVITY_UPDATES: ReadonlySet<string> = new Set([
 
 interface Turn {
   cancelRequested: boolean;
+  usageRecorded?: 'request' | 'turn';
   settle?: () => void;
   /** 回合结算（`session/prompt` 成功、失败，引擎报了结束，或被引擎退出打断）后兑现，永不 reject。 */
   done: Promise<void>;
@@ -586,6 +592,9 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
     operation.then(
       (response) => {
         if (session.turn !== turn || turn.settle !== undefined) return;
+        if (!turn.usageRecorded && response.usage != null) {
+          this.recordPromptUsage(engineSessionId, response.usage);
+        }
         const failure = turn.cancelRequested ? undefined : outcome?.(response);
         if (failure !== undefined) this.#restartWhenIdle = true;
         this.#settle(
@@ -846,6 +855,42 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
     return true;
   }
 
+  protected recordPromptUsage(id: string, usage: NonNullable<PromptResponse['usage']>): void {
+    this.#recordTokenUsage(id, usage, 'turn');
+  }
+
+  #recordTokenUsage(
+    id: string,
+    usage: unknown,
+    granularity: 'turn' | 'request',
+    model?: unknown,
+  ): boolean {
+    if (!isRecord(usage)) return false;
+    const count = (n: unknown): n is number =>
+      typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+    const { inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens, thoughtTokens } = usage;
+    if (
+      !count(inputTokens) ||
+      !count(outputTokens) ||
+      (cachedReadTokens != null && !count(cachedReadTokens)) ||
+      (cachedWriteTokens != null && !count(cachedWriteTokens)) ||
+      (thoughtTokens != null && !count(thoughtTokens))
+    )
+      return false;
+    const read = Math.min(cachedReadTokens ?? 0, inputTokens);
+    const write = Math.min(cachedWriteTokens ?? 0, inputTokens - read);
+    return this.recordUsage(id, {
+      requestId: randomUUID(),
+      granularity,
+      ...(typeof model === 'string' && model.trim() !== '' && { model }),
+      inputTokens: inputTokens - read - write,
+      outputTokens,
+      ...(cachedReadTokens != null && { cacheReadTokens: read }),
+      ...(cachedWriteTokens != null && { cacheWriteTokens: write }),
+      ...(thoughtTokens != null && { reasoningTokens: Math.min(thoughtTokens, outputTokens) }),
+    });
+  }
+
   /**
    * 引擎在扩展通知里报的用量（0.62.0，`usage.recorded`；Grok 的 `turn_completed`）：按到达顺序进会话的事件流，回合外也报。
    * 没有挂着的会话时返回 false。
@@ -856,6 +901,11 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
   ): boolean {
     const session = this.#sessions.get(engineSessionId);
     if (session?.status !== 'open') return false;
+    if (session.turn && usage.granularity !== undefined) {
+      if (session.turn.usageRecorded && session.turn.usageRecorded !== usage.granularity)
+        return false;
+      session.turn.usageRecorded = usage.granularity;
+    }
     session.queue.usage({ type: 'usage.recorded', engineSessionId: session.id, ...usage });
     return true;
   }
@@ -1077,11 +1127,6 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
     return this.engine.route;
   }
 
-  /** 旧版模型 ID 对应的目录值；默认就是原值。 */
-  protected modelCatalogValue(value: string): string {
-    return value;
-  }
-
   /**
    * 会话挂到引擎上（`session/new` / `session/resume` 成功、路由已选定）之后、交给 Host 之前调用：引擎在这里按 `config`
    * 设定会话的其他选项（Antigravity：权限模式）。返回最终的 `configOptions`；抛错时会话被关掉，错误交给调用方。
@@ -1124,7 +1169,7 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
    * 一个回合结算（`turn.settled` / `turn.failed` 已发出）之后调用（dsh：等回合结束的配置重启；Antigravity：读会话库里这个回合
    * 的用量）。默认什么都不做。
    */
-  protected afterTurn(_engineSessionId: string): void {}
+  protected afterTurn(_engineSessionId: string, _usageRecorded: boolean): void {}
 
   /** 额度失败之前重读账号用量；公共结算最多等 5 秒，读取错误不改变失败。 */
   protected async refreshUsage(_engineSessionId: string): Promise<void> {}
@@ -1197,6 +1242,13 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
         { engineSessionId: params.sessionId, sessionUpdate: params.update.sessionUpdate },
       );
       return;
+    }
+    if (params.update.sessionUpdate === 'token_usage' && session.turn && !session.turn.settle) {
+      if (
+        session.turn.usageRecorded === 'turn' ||
+        this.#recordTokenUsage(session.id, params.update.usage, 'request', params.update.model)
+      )
+        return;
     }
     let notification = params;
     if (this.engine.normalizeUpdate !== undefined) {
@@ -1485,7 +1537,7 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
       session.toolCalls.clear();
       publish();
       turn.finish();
-      this.afterTurn(session.id);
+      this.afterTurn(session.id, turn.usageRecorded !== undefined);
       void this.#restartIfRequested();
     };
     if (event.type === 'turn.failed' && event.usageLimit !== undefined && !turn.cancelRequested) {
@@ -1555,6 +1607,21 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
 
   /** 回合失败：按引擎归类；原文进事件库之前遮盖像密钥的片段（`redactDiagnostics`）。 */
   #turnFailed(engineSessionId: string, error: unknown): TurnFailedEvent {
+    if (isRecord(error) && error.code === -32003) {
+      const resetsAt = isRecord(error.data) ? error.data.resetsAt : undefined;
+      return {
+        type: 'turn.failed',
+        engineSessionId,
+        category: 'provider',
+        code: error.code,
+        message: redactDiagnostics(
+          typeof error.message === 'string' && error.message.trim()
+            ? error.message
+            : 'Usage quota exceeded.',
+        ),
+        usageLimit: validResetTime(resetsAt) ? { resetsAt } : {},
+      };
+    }
     const classified = this.engine.classifyTurnError(error);
     return {
       type: 'turn.failed',
@@ -1596,7 +1663,13 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
     const option = Array.isArray(configOptions)
       ? configOptions.find((entry) => entry?.id === id && entry.type === 'select')
       : undefined;
-    if (value === undefined || option === undefined) return;
+    if (
+      value === undefined ||
+      option === undefined ||
+      option.currentValue === value ||
+      route.allowUnlistedModel
+    )
+      return;
     const choices = (entries: { value?: string; options?: unknown }[]): string[] =>
       entries.flatMap((entry) =>
         typeof entry.value === 'string'
@@ -1606,7 +1679,7 @@ export class AcpAdapter<P extends AcpProcess = AcpProcess> implements AgentRunti
             : [],
       );
     const available = choices(option.options);
-    if (!available.includes(value) && !available.includes(this.modelCatalogValue(value))) {
+    if (!available.includes(value)) {
       throw new AdapterError(
         'invalid_input',
         `${this.engine.name} 不提供模型 ${config.modelId}。选择其他模型后重试。`,
@@ -1876,6 +1949,20 @@ function stderrLogger(name: string): AdapterLogger {
 
 function copyApproval(info: PendingApproval): PendingApproval {
   return { ...info, options: info.options.map((option) => ({ ...option })) };
+}
+
+function validResetTime(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(
+      value,
+    ) ||
+    !Number.isFinite(Date.parse(value))
+  )
+    return false;
+  // Date.parse 会把 2 月 30 日滚到 3 月，按原时区的日历日期再核对。
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().startsWith(day);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

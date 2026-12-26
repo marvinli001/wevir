@@ -8,10 +8,22 @@ import {
   modelLine,
   pendingApprovals,
   statusLabel,
+  subagentActivity,
   subagentTitle,
   visibleParts,
 } from './subagent-model';
 import type { ToolPart } from './tool-model';
+
+it('子会话动作复用工作组动词、相对路径与旧 Host 状态', () => {
+  expect(subagentActivity(undefined).label).toBe('运行中');
+  expect(subagentActivity({ kind: 'thinking' }).label).toBe('正在思考');
+  expect(subagentActivity({ kind: 'writing' }).label).toBe('正在回复');
+  expect(subagentActivity({ kind: 'edit', target: '/repo/src/index.ts' }, '/repo')).toEqual({
+    label: '正在修改',
+    target: 'src/index.ts',
+  });
+  expect(subagentActivity({ kind: 'unknown', toolName: 'inspect' }).target).toBe('inspect');
+});
 
 const T0 = Date.parse('2026-10-14T08:00:00.000Z');
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();

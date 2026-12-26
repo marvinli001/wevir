@@ -7,6 +7,7 @@
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；换权限模式时子会话跟着换（`applyPermissionRules`）来源提交
 // 8031991591e22d76830e4acf6358c4fd78ffcf60；子会话规则分界标记（#49283）来源提交
 // 78289b253a1248d57201ef14d4927acb95bb7f76
+// 过载与用量上限的区分照 packages/provider-opencode/src/server/v2/adapter.ts bb5728558c1630f5a9543b20db0400bf9ac2dda3。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：Effect 改写成普通 TS 的 AgentRuntimeAdapter；T3 的编排节点、计划与 MCP 工具、附件、slash 命令、压缩与回滚不搬；插话
 // 以回答它的 assistant 消息（`parentID` 是插话的消息 ID）报 `turn.steered`，没用上的插话在下一次发送前从 opencode 的历史里删掉
@@ -335,6 +336,25 @@ export function readableProviderErrorMessage(
   return text !== ''
     ? 'The model provider failed the request and did not include an error message.'
     : undefined;
+}
+
+// 有的网关对过载也回 429。只有结构化原因明确、且没有限流或额度标志时才排除。
+function isServerFault(body: unknown): boolean {
+  if (typeof body !== 'string') return false;
+  try {
+    const { error } = JSON.parse(body) as { error?: { type?: unknown; code?: unknown } };
+    const reasons = [error?.type, error?.code];
+    return (
+      reasons.some(
+        (value) =>
+          value === 'server_error' ||
+          value === 'overloaded_error' ||
+          value === 'server_is_overloaded',
+      ) && !reasons.some((value) => typeof value === 'string' && /limit|quota/i.test(value))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** `session.error` 的错误 → 回合失败的归类。 */
@@ -1897,7 +1917,8 @@ ${skill.description ?? ''}`,
       ) ||
       error?.name ||
       'OpenCode session failed without an error payload';
-    const usageLimited = error?.name === 'APIError' && statusCode === 429;
+    const usageLimited =
+      error?.name === 'APIError' && statusCode === 429 && !isServerFault(data.responseBody);
     const failed: AgentEvent = {
       type: 'turn.failed',
       engineSessionId: session.id,

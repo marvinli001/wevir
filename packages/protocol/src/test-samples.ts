@@ -2625,7 +2625,12 @@ export const eventPayloads: PayloadSamples = {
     invalid: { subagent: { ...subagentSummary, status: 'pending_init' } },
   },
   'subagent.updated': {
-    valid: { subagent: subagentSummary },
+    valid: {
+      subagent: {
+        ...subagentSummary,
+        currentActivity: { kind: 'shell', toolName: 'bash', target: 'git log' },
+      },
+    },
     invalid: { subagent: { ...subagentSummary, pendingApprovals: undefined } },
   },
   'tasks.suggested': {
@@ -4803,6 +4808,7 @@ export const methodSamples: MethodSamples = {
         { settings: { sendWhileBusy: 'queue' } },
         { settings: { promptSuggestions: false } },
         { settings: { sessionRecap: false } },
+        { settings: { workGroupSummaries: false } },
         { settings: { autoMemory: false } },
         { settings: { ruleFiles: false } },
         { settings: { agentInstructions: '' } },
@@ -5287,6 +5293,18 @@ export const methodSamples: MethodSamples = {
       ],
       invalid: [{ oldContents: 1 }, { unavailable: '' }],
     },
+  },
+  'workspace.searchCode': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{ query: 'test' } }], invalid: [{}] },
+    result: { valid: [{ matches: [], truncated: false }], invalid: [{}] },
+  },
+  'git.worktrees': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{} }], invalid: [{}] },
+    result: { valid: [{ paths: [] }], invalid: [{}] },
+  },
+  'git.pullRequests': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{} }], invalid: [{}] },
+    result: { valid: [{ pulls: [] }], invalid: [{}] },
   },
   'workspace.files': {
     params: {
@@ -6656,6 +6674,31 @@ export const methodSamples: MethodSamples = {
     result: {
       valid: [{ seq: 15, turnId: ids.turn, files: { status: 'unchanged' } }],
       invalid: [{ seq: 15 }],
+    },
+  },
+  'session.workGroupSummaries': {
+    params: {
+      valid: [
+        {
+          sessionId: ids.session,
+          segments: [
+            { segmentKey: '0eab8a0a3380abf4', toolCallIds: ['a', 'b'], thinking: '排查登录' },
+          ],
+          generate: true,
+        },
+      ],
+      invalid: [
+        {},
+        { sessionId: ids.session, segments: [] },
+        {
+          sessionId: ids.session,
+          segments: Array(13).fill({ segmentKey: '0eab8a0a3380abf4', toolCallIds: ['a', 'b'] }),
+        },
+      ],
+    },
+    result: {
+      valid: [{ summaries: { '0eab8a0a3380abf4': '排查登录令牌过期问题' }, pending: [] }],
+      invalid: [{ summaries: {}, pending: ['bad'] }],
     },
   },
   'session.recap': {
@@ -10686,6 +10729,12 @@ export const notificationSamples: NotificationSamples = {
       { ...approvalIntent, body: 'x'.repeat(301) },
       { ...automationIntent, automationStatus: 'running' },
     ],
+  },
+  'session.workGroupSummaryUpdated': {
+    valid: [
+      { sessionId: ids.session, segmentKey: '0eab8a0a3380abf4', summary: '排查登录令牌过期问题' },
+    ],
+    invalid: [{}, { sessionId: ids.session, segmentKey: '0eab8a0a3380abf4', summary: '' }],
   },
   'sessions.changed': {
     valid: [

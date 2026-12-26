@@ -5,6 +5,7 @@ import {
   hostSupports,
   isRpcError,
   rewindSupported,
+  sessionActivitySeq,
   type UserChatMessage,
   undoSupported,
 } from '@wevir/client-sdk';
@@ -33,7 +34,7 @@ import { ErrorNote } from '@/components/error-note';
 import { Button } from '@/components/ui/button';
 import { reportActionFailure } from '@/data/action-notices';
 import { useHostSettings } from '@/data/host-settings';
-import { markSeen } from '@/data/seen-sessions';
+import { getSeenSeq, markSeen } from '@/data/seen-sessions';
 import { archiveSession, requestRename, useSessionManagement } from '@/data/session-actions';
 import {
   useReadTranscript,
@@ -124,6 +125,7 @@ import { useUiShow } from './ui-show';
 import { UndoBanner } from './undo-banner';
 import { filesNotice, promptOfTurn, rewindPrompt } from './undo-model';
 import { useDraftCommands, useSessionCommands } from './use-composer-commands';
+import { WorkGroupClient } from './work-group-summary-store';
 
 /**
  * 一个会话：消息流、审批区、输入框与状态指示（T5.3）。消息流来自从 seq 0 开始的订阅（transcript-store.ts），
@@ -199,6 +201,15 @@ export function SessionView({
   const fromHistorySupported =
     view.status === 'connected' && hostSupports(view.hello.features, 'session_from_history');
 
+  const captureUnread = () => {
+    const seq = getSeenSeq(session.id);
+    return {
+      id: session.id,
+      after: seq !== undefined && seq < sessionActivitySeq(session) ? seq : undefined,
+    };
+  };
+  const [unread, setUnread] = useState(captureUnread);
+  if (unread.id !== session.id) setUnread(captureUnread);
   useEffect(() => markSeen(session), [session]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 换会话时清掉上一个会话的提示。
   useEffect(() => setNotice(undefined), [session.id]);
@@ -213,6 +224,13 @@ export function SessionView({
   useSimulatorReveal(session.id, variant === 'main' ? panes : undefined);
   const sessionState = transcript?.state ?? session.state;
   const readOnly = transcript?.readOnly ?? session.readOnly;
+  const summaryClient =
+    view.status === 'connected' &&
+    hostSupports(view.hello.features, 'work_group_summaries') &&
+    hostSettings.loaded &&
+    settings.workGroupSummaries !== false
+      ? client
+      : undefined;
   // 离开一阵再回到会话时的“回顾”（0.54.0）：只在主窗格的顶层会话里，Host 有功能、设置里没关。
   const sessionRecap = useSessionRecap({
     sessionId: session.id,
@@ -384,6 +402,9 @@ export function SessionView({
           await client.request('session.resume', { sessionId: session.id });
         }
         await sendText(client, session.id, text, delivery, images, mode, redirect);
+        setUnread((previous) =>
+          previous.id === session.id ? { id: session.id, after: undefined } : previous,
+        );
         transcriptRef.current?.jumpToLatest('auto');
         return true;
       } catch (error) {
@@ -503,6 +524,9 @@ export function SessionView({
         };
         await saveEdit(editScope, saved);
         await sendSavedEdit(client, editScope, saved, true);
+        setUnread((previous) =>
+          previous.id === session.id ? { id: session.id, after: undefined } : previous,
+        );
         transcriptRef.current?.jumpToLatest('auto');
         return true;
       } catch (error) {
@@ -1159,14 +1183,17 @@ export function SessionView({
             >
               <OpenSessionFile value={openSessionFile}>
                 <MessageActionsContext value={messageActions}>
-                  <SessionTranscript
-                    key={session.id}
-                    session={session}
-                    onReady={onReady}
-                    compact={variant === 'pane'}
-                    {...(quote && { quote })}
-                    subagentHref={subagentHref}
-                  />
+                  <WorkGroupClient value={summaryClient}>
+                    <SessionTranscript
+                      key={session.id}
+                      session={session}
+                      unreadAfterSeq={unread.after}
+                      onReady={onReady}
+                      compact={variant === 'pane'}
+                      {...(quote && { quote })}
+                      subagentHref={subagentHref}
+                    />
+                  </WorkGroupClient>
                 </MessageActionsContext>
               </OpenSessionFile>
             </FileLinkMenuProvider>

@@ -80,6 +80,7 @@ export interface HostRpcServerOptions {
   episodes?: { watch(listener: (change: EpisodeChange) => void): () => void };
   /** 会话列表推送（0.101.0）：调过 `session.list` 的连接经它收 `sessions.changed`。 */
   sessionList?: Pick<SessionListFeed, 'version' | 'watch'>;
+  workGroupSummaries?: ConnectionHost['workGroupSummaries'];
   /** 收件箱（0.105.0）：调过 `inbox.*` 的连接收 `inbox.changed`。 */
   inbox?: Pick<InboxService, 'watch'>;
   /** 频道（0.120.0）：`channels.changed`、`channel.subscribe`。 */
@@ -219,6 +220,7 @@ export class HostRpcServer {
       ...(options.memory !== undefined && { memory: options.memory }),
       ...(options.episodes !== undefined && { episodes: options.episodes }),
       ...(options.sessionList !== undefined && { sessionList: options.sessionList }),
+      workGroupSummaries: options.workGroupSummaries,
       ...(options.inbox !== undefined && { inbox: options.inbox }),
       ...(options.channels !== undefined && { channels: options.channels }),
       ...(options.remote !== undefined && { remote: options.remote }),

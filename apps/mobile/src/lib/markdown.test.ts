@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInline, parseMarkdown, tableColumnWidths } from './markdown';
+import { parseInline, parseMarkdown, readingText, tableColumnWidths } from './markdown';
 
 describe('parseInline', () => {
   it('reads emphasis, code, strikethrough and links', () => {
@@ -48,6 +48,10 @@ describe('parseInline', () => {
   });
 });
 
+it('makes visible prose selectable while keeping all code and list levels', () => {
+  const text = '## **摘要**\n\n- [x] 完成\n  - `test`\n\n~~~ts\n  x()\n~~~';
+  expect(readingText(parseMarkdown(text))).toBe('摘要\n\n☑ 完成\n  • test\n\n  x()');
+});
 describe('parseMarkdown', () => {
   it('splits headings, paragraphs, rules, quotes and code blocks', () => {
     const blocks = parseMarkdown(

@@ -4,6 +4,8 @@ import {
   Bot,
   Bug,
   ChevronRight,
+  CircleAlert,
+  Clock3,
   Eye,
   FilePen,
   FileText,
@@ -30,18 +32,19 @@ import {
 } from 'react';
 import { Collapse } from '@/components/collapse';
 import { Hint } from '@/components/hint';
+import { Spinner } from '@/components/spinner';
 import { useFileContextMenu } from '@/files/file-link-menu';
 import { t } from '@/i18n';
 import { Elapsed } from './elapsed';
 import { livePreviewKey } from './file-preview-model';
 import { useFold } from './fold-state';
-import { formatJson } from './format';
+import { formatDuration, formatJson } from './format';
 import { HookPart } from './hook-part';
 import { AWAITING_PILL, LiveIndicator, type LiveState } from './live-indicator';
 import { MarkdownView } from './markdown/markdown-view';
 import { SessionLink, useSessionEntry } from './session-link';
 import { ToolDetails } from './tool-details';
-import { ToolThumb } from './tool-images';
+import { ToolImageList, ToolThumb } from './tool-images';
 import {
   currentAction,
   editStats,
@@ -54,12 +57,17 @@ import {
   sessionToolKind,
   tallyWork,
   thoughtLine,
+  toolLifecycle,
   toolLine,
   toolThumbnail,
   type WorkEntry,
   type WorkLineView,
+  workHasFailure,
+  workSpanMs,
+  workSummary,
   workSummaryParts,
 } from './tool-model';
+import { useWorkGroupSummary } from './work-group-summary-store';
 
 const KIND_ICONS: Record<ToolDisplayKind, LucideIcon> = {
   shell: SquareTerminal,
@@ -80,9 +88,9 @@ const SESSION_ICONS: Record<SessionToolKind, LucideIcon> = {
   session_read: Eye,
 };
 
-const LINE_TONES: Partial<Record<WorkLineView['tone'], string>> = {
-  running: 'shimmer',
-};
+const LINE_LABEL = 'min-w-0 truncate font-medium text-foreground/85';
+const LINE_ARROW =
+  'size-3 shrink-0 transition-[opacity,transform] duration-200 ease-expand opacity-0 group-hover/line:opacity-75 group-focus-visible/line:opacity-75 group-focus-within/line:opacity-75';
 
 const ICON_TONES: Partial<Record<WorkLineView['tone'], string>> = {
   awaiting: 'text-icon-warning',
@@ -109,19 +117,10 @@ export function DiffStat({ stats, className }: { stats: LineStats; className?: s
 }
 
 /** 进行中的列表最多露出的行数；更早的往上推出去，顶上渐隐（照 Codex 的进行中列表）。 */
-const LIVE_ROWS = 8;
+const LIVE_ROWS = 6;
 /** 用户点开了详情的一行（WorkLine 的 data-line-open，默认展开的预览不算）：进行中的列表不再往上推（useTailClip）。 */
 const OPEN_LINE = 'data-line-open';
 
-/**
- * 一串连续的思考与工具调用（U2，照 Claude Code 桌面端与 Codex，design-refs/09、12）：收起时一行摘要（“思考了 17 秒，
- * 读取了 6 个文件，修改了 index.ts，运行了 2 条命令”加改动行数，只涉及一个文件时写出文件名；不标失败、被拒绝等计数，
- * 失败的那一行在展开的逐条里用失败色）；展开是逐条的一行，有详情的那条可以再单独展开。进行中的回合里，排在最后的那一组显示当前动作（闪光文字、已用
- * 时间，前面是状态图标位）。U16 起进行中的那一组默认展开，下面列出已经做完的步骤（照 Codex 的进行中列表），正在做的那条
- * 由组头代表；这一组做完（后面有了正文或回合结束）就收回成摘要，用户点过的照用户的。§55 起进行中新列进来的一行与换了的
- * 当前动作从下方上浮进入；列表超过 LIVE_ROWS 行时只露出最后几行，顶上渐隐。§56 起进行中的这一组里最近写完的文件那一行
- * 默认展开预览（livePreviewKey），组做完就随默认收起。
- */
 export function WorkGroup({
   foldKey,
   entries,
@@ -141,11 +140,22 @@ export function WorkGroup({
   /** 回合开始的时刻（当前动作后面的已用时间）。 */
   startedAt?: string;
 }) {
-  const [open, setOpen] = useFold(foldKey, live !== undefined);
+  const hasTool = entries.some((entry) => entry.type === 'tool');
+  const [expanded, setOpen] = useFold(foldKey, hasTool ? turnActive : live !== undefined);
+  const pinned = entries.some(
+    (entry) => entry.type === 'tool' && toolLifecycle(entry, turnActive) === 'awaiting_approval',
+  );
+  const open = pinned || expanded;
+  const summary = useWorkGroupSummary(
+    !open && !live && !turnActive && hasTool ? entries : undefined,
+  );
   const id = useId();
+  const pure = entries.every((entry) => entry.type === 'reasoning');
+  const Guide = pure ? Lightbulb : Wrench;
+  const span = !open && !pure ? workSpanMs(entries) : undefined;
   const tally = tallyWork(entries, turnActive);
   const root = useContext(WorkspaceRoot);
-  const action = live ? currentAction(entries, root) : undefined;
+  const action = live || pinned ? currentAction(entries, root) : undefined;
   const indicator: LiveState | undefined =
     live === 'stopping' ? 'stopping' : action?.tone === 'awaiting' ? 'awaiting' : live;
   const shown = live
@@ -159,7 +169,54 @@ export function WorkGroup({
     listed.current ??= new Set();
     for (const entry of shown) listed.current.add(entry.key);
   });
-  const clipped = live !== undefined && shown.length > LIVE_ROWS;
+  const long = shown.length > 50 && !pinned;
+  const [start, setStart] = useState<number>();
+  const from = long ? Math.min(start ?? (live ? shown.length - 30 : 0), shown.length - 30) : 0;
+  const rows = long ? shown.slice(from, from + 30) : shown;
+  const scroll = useRef<HTMLUListElement>(null);
+  const heights = useRef(new Map<string, number>());
+  const offsets = [0];
+  if (long) {
+    let height = 0;
+    for (const entry of shown) {
+      height += heights.current.get(entry.key) ?? 24;
+      offsets.push(height);
+    }
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 渲染窗口或条数变化后要重新观察实际挂载的行。
+  useEffect(() => {
+    const list = scroll.current;
+    if (!list || !long || !open) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const row = target as HTMLElement;
+        if (row.dataset.findLine && row.offsetHeight)
+          heights.current.set(row.dataset.findLine, row.offsetHeight);
+      }
+      if (live && start === undefined) list.scrollTop = list.scrollHeight;
+    });
+    for (const row of list.children) if (row.hasAttribute('data-find-line')) observer.observe(row);
+    return () => observer.disconnect();
+  }, [open, long, from, live, start, shown.length]);
+
+  useEffect(() => {
+    if (!long || !open) return;
+    const find = (event: Event) => {
+      const i = shown.findIndex((entry) => entry.key === (event as CustomEvent).detail);
+      if (i >= 0) setStart(Math.max(0, i - 12));
+    };
+    const parent = scroll.current?.closest('[data-chat-message]');
+    parent?.addEventListener('wevir-find-line', find);
+    return () => parent?.removeEventListener('wevir-find-line', find);
+  }, [open, long, shown]);
+  useEffect(() => {
+    const el = scroll.current;
+    if (el && long && live && start === undefined && shown.length) el.scrollTop = el.scrollHeight;
+  }, [live, long, start, shown.length]);
+  const images = !open
+    ? entries.flatMap((item) => (item.type === 'tool' ? (item.images ?? []) : []))
+    : [];
+  const clipped = !long && !pinned && live !== undefined && shown.length > LIVE_ROWS;
   const list = useTailClip(clipped);
   const previewKey = live ? livePreviewKey(shown) : undefined;
   // 收起的组头在行尾带组里最后一张读到的图片（照 Claude Code）；展开后由那一行带。
@@ -171,6 +228,7 @@ export function WorkGroup({
           type="button"
           aria-expanded={open}
           aria-controls={id}
+          disabled={pinned}
           onClick={() => setOpen(!open)}
           className={cn(
             'flex max-w-full min-h-6 min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring',
@@ -198,9 +256,24 @@ export function WorkGroup({
             </>
           ) : (
             <>
-              <SummaryText tally={tally} />
+              {!open && <Guide aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+              {summary ? (
+                <Hint label={workSummary(tally)}>
+                  <span className="min-w-0 truncate">{summary}</span>
+                </Hint>
+              ) : (
+                <SummaryText tally={tally} />
+              )}
               {tally.lines && <DiffStat stats={tally.lines} />}
+              {span !== undefined && (
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {formatDuration(span)}
+                </span>
+              )}
             </>
+          )}
+          {!open && workHasFailure(entries, turnActive) && (
+            <CircleAlert aria-hidden className="size-3.5 shrink-0 text-icon-danger" />
           )}
           <ChevronRight
             aria-hidden
@@ -214,15 +287,34 @@ export function WorkGroup({
       </div>
       <Collapse open={open} id={id}>
         <ul
-          ref={list}
+          ref={long ? scroll : list}
+          onScroll={
+            long
+              ? (e) => {
+                  const el = e.currentTarget;
+                  if (live && el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
+                    setStart(undefined);
+                  else setStart(Math.max(0, offsets.findLastIndex((y) => y <= el.scrollTop) - 6));
+                }
+              : undefined
+          }
+          style={
+            long
+              ? {
+                  maxHeight: 'min(40dvh, 360px)',
+                  overflowY: 'auto',
+                }
+              : undefined
+          }
           className={cn(
-            'mt-0.5 flex flex-col',
+            'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3 [&>li]:shrink-0',
             clipped &&
-              'max-h-48 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
+              'max-h-36 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
           )}
           data-work-list={clipped ? 'clipped' : undefined}
         >
-          {shown.map((entry) =>
+          {long && <li aria-hidden className="shrink-0" style={{ height: offsets[from] }} />}
+          {rows.map((entry) =>
             entry.type === 'hook' ? (
               <li key={entry.key} className={cn('shrink-0', fresh(entry.key) && 'rise-in')}>
                 <HookPart part={entry} />
@@ -238,16 +330,24 @@ export function WorkGroup({
               />
             ),
           )}
+          {long && (
+            <li
+              aria-hidden
+              className="shrink-0"
+              style={{ height: (offsets[shown.length] ?? 0) - (offsets[from + rows.length] ?? 0) }}
+            />
+          )}
         </ul>
       </Collapse>
+      {images.length > 0 && <ToolImageList images={images} compact />}
     </div>
   );
 }
 
 /**
  * 进行中列表只露出最后 LIVE_ROWS 行：高度取这几行的实际高度（有展开的预览时连预览一起，§56），行与预览的高度变化（展开
- * 收起的过渡）、新列进来的行随时跟上；量不到时（没有布局）用 className 里的 max-h-48（每行 24 px）。只在开始或结束裁切、
- * 列表重新挂上时装卸：每次渲染都先清掉高度再量，量的那一下按 max-h-48 排版，有预览时消息流一下子矮下去，贴底的滚动位置被
+ * 收起的过渡）、新列进来的行随时跟上；量不到时（没有布局）用 className 里的 max-h-36（每行 24 px）。只在开始或结束裁切、
+ * 列表重新挂上时装卸：每次渲染都先清掉高度再量，量的那一下按 max-h-36 排版，有预览时消息流一下子矮下去，贴底的滚动位置被
  * 钳到上面，再长回来也回不到底部。露出的行里有用户点开的一行（OPEN_LINE）时，露出的第一行不再跟着往后移，列表往下长：
  * 否则每进来一行，点开的详情就往上推一行，推出这几行时整组一下子矮下去。收起后回到只露出最后几行。返回给列表的 ref。
  */
@@ -372,6 +472,20 @@ function WorkLine({
           ? Globe
           : (SESSION_ICONS[sessionToolKind(entry) as SessionToolKind] ??
             KIND_ICONS[entry.display.kind]);
+  const targetRef = useRef<HTMLElement>(null);
+  const [visibleTarget, setVisibleTarget] = useState<string>();
+  useLayoutEffect(() => {
+    const node = targetRef.current;
+    if (!open || !node || !view.target) return;
+    const measure = () =>
+      setVisibleTarget(
+        node.clientWidth > 0 && node.scrollWidth <= node.clientWidth ? view.target : undefined,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, view.target]);
   const stats = entry.type === 'tool' && view.tone === 'done' ? editStats(entry) : undefined;
   const hasDetail = entry.type !== 'reasoning' || entry.text.trim() !== '';
   // 失败与被拒绝的那条醒目标出：图标用失败色，下面带结果的第一行。
@@ -382,6 +496,7 @@ function WorkLine({
   const thumb = entry.type === 'tool' && !open ? entry.images?.at(-1) : undefined;
   return (
     <li
+      data-find-line={entry.key}
       data-work-line={view.tone}
       data-line-open={open && hasDetail && !preview ? '' : undefined}
       className={cn('shrink-0', entering && 'rise-in')}
@@ -404,32 +519,36 @@ function WorkLine({
             disabled={!hasDetail}
             onClick={() => setOpen(!open)}
             onContextMenu={onContextMenu}
-            className="group/line flex min-h-6 w-full min-w-0 items-center gap-2 rounded-lg text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:focus-ring"
+            className="group/line -mx-1.5 flex min-h-6 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm text-muted-foreground outline-none transition-colors enabled:hover:bg-muted/60 focus-visible:focus-ring"
           >
             <Icon
               aria-hidden
               className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
             />
-            <span className={cn('shrink-0', LINE_TONES[view.tone])}>{view.label}</span>
+            <span className={cn(LINE_LABEL, 'shrink-0')}>{view.label}</span>
             {view.target && (
-              <code className="min-w-0 truncate font-mono text-xs">{view.target}</code>
+              <code
+                ref={targetRef}
+                className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+              >
+                {view.target}
+              </code>
             )}
+            {!view.target && <span className="ml-auto" />}
             {stats && <DiffStat stats={stats} />}
             {view.duration && (
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {view.duration}
               </span>
             )}
+            <LineState tone={view.tone} />
             {hasDetail && (
               <ChevronRight
                 aria-hidden
-                className={cn(
-                  'size-3 shrink-0 opacity-70 transition-transform duration-200 ease-expand',
-                  open && 'rotate-90',
-                )}
+                className={cn(LINE_ARROW, open && 'rotate-90 opacity-75')}
               />
             )}
-            {thumb && <ToolThumb image={thumb} className="ml-auto" />}
+            {thumb && <ToolThumb image={thumb} />}
           </button>
         </Hint>
       )}
@@ -445,14 +564,14 @@ function WorkLine({
               text={entry.text}
               streaming={entry.state === 'streaming'}
               smooth={false}
-              className="border-l-2 border-border pl-3 text-sm text-muted-foreground"
+              className="text-sm text-muted-foreground"
             />
           ) : entry.type === 'raw' ? (
             <pre className="max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
               {formatJson(entry.params).text}
             </pre>
           ) : (
-            <ToolDetails part={entry} root={root} />
+            <ToolDetails part={entry} root={root} visibleTarget={visibleTarget} />
           )}
         </div>
       </Collapse>
@@ -481,7 +600,7 @@ function SessionWorkLine({
 }) {
   const session = view.session;
   return (
-    <div className="flex min-h-6 min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <div className="group/line -mx-1.5 flex min-h-6 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60">
       <button
         type="button"
         aria-expanded={hasDetail ? open : undefined}
@@ -494,7 +613,7 @@ function SessionWorkLine({
           aria-hidden
           className={cn('size-3.5 shrink-0', ICON_TONES[view.tone] ?? 'opacity-85')}
         />
-        <span className={LINE_TONES[view.tone]}>{view.label}</span>
+        <span className={LINE_LABEL}>{view.label}</span>
       </button>
       {session && (
         <SessionLink
@@ -503,6 +622,8 @@ function SessionWorkLine({
           className="min-w-0 truncate text-xs"
         />
       )}
+      <span className="ml-auto" />
+      <LineState tone={view.tone} />
       {hasDetail && (
         <button
           type="button"
@@ -511,14 +632,18 @@ function SessionWorkLine({
           onClick={onToggle}
           className="flex size-4 shrink-0 items-center justify-center rounded-sm outline-none hover:text-foreground"
         >
-          <ChevronRight
-            className={cn(
-              'size-3 opacity-70 transition-transform duration-200 ease-expand',
-              open && 'rotate-90',
-            )}
-          />
+          <ChevronRight className={cn(LINE_ARROW, open && 'rotate-90 opacity-75')} />
         </button>
       )}
     </div>
   );
+}
+
+function LineState({ tone }: { tone: WorkLineView['tone'] }) {
+  if (tone === 'running') return <Spinner className="size-3 shrink-0" />;
+  if (tone === 'awaiting')
+    return (
+      <Clock3 aria-label={t('work.awaiting')} className="size-3.5 shrink-0 text-icon-warning" />
+    );
+  return null;
 }

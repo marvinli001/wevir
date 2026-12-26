@@ -7,11 +7,10 @@
 
 import { ClientClosedError, ConnectionLostError } from '@wevir/client-sdk';
 import type { ChannelPost, UserImagePart } from '@wevir/protocol';
-import * as Clipboard from 'expo-clipboard';
+
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionSheetIOS,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -30,7 +29,7 @@ import { ChatPost, PostView, TypingBubble } from '../../components/bot-cards';
 import { botPose, botStateColor, GroupAvatar } from '../../components/bot-row';
 import { Composer } from '../../components/composer';
 import { HeaderButton } from '../../components/header-button';
-import { useActionSheet } from '../../components/sheets';
+import { useMessageActions } from '../../components/message-actions';
 import { Icon } from '../../components/ui';
 import { joinNames, locale, type MessageKey, t } from '../../i18n';
 import {
@@ -142,7 +141,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const [reply, setReply] = useState<ChannelPost>();
   const [scrollTarget, setScrollTarget] = useState<string>();
   const [highlighted, setHighlighted] = useState<string>();
-  const [actionSheet, showActions] = useActionSheet();
+
   const locatedSeq = useRef<number | undefined>(undefined);
   const scrollRetry = useRef<ReturnType<typeof setTimeout>>(undefined);
   const insets = useSafeAreaInsets();
@@ -240,6 +239,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
 
   const group = bot.kind === 'group';
   const access = useBotAccess(bot.key);
+  const messages = useMessageActions(access.canWrite && access.online ? draftKey : undefined);
   const chat = access.chat && !group;
   const [error, setError] = useState<MessageKey>();
   // Android 的系统相册与相机是另一个 Activity：选照片时 App 进了后台、连接断开，等这台电脑重新连上（最多 15 秒）再传。
@@ -420,42 +420,29 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const menu = (post: BotPost) => {
     const source = timeline.posts.find((p) => p.id === post.sourceId);
     if (source === undefined) return;
-    const actions = [
-      ...(access.canWrite
-        ? [
-            { label: t('bot.reply'), onPress: () => setReply(source) },
-            ...BOT_REACTIONS.map((emoji) => ({
-              label: emoji,
-              onPress: () => void react(post, emoji),
-            })),
-          ]
-        : []),
-      {
-        label: t('bot.copy'),
-        onPress: () => {
-          void Clipboard.setStringAsync(
-            source.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
-          ).catch(() => setError('bot.actionFailed'));
-        },
-      },
-    ];
-    if (Platform.OS === 'ios')
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: [...actions.map((action) => action.label), t('add.cancel')],
-          cancelButtonIndex: actions.length,
-          userInterfaceStyle: theme.dark ? 'dark' : 'light',
-        },
-        (index) => actions[index]?.onPress(),
-      );
-    else showActions(actions);
+    const text = source.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    messages.menu(
+      text,
+      [
+        ...(access.canWrite
+          ? [
+              { label: t('bot.reply'), onPress: () => setReply(source) },
+              ...BOT_REACTIONS.map((emoji) => ({
+                label: emoji,
+                onPress: () => void react(post, emoji),
+              })),
+            ]
+          : []),
+      ],
+      post.author === 'user',
+    );
   };
   const stateColor = botStateColor(theme, bot.state);
   const bottom = keyboard > 0 ? 8 : Math.max(insets.bottom, 8);
 
   return (
     <>
-      {actionSheet}
+      {messages.element}
       <Stack.Screen options={{ title: bot.name }} />
       <HeaderButton
         sf="slider.horizontal.3"
@@ -593,6 +580,13 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
               ) : (
                 <View style={styles.post}>
                   <PostView
+                    {...(item.post.card.kind === 'text' &&
+                      item.post.author !== 'host' && {
+                        onLongPress: () => {
+                          if (item.post.card.kind === 'text')
+                            messages.menu(item.post.card.text, [], item.post.author === 'user');
+                        },
+                      })}
                     compactThread={chat}
                     post={item.post}
                     now={now}

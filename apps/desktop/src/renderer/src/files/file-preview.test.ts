@@ -80,6 +80,37 @@ describe('parseDelimitedPreview（T3）', () => {
     });
   });
 
+  it('CSV 识别分号、不齐的行、引号与小数逗号，不改变 TSV', () => {
+    expect(filePreviewDelimiter({ name: 'data.csv', mimeType: 'application/vnd.ms-excel' })).toBe(
+      ',',
+    );
+    expect(parseDelimitedPreview('name;qty;price\nTea;2\nCoffee;3;4,50', ',').rows).toEqual([
+      ['name', 'qty', 'price'],
+      ['Tea', '2'],
+      ['Coffee', '3', '4,50'],
+    ]);
+    expect(parseDelimitedPreview('Mass, kg;"Notes"\n3,5;"x;\n""y"""', ',').rows[1]).toEqual([
+      '3,5',
+      'x;\n"y"',
+    ]);
+    expect(parseDelimitedPreview('name,notes\nAda,"a;b;c"', ',').rows[1]).toEqual(['Ada', 'a;b;c']);
+    expect(parseDelimitedPreview('a;b\tc', '\t').rows).toEqual([['a;b', 'c']]);
+  });
+
+  it('仅独占首行的 sep=; 是指令，允许 BOM、空行和混合大小写', () => {
+    for (const line of ['SeP=;', '"SEP=;"']) {
+      expect(
+        parseDelimitedPreview(`\ufeff\r\n\n${line}\r\na,b,c\n1,2,3`, ',').rows.slice(1),
+      ).toEqual([['a,b,c'], ['1,2,3']]);
+    }
+    expect(parseDelimitedPreview('"sep=;",price\nTea,2', ',').rows[1]).toEqual(['Tea', '2']);
+    const prefix = 'a'.repeat(1999);
+    expect(parseDelimitedPreview(`${prefix}🐱,b`, ',')).toEqual({
+      rows: [[prefix, 'b']],
+      truncated: true,
+    });
+  });
+
   it('超过 100 行、30 列时截断', () => {
     const wide = Array.from({ length: 31 }, (_, index) => `c${index}`).join(',');
     expect(parseDelimitedPreview(wide, ',')).toMatchObject({ truncated: true });

@@ -16,6 +16,7 @@ import {
   type SessionId,
   type TurnId,
   type WevirEvent,
+  workGroupKey,
 } from '@wevir/protocol';
 import { EchoAdapter } from '@wevir/runtime-adapter/echo';
 import { FileSecretStore, type Storage } from '@wevir/storage';
@@ -27,7 +28,7 @@ import { createHostMethods, type HostMethods } from './host-methods.js';
 import { InvalidResultError } from './rpc-connection.js';
 import { HostRpcServer, type HostRpcServerOptions } from './rpc-server.js';
 import { SessionManager } from './session-manager.js';
-import { useStorages, useTempDir } from './test-utils.js';
+import { ev, useStorages, useTempDir } from './test-utils.js';
 
 const TOKEN = 'token-0123456789abcdefghijklmnopqrstuvwxyz';
 const HOST_ID: HostId = 'hst_01JA2B3C4D5E6F7G8H9JKMNPQR';
@@ -83,7 +84,13 @@ async function startHost(
   const onError = (error: unknown) => errors.push(error);
   const events = new EventStore({ storage, deltaWindowMs: 5, onError });
   const adapter = new EchoAdapter({ stepDelayMs: 1 });
-  const manager = new SessionManager({ storage, events, adapter, onError });
+  const manager = new SessionManager({
+    storage,
+    events,
+    adapter,
+    onError,
+    workGroupInstructions: '写摘要',
+  });
   const secrets = new FileSecretStore(dataDir);
   const { methods: overrides, ...serverOptions } = options;
   const methods = {
@@ -98,6 +105,7 @@ async function startHost(
     events,
     methods,
     onError,
+    workGroupSummaries: manager.workGroupSummaries,
     ...serverOptions,
   });
   const url = await server.listen();
@@ -806,6 +814,41 @@ describe('子会话（R4）', () => {
 });
 
 describe('events.subscribe', () => {
+  it('工作组摘要只推给订阅会话的新连接，命中缓存不再次生成，不推进事件序号', async () => {
+    const h = await startHost();
+    const client = await readyClient(h);
+    const sessionId = await createSession(h, client);
+    const other = await readyClient(h, desktop);
+    const old = await RpcClient.connect(h.url);
+    await old.hello({ ...cli, clientId: 'old' }, { protocolVersion: '0.204.0' });
+    await subscribe(old, sessionId);
+    await subscribe(client, sessionId);
+    const summary = '排查登录令牌过期问题';
+    const generateTitle = vi.fn(async () => JSON.stringify({ summary }));
+    Object.assign(h.adapter, { generateTitle });
+    h.events.appendMany(sessionId, [ev.toolStarted('cmd'), ev.toolFinished('cmd', 'completed')]);
+    const seq = h.storage.events.lastSeq(sessionId);
+    const toolCallIds = ['cmd'];
+    const segmentKey = await workGroupKey(toolCallIds);
+    const params = { sessionId, segments: [{ toolCallIds, segmentKey }], generate: true };
+    expect(await other.request('session.workGroupSummaries', params)).toEqual({
+      summaries: {},
+      pending: [segmentKey],
+    });
+    const updated = (frame: Frame) => frame.method === 'session.workGroupSummaryUpdated';
+    expect((await client.waitFor(updated)).params).toEqual({ sessionId, segmentKey, summary });
+    for (const peer of [old, other]) {
+      await peer.request('session.get', { sessionId });
+      expect(peer.frames.some(updated)).toBe(false);
+    }
+    expect(await client.request('session.workGroupSummaries', params)).toEqual({
+      summaries: { [segmentKey]: summary },
+      pending: [],
+    });
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+    expect(h.storage.events.lastSeq(sessionId)).toBe(seq);
+  });
+
   it('先补发再实时：补发过程中并发写入的事件不丢不重、按 seq 连续，响应先于第一条事件', async () => {
     const h = await startHost({ replayBatchSize: 16 });
     const client = await readyClient(h);

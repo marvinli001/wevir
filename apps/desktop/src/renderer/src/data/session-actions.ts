@@ -1,5 +1,5 @@
 // 会话行的动作（U34，0.23.0 起；右键菜单补全后）：改名、归档与删除经 Host（`session.rename`、`session.archive`、`session.delete`），
-// 分支经 `session.fork`，置顶与未读只记在本机。左栏的行（悬停的按钮与右键菜单）、斜杠命令与设置 → 已归档共用这里。改名与删除
+// 分支经 `session.fork`，置顶与未读只记在本机。左栏的会话菜单、斜杠命令与设置 → 已归档共用这里。改名与删除
 // 的对话框由 `requestRename`、`requestDelete` 打开（rename-dialog.tsx、delete-session-dialog.tsx 挂在根上）。
 
 import { hostSupports, type WevirClient } from '@wevir/client-sdk';
@@ -317,7 +317,7 @@ export async function deleteSessionPermanently(
   };
 }
 
-// ── 行上的动作（右键菜单与悬停的按钮共用） ──────────────────────────
+// ── 会话菜单的动作 ──────────────────────────
 
 type ActionFailure = 'session.archiveFailed' | 'message.branchFailed' | 'session.moveFailed';
 

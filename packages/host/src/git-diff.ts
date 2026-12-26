@@ -721,6 +721,7 @@ async function prepareReviewIndex(repo: RepoInfo): Promise<ReviewIndex> {
 // ── 读 diff ─────────────────────────────────────────────────────────
 
 export interface DiffRange {
+  ignoreWhitespace?: boolean;
   /** 旧的一侧：提交或树。 */
   from: string;
   /** 新的一侧的提交；省略时是工作树（含未跟踪文件），`cached` 时是暂存区。 */
@@ -755,10 +756,23 @@ export async function readRange(repo: RepoInfo, range: DiffRange): Promise<DiffP
     const options = env ? { env } : {};
     const { numstat, nameStatus } = splitRawNumstat(
       // 一次跑出两份，上限也按两份算。
-      await gitText(repo, ['diff', '--raw', '--numstat', '-z', ...DIFF_ARGS, ...revs, '--'], {
-        ...options,
-        maxBytes: LIST_MAX_BYTES * 2,
-      }),
+      await gitText(
+        repo,
+        [
+          'diff',
+          '--raw',
+          '--numstat',
+          '-z',
+          ...DIFF_ARGS,
+          ...(range.ignoreWhitespace ? ['-w'] : []),
+          ...revs,
+          '--',
+        ],
+        {
+          ...options,
+          maxBytes: LIST_MAX_BYTES * 2,
+        },
+      ),
     );
     const statuses = parseNameStatus(nameStatus);
     const entries = parseNumstat(numstat).filter((entry) => range.keep?.(entry) ?? true);
@@ -781,11 +795,15 @@ export async function readRange(repo: RepoInfo, range: DiffRange): Promise<DiffP
 
     let patch = '';
     if (entries.length > 0) {
-      const result = await git(repo, ['diff', '--patch', ...DIFF_ARGS, ...revs, '--'], {
-        ...options,
-        maxBytes: PATCH_READ_MAX_BYTES,
-        overflow: 'truncate',
-      });
+      const result = await git(
+        repo,
+        ['diff', '--patch', ...DIFF_ARGS, ...(range.ignoreWhitespace ? ['-w'] : []), ...revs, '--'],
+        {
+          ...options,
+          maxBytes: PATCH_READ_MAX_BYTES,
+          overflow: 'truncate',
+        },
+      );
       patch = selectChunks(result.stdout.toString('utf8'), result.truncated, files);
     }
     const truncated =
@@ -854,13 +872,16 @@ export function shared(
 }
 
 /** `uncommitted`：工作树加暂存区对 HEAD（还没有提交时对空树），含未跟踪文件。 */
-export function readUncommitted(dir: string): Promise<WorkspaceDiffResult> {
-  return shared(`uncommitted\0${dir}`, async () => {
+export function readUncommitted(
+  dir: string,
+  ignoreWhitespace = false,
+): Promise<WorkspaceDiffResult> {
+  return shared(`uncommitted\0${dir}\0${ignoreWhitespace}`, async () => {
     const repo = await repoInfo(dir);
     if (!repo) return NOT_REPO;
     try {
       const base = repo.head ?? (await emptyTree(repo));
-      const diff = await readRange(repo, { from: base });
+      const diff = await readRange(repo, { ignoreWhitespace, from: base });
       return { repo: true, base, ...branchOf(repo), ...diff };
     } catch {
       return NOT_REPO;
@@ -869,13 +890,13 @@ export function readUncommitted(dir: string): Promise<WorkspaceDiffResult> {
 }
 
 /** `staged`（0.67.0）：暂存区对 HEAD（还没有提交时对空树），不含未跟踪文件。 */
-export function readStaged(dir: string): Promise<WorkspaceDiffResult> {
-  return shared(`staged\0${dir}`, async () => {
+export function readStaged(dir: string, ignoreWhitespace = false): Promise<WorkspaceDiffResult> {
+  return shared(`staged\0${dir}\0${ignoreWhitespace}`, async () => {
     const repo = await repoInfo(dir);
     if (!repo) return NOT_REPO;
     try {
       const base = repo.head ?? (await emptyTree(repo));
-      const diff = await readRange(repo, { from: base, cached: true });
+      const diff = await readRange(repo, { ignoreWhitespace, from: base, cached: true });
       return { repo: true, base, ...branchOf(repo), ...diff };
     } catch {
       return NOT_REPO;
@@ -884,13 +905,13 @@ export function readStaged(dir: string): Promise<WorkspaceDiffResult> {
 }
 
 /** `branch`：工作树对默认分支与 HEAD 的 merge-base。找不到默认分支或没有共同的提交时同 `uncommitted`。 */
-export function readBranch(dir: string): Promise<WorkspaceDiffResult> {
-  return shared(`branch\0${dir}`, async () => {
+export function readBranch(dir: string, ignoreWhitespace = false): Promise<WorkspaceDiffResult> {
+  return shared(`branch\0${dir}\0${ignoreWhitespace}`, async () => {
     const repo = await repoInfo(dir);
     if (!repo) return NOT_REPO;
     try {
       const { base, baseRef } = await branchBase(repo);
-      const diff = await readRange(repo, { from: base });
+      const diff = await readRange(repo, { ignoreWhitespace, from: base });
       return {
         repo: true,
         base,

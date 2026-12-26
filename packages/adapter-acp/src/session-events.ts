@@ -15,6 +15,7 @@ import {
 import {
   type AcpRawReason,
   type AcpSessionNotification,
+  isCount,
   mapAcpUpdate,
   rawEvent,
 } from './acp-mapping.js';
@@ -45,6 +46,8 @@ export class SessionEventQueue {
   readonly #chunks: ChunkStream | undefined;
   readonly #warnOnce: WarnOnce;
   #inTurn = false;
+  #contextUsed?: number;
+  #contextSize?: number;
   /** 本回合最近一个写待办的工具调用（`tools.isPlanTool`），ACP `plan` 记在它上面。 */
   #planToolCallId: string | undefined;
   #planSeq = 0;
@@ -87,6 +90,32 @@ export class SessionEventQueue {
 
   acpUpdate(notification: AcpSessionNotification): void {
     const kind = notification.update.sessionUpdate;
+    if (this.#v2 && kind === 'usage_update') {
+      const { used, size } = notification.update;
+      // v2 的省略字段保持原值，null 清除。坏补丁走原有的 raw 诊断，不改缓存。
+      if ((used == null || isCount(used)) && (size == null || isCount(size))) {
+        if (used === undefined && size === undefined) return;
+        if (used !== undefined) this.#contextUsed = used ?? undefined;
+        if (size !== undefined) this.#contextSize = size ?? undefined;
+        if (this.#contextUsed === undefined || this.#contextSize === undefined) return;
+        notification = {
+          ...notification,
+          update: { ...notification.update, used: this.#contextUsed, size: this.#contextSize },
+        };
+      }
+    }
+    if (this.#v2 && kind === 'compaction_update' && notification.update.status == null) {
+      const { compactionId, status } = notification.update;
+      if (typeof compactionId === 'string' && compactionId !== '') {
+        const id = `${this.engineSessionId}:${compactionId}`;
+        if (status === undefined && this.#compactions.has(id)) return;
+        if (status === null) this.#compactions.delete(id);
+        notification = {
+          ...notification,
+          update: { ...notification.update, status: 'in_progress' },
+        };
+      }
+    }
     if (this.#v2 && (kind === 'agent_message' || kind === 'agent_thought')) {
       if (!this.#inTurn) this.#outsideTurn(notification);
       else this.#snapshot(notification, kind === 'agent_message' ? 'text' : 'reasoning');

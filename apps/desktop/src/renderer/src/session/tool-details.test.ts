@@ -103,3 +103,41 @@ describe('ToolDetails', () => {
     expect(standalone).toContain('https://uiarc.dev/tabs');
   });
 });
+
+it('结构化参数只省略完整可见的单行目标，链接仅限网页', () => {
+  const show = (input: unknown) =>
+    renderToStaticMarkup(
+      createElement(ToolDetails, {
+        visibleTarget: 'match',
+        part: command({ toolName: 'find', display: { kind: 'search' }, input }),
+      }),
+    );
+  const html = show({
+    query: 'match',
+    url: 'https://example.com',
+    path: 'file:///tmp',
+    nested: [1, 2],
+    body: 'match\nmore',
+  });
+  expect(html).not.toContain('>query<');
+  expect(html).toContain('[1,2]');
+  expect(html).toContain('match\nmore');
+  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(show({ $truncated: true, preview: 'raw', originalLength: 80 })).toContain('<pre');
+  expect(show('raw')).toContain('<pre');
+});
+
+it('大输出按字符折叠，保留复制按钮并标注字节和超大警示', () => {
+  const show = (text: string) =>
+    renderToStaticMarkup(
+      createElement(ToolDetails, { part: command({ output: { text, truncated: false } }) }),
+    );
+  expect(show('x'.repeat(7999) + '尾')).toContain('尾');
+  const html = show('😀'.repeat(2000) + 'x'.repeat(6001));
+  expect(html).toContain('😀'.repeat(2000));
+  expect(html).not.toContain('xxx');
+  expect(html).toContain('14 KB');
+  expect(html.match(/data-action="copy-message"/g)).toHaveLength(2);
+  expect(show('x'.repeat(50000))).not.toContain('lucide-triangle-alert');
+  expect(show('x'.repeat(50001))).toContain('lucide-triangle-alert');
+});

@@ -141,6 +141,8 @@ export interface AcpRouteCodec {
    * 它实际要跑的模型，github/copilot-cli#5363；T3 Code #35199）。会话中换模型照常只在值不同时写。
    */
   readonly alwaysSetModel?: boolean;
+  /** 动态目录可能落后于服务端，未列出的模型交给运行体校验（Antigravity）。 */
+  readonly allowUnlistedModel?: boolean;
   /**
    * `SessionConfig` 的 Provider 与模型 → 模型选项的值。undefined 表示用引擎会话当前的模型，不换（Grok 的 `grok-build`：
    * CLI 的产品名，不是模型 ID）。

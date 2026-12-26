@@ -199,6 +199,31 @@ describe('CursorTurnMapper（回放 test-fixtures/updates.ts）', () => {
     ]);
   });
 
+  it('空路径不写入展示，单一失败原因提取文字，复合错误保留详情', () => {
+    const failed = (error: unknown) =>
+      replay([
+        {
+          type: 'tool-call-completed',
+          callId: 'edit',
+          modelCallId: 'm',
+          toolCall: { type: 'edit', args: { path: ' ' }, result: { status: 'error', error } },
+        } as InteractionUpdate,
+      ]).events;
+    for (const key of ['message', 'errorMessage', 'error']) {
+      const events = failed({ [key]: 'File not found', path: 'x' });
+      expect(events[0]).toMatchObject({ type: 'tool.started', display: { kind: 'edit' } });
+      expect(events[0]).not.toHaveProperty('display.paths');
+      expect(events[1]).toMatchObject({
+        type: 'tool.finished',
+        status: 'failed',
+        output: 'File not found',
+      });
+    }
+    expect(failed({ message: 'File not found', code: 'ENOENT' })[1]).toMatchObject({
+      output: expect.stringContaining('ENOENT'),
+    });
+  });
+
   it('命令退出码非零算失败并带上退出码；MCP 结果里的图片交给 tool.finished.images', () => {
     const { events } = replay([
       {

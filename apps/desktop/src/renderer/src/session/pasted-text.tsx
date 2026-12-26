@@ -1,3 +1,5 @@
+import { citationOf } from './citation';
+import { useTranscriptSessionId } from './fold-state';
 // 粘贴的大段文字（0.90.0，规则在 composer-pastes.ts）的界面，照 Codex 桌面端：输入框上方附件条里的卡片（开头几个字与“粘贴的文本”），
 // 消息上方的一行胶囊，点开看原文。附件条是一行，放不下时横向滚动，竖着的滚轮也能左右滑。
 
@@ -117,7 +119,10 @@ export function ComposerPasteChip({
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const label = t('transcript.pastedText', { lines: lineCount(text) });
+  const cite = citationOf(text);
+  const label = cite
+    ? cite.comment || t('desk.comment')
+    : t('transcript.pastedText', { lines: lineCount(text) });
   return (
     <div className="relative h-14 w-56 shrink-0" data-testid="composer-paste">
       <Button
@@ -132,7 +137,9 @@ export function ComposerPasteChip({
           <ScanText aria-hidden className="size-4.5" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-foreground">{pastePreview(text)}</span>
+          <span className="truncate text-sm font-medium text-foreground">
+            {pastePreview(cite?.text ?? text)}
+          </span>
           <span className="truncate text-xs text-muted-foreground">{label}</span>
         </span>
       </Button>
@@ -153,6 +160,7 @@ export function MessagePastes({
   texts: readonly string[];
   className?: string | undefined;
 }) {
+  const session = useTranscriptSessionId();
   const [open, setOpen] = useState<string>();
   return (
     <div
@@ -166,13 +174,25 @@ export function MessagePastes({
           // biome-ignore lint/suspicious/noArrayIndexKey: 段落的顺序与内容不变
           key={index}
           type="button"
-          onClick={() => setOpen(text)}
+          onClick={() => {
+            const cite = citationOf(text);
+            if (!cite || !session) return setOpen(text);
+            const handled = !window.dispatchEvent(
+              new CustomEvent('wevir-citation', { cancelable: true, detail: { session, ...cite } }),
+            );
+            if (!handled) setOpen(text);
+          }}
+          title={text}
           aria-label={`${pastePreview(text)} · ${t('transcript.pastedText', { lines: lineCount(text) })}`}
           className="max-w-60 gap-1.5 px-2 text-xs"
           data-pasted-block=""
         >
           <ScanText aria-hidden className="size-3.5 shrink-0" />
-          <span className="min-w-0 truncate">{pastePreview(text)}</span>
+          <span className="min-w-0 truncate">
+            {citationOf(text)
+              ? `↗ ${citationOf(text)?.comment || citationOf(text)?.text}`
+              : pastePreview(text)}
+          </span>
         </Button>
       ))}
       <PastedTextPreview text={open} onClose={() => setOpen(undefined)} />

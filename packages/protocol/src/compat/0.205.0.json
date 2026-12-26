@@ -1,0 +1,36 @@
+{
+  "protocolVersion": "0.205.0",
+  "methods": {
+    "session.workGroupSummaries": {
+      "params": [
+        {
+          "sessionId": "ses_01JA2B3C4D5E6F7G8H9JKMNPQR",
+          "segments": [
+            {
+              "segmentKey": "0eab8a0a3380abf4",
+              "toolCallIds": ["a", "b"]
+            }
+          ],
+          "generate": true
+        }
+      ],
+      "result": [
+        {
+          "summaries": {},
+          "pending": ["0eab8a0a3380abf4"]
+        }
+      ]
+    }
+  },
+  "notifications": {
+    "session.workGroupSummaryUpdated": [
+      {
+        "sessionId": "ses_01JA2B3C4D5E6F7G8H9JKMNPQR",
+        "segmentKey": "0eab8a0a3380abf4",
+        "summary": "排查登录令牌过期问题"
+      }
+    ]
+  },
+  "events": [],
+  "errors": []
+}

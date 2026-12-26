@@ -95,6 +95,19 @@ createInterface({ input: process.stdin }).on('line', (line) => {
           options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
         } });
       }
+      if (prompt[0].text === 'patches') {
+        update(sessionId, 'usage_update', { size: 100 });
+        update(sessionId, 'usage_update', { used: 30 });
+        update(sessionId, 'usage_update', { size: null });
+        update(sessionId, 'usage_update', { used: 40 });
+        update(sessionId, 'usage_update', { size: 200 });
+        update(sessionId, 'usage_update', { cost: {amount:1,currency:'USD'} });
+        update(sessionId, 'compaction_update', { compactionId:'one' });
+        update(sessionId, 'compaction_update', { compactionId:'one', status:'completed' });
+        update(sessionId, 'compaction_update', { compactionId:'one',summary:[] });
+        update(sessionId, 'token_usage', { model:'large', usage:{inputTokens:100,outputTokens:5,cachedReadTokens:30,totalTokens:105} });
+        idle(sessionId, 'end_turn',{usage:{inputTokens:100,outputTokens:5,totalTokens:105}});
+      }
       if (prompt[0].text === 'snapshot') {
         update(sessionId, 'agent_message_chunk', { messageId: 'm1', content: { type: 'text', text: 'draft' } });
         update(sessionId, 'tool_call_update', { toolCallId: 't1', title: 'Lookup', status: 'completed' });
@@ -253,6 +266,31 @@ it.each(['retry', 'retry-version', 'legacy-2'] as const)(
     expect(calls).toContainEqual(expect.objectContaining({ method: 'session/load' }));
   },
 );
+
+it('merges v2 usage and compaction patches and prefers model calls over duplicate prompt totals', async () => {
+  const adapter = setup('v2');
+  const { engineSessionId: id } = await adapter.createSession(config);
+  const events = adapter.subscribe(id)[Symbol.asyncIterator]();
+  await send(adapter, id, 'patches');
+  const turn = (await collectTurn(events)).filter(
+    (event) => event.type !== 'engine.raw' || event.kind !== 'state_update',
+  );
+  expect(turn).toMatchObject([
+    { type: 'usage.updated', contextUsed: 30, contextSize: 100 },
+    { type: 'usage.updated', contextUsed: 40, contextSize: 200 },
+    { type: 'context.compacting' },
+    { type: 'context.compacted' },
+    {
+      type: 'usage.recorded',
+      granularity: 'request',
+      model: 'large',
+      inputTokens: 70,
+      outputTokens: 5,
+      cacheReadTokens: 30,
+    },
+    { type: 'turn.settled' },
+  ]);
+});
 
 it('negotiates v2 session, model, authentication and MCP request shapes', async () => {
   const adapter = setup('v2');

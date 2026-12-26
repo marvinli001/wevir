@@ -4,6 +4,7 @@ import path from 'node:path';
 import { openDatabase } from '@wevir/storage';
 import { afterEach, describe, expect, it } from 'vitest';
 import { antigravitySessionDatabase } from './step-usage.js';
+import { message } from './test-fixtures/step-db.js';
 import { watchAntigravityPromptOutcome } from './turn-outcome.js';
 
 const directories: string[] = [];
@@ -72,6 +73,73 @@ describe('Antigravity prompt outcome', () => {
       const check = f.watch();
       f.add(17, text);
       expect(check({ stopReason: 'end_turn' })).toMatchObject(expected);
+    }
+  });
+
+  it('读取 1.5 状态、数字前缀与 JSON，不把 protobuf 尾部当说明', () => {
+    const f = fixture();
+    for (const [text, code, detail] of [
+      ['Error 502, Message: Proxy down, Status: 502 Bad Gateway', 502, 'Proxy down'],
+      ['\u0012D402 (code 402): Credits required\u001aHTTP 402', 402, 'Credits required'],
+      ['NOT_FOUND (code 404): Missing\u001aHTTP 404', 404, 'Missing'],
+      ['HTTP 403\n{"error":{"code":403,"message":"Denied"}}', 403, 'Denied'],
+    ] as const) {
+      const check = f.watch();
+      f.add(17, text);
+      const outcome = check({ stopReason: 'end_turn' });
+      expect(outcome).toMatchObject({ code, message: detail });
+      expect(outcome).not.toHaveProperty('usageLimit');
+    }
+    const check = f.watch();
+    f.add(17, 'RESOURCE_EXHAUSTED (code 429): Too many requests. Resets in 4m42s.');
+    const now = Date.now();
+    expect(
+      Date.parse(check({ stopReason: 'end_turn' })?.usageLimit?.resetsAt ?? ''),
+    ).toBeGreaterThanOrEqual(now + 282000);
+    const quota = f.watch();
+    f.add(
+      17,
+      '{"error":{"code":429,"message":"quota","details":[{"reason":"QUOTA_EXHAUSTED","quotaResetTimeStamp":"2027-01-01T00:00:00Z"}]}}',
+    );
+    expect(quota({ stopReason: 'end_turn' })).toMatchObject({
+      code: 429,
+      usageLimit: { resetsAt: '2027-01-01T00:00:00Z' },
+    });
+  });
+
+  it('只判定已完成且没有工具调用的空白回答', () => {
+    const f = fixture();
+    const db = openDatabase(f.file);
+    try {
+      db.exec(
+        'CREATE TABLE steps(idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB)',
+      );
+      const blank = message([[1, ' \n\t']]);
+      for (const [status, format, payload, failed] of [
+        [3, 0, blank, true],
+        [
+          3,
+          0,
+          message([
+            [1, ' '],
+            [7, 'call'],
+          ]),
+          false,
+        ],
+        [3, 0, message([[2, 'thought']]), false],
+        [3, 0, message([[1, 'answer']]), false],
+        [2, 0, blank, false],
+        [3, 1, blank, false],
+      ] as const) {
+        const check = f.watch();
+        db.prepare(
+          'INSERT INTO steps(step_type,status,step_format,step_payload) VALUES (15,?,?,?)',
+        ).run(status, format, message([[20, payload]]));
+        expect(check({ stopReason: 'end_turn' })?.type).toBe(failed ? 'turn.failed' : undefined);
+        expect(check({ stopReason: 'cancelled' })).toBeUndefined();
+      }
+    } finally {
+      db.close();
     }
   });
 

@@ -10,8 +10,10 @@ import { preventSleepPref } from '@/data/prevent-sleep';
 import { filePrefs, preferredEditor, useEditors } from '@/files/files-store';
 import { describe, useCan, useHostConnection } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
+import { holdQuit, quickChat } from '@/layout/desk-nav';
 import { layoutPrefs, OPTIONAL_RAIL_CARDS, setRailCardEnabled } from '@/layout/layout-state';
-import { capabilities } from '@/platform/platform';
+import { IS_MAC as macDesktop } from '@/lib/shortcuts';
+import { capabilities, platformApi as desktopApi } from '@/platform/platform';
 import { composerPrefs, type SendShortcut, sendKeyLabel } from '@/session/composer-prefs';
 import {
   PERMISSION_META,
@@ -53,12 +55,18 @@ export function GeneralSettings() {
   // 输入建议（0.53.0）：Host 声明了 `prompt_suggestions` 才有这一行。
   const suggestionsSupported =
     view.status === 'connected' && hostSupports(view.hello.features, 'prompt_suggestions');
+  const hold = holdQuit.use(),
+    quick = quickChat.use();
   const composer = composerPrefs.use();
   const editors = useEditors();
   const preferred = preferredEditor(editors, filePrefs.use().editor);
   // 离开后回顾（0.54.0）：Host 能生成（有 `session_recap`）时才有这一行。
   const recapAvailable =
     supported && view.status === 'connected' && hostSupports(view.hello.features, 'session_recap');
+  const summariesAvailable =
+    supported &&
+    view.status === 'connected' &&
+    hostSupports(view.hello.features, 'work_group_summaries');
   // 跨引擎的规则文件（0.68.0）：Host 声明了 `rule_files` 才有这一行。
   const insightsAvailable =
     supported &&
@@ -121,6 +129,26 @@ export function GeneralSettings() {
           <NoticeBanner notice={{ tone: 'info', text: t('settings.readOnly') }} className="mb-3" />
         )}
         <div className={LIST_CARD}>
+          {desktopApi().windowPreferences && macDesktop && (
+            <SettingsRow
+              title={t('desk.quit')}
+              control={
+                <Switch checked={hold} label={t('desk.quit')} onChange={(v) => holdQuit.set(v)} />
+              }
+            />
+          )}
+          {desktopApi().windowPreferences && (
+            <SettingsRow
+              title={`${t('sidebar.newSession')} · ${macDesktop ? '⌥⌘Space' : 'Ctrl+Alt+Space'}`}
+              control={
+                <Switch
+                  checked={quick}
+                  label={t('sidebar.newSession')}
+                  onChange={(v) => quickChat.set(v)}
+                />
+              }
+            />
+          )}
           <SettingsRow
             title={t('settings.appearance.language')}
             data-setting="language"
@@ -182,6 +210,23 @@ export function GeneralSettings() {
                   label={t('settings.chat.recap')}
                   disabled={rowDisabled('sessionRecap')}
                   onChange={(sessionRecap) => void save({ sessionRecap }, 'sessionRecap')}
+                />
+              }
+            />
+          )}
+          {summariesAvailable && (
+            <SettingsRow
+              title={t('settings.chat.workGroupSummaries')}
+              description={rowDescription('workGroupSummaries')}
+              data-setting="workGroupSummaries"
+              control={
+                <Switch
+                  checked={settings.workGroupSummaries !== false}
+                  label={t('settings.chat.workGroupSummaries')}
+                  disabled={rowDisabled('workGroupSummaries')}
+                  onChange={(workGroupSummaries) =>
+                    void save({ workGroupSummaries }, 'workGroupSummaries')
+                  }
                 />
               }
             />

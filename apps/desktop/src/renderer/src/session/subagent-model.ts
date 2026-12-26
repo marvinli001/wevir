@@ -5,12 +5,25 @@
 import type { ChatPart, Transcript } from '@wevir/client-sdk';
 import type { ApprovalRequest, SubagentStatus, SubagentSummary } from '@wevir/protocol';
 import { t } from '@/i18n';
+import { relativeToRoot } from './tool-model';
 
 export type EndedStatus = Exclude<SubagentStatus, 'running'>;
 
 /** 显示用的标题：Host 给的标题（兜底标题或生成的标题），没有时用昵称，再没有就是“子智能体”。 */
 export function subagentTitle(summary: Pick<SubagentSummary, 'title' | 'nickname'>): string {
   return summary.title.trim() || summary.nickname?.trim() || t('subagent.untitled');
+}
+
+export function subagentActivity(
+  activity: SubagentSummary['currentActivity'],
+  root?: string,
+): { label: string; target?: string } {
+  if (!activity) return { label: t('subagent.status.running') };
+  const { kind, target, toolName } = activity;
+  if (kind === 'thinking') return { label: t('work.thinking') };
+  if (kind === 'writing') return { label: t('agentStatus.writing') };
+  const label = t(`work.running.${kind === 'image' ? 'unknown' : kind}`);
+  return { label, target: target ? relativeToRoot(target, root) : toolName };
 }
 
 const ENDED_MARKERS = {

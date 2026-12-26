@@ -1,3 +1,10 @@
+import { ListFilter } from 'lucide-react';
+import {
+  Popover as Filter,
+  PopoverContent as FilterBody,
+  PopoverTrigger as FilterTrigger,
+} from '@/components/ui/popover';
+import { ReviewTree, reviewPrefs, testPath } from './review-tree';
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/web/src/components/DiffPanel.tsx
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8
@@ -317,7 +324,9 @@ function SessionChanges({
     source?.kind === 'turn' ? turns.find((turn) => turn.turnId === source.turnId) : undefined;
   const running = sessionState === 'running' || sessionState === 'awaiting_approval';
   const live = source?.kind === 'turn' ? sourceTurn?.live === true && running : running;
+  const filters = reviewPrefs.use();
   const diff = useWorkspaceDiff(workspaceId, sessionId, source, {
+    ignoreWhitespace: filters.whitespace,
     refreshKey: `${refreshKey}:${gitKey}`,
     live,
     ...(folder !== undefined && { folder }),
@@ -355,8 +364,11 @@ function SessionChanges({
     [result?.patch, theme],
   );
   const entries = useMemo(
-    () => (renderable?.kind === 'files' ? renderable.files.map(fileEntry) : []),
-    [renderable],
+    () =>
+      renderable?.kind === 'files'
+        ? renderable.files.map(fileEntry).filter((e) => !filters.tests || !testPath(e.path))
+        : [],
+    [renderable, filters.tests],
   );
   const defaults = useMemo(
     () =>
@@ -710,6 +722,28 @@ function SessionChanges({
     <FileLinkMenuProvider cwd={folder ?? session?.cwd ?? ''} attach={attach}>
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex h-11 shrink-0 items-center gap-1.5 px-2">
+          <Filter>
+            <FilterTrigger aria-label={t('files.showTree')} className="rounded p-1 hover:bg-muted">
+              <ListFilter className="size-4" />
+            </FilterTrigger>
+            <FilterBody className="w-auto space-y-2 p-3 text-xs">
+              {(['tree', 'whitespace', 'tests'] as const).map((k) => (
+                <label key={k} className="flex gap-2">
+                  <Checkbox
+                    checked={filters[k]}
+                    onCheckedChange={() => reviewPrefs.set({ ...filters, [k]: !filters[k] })}
+                  />
+                  {t(
+                    k === 'tree'
+                      ? 'files.showTree'
+                      : k === 'tests'
+                        ? 'desk.tests'
+                        : 'desk.whitespace',
+                  )}
+                </label>
+              ))}
+            </FilterBody>
+          </Filter>
           <ScopeMenu
             sessionId={sessionId}
             scope={selection.scope}
@@ -811,7 +845,24 @@ function SessionChanges({
             </IconButton>
           </div>
         </div>
-        <div className="relative min-h-0 flex-1 border-t border-border">{body}</div>
+        <div className="relative flex min-h-0 flex-1 border-t border-border">
+          {filters.tree && entries.length > 0 && (
+            <ReviewTree
+              files={entries}
+              scope={scopeKey ?? sessionId}
+              cwd={folder ?? session?.cwd ?? workspace.rootPath}
+              jump={(key) => {
+                updateCollapsed((keys) => {
+                  const next = new Set(keys);
+                  next.delete(key);
+                  return next;
+                });
+                codeView?.scrollTo({ type: 'item', id: key, align: 'start' });
+              }}
+            />
+          )}
+          <div className="relative min-w-0 flex-1">{body}</div>
+        </div>
         {gitSupported && (
           <CommitPanel
             key={`${sessionId}:${folder ?? session?.cwd ?? ''}`}

@@ -88,9 +88,12 @@ describe('Copilot ACP', () => {
     const session = await adapter.createSession(config);
     expect(session).toMatchObject({ engineVersion: '1.0.103', modelId: 'fixture-model-a' });
     expect(configCalls(log)).toEqual([['fixture-model-option', 'fixture-model-a']]);
-    const initialize = readLog(log).find((message) => message.method === 'initialize');
+    const initialize = readLog(log).find(
+      (message) => message.method === 'initialize' && message.params.clientInfo?.name === 'wevir',
+    );
     expect(initialize?.params.clientCapabilities).toEqual({
-      session: { compaction: {} },
+      session: { compaction: {}, tokenUsage: {} },
+      elicitation: { form: {}, url: {} },
       _meta: {
         'github.com/copilot': {
           events: [

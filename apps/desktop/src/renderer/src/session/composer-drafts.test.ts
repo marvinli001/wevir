@@ -88,3 +88,16 @@ describe('session composer drafts', () => {
     expect(detectMentionTrigger('$design', 7)).toBeNull();
   });
 });
+
+it('exchanges media and text without overwriting an intervening question', async () => {
+  const store = draftFor('stash-swap');
+  await store.loaded;
+  const draft = { text: 'original', pastes: [paste], attachments: [pdf] };
+  store.edit(() => draft);
+  store.exchange();
+  expect(store.get().draft).toEqual(blank);
+  store.edit(() => ({ ...blank, text: 'interrupt' }));
+  store.exchange(0);
+  expect(store.get().draft).toEqual(draft);
+  expect(store.get().stash?.[0]?.text).toBe('interrupt');
+});

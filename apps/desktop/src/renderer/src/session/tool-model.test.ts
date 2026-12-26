@@ -19,6 +19,8 @@ import {
   toolSummary,
   toolThumbnail,
   type WorkEntry,
+  workHasFailure,
+  workSpanMs,
   workSummary,
   workSummaryParts,
 } from './tool-model';
@@ -60,6 +62,19 @@ function thought(key: string, from = 0, to = 3, extra: Partial<ReasoningPart> = 
 const text = (key: string): ChatPart => ({ type: 'text', key, text: key, state: 'done' });
 const denied = { approvalId: 'apr_x' as const, status: 'denied' as const, options: [] };
 
+it('工作组取并行跨度并忽略异常时长，识别失败与拒绝', () => {
+  const a = tool('1', 'shell', { finishedAt: at(5), status: 'failed' });
+  expect(workSpanMs([a, thought('b', 2, 4)])).toBe(5000);
+  expect(workSpanMs([thought('b', 0, 0.9)])).toBeUndefined();
+  expect(workSpanMs([thought('b', 0, 43201)])).toBeUndefined();
+  expect(workHasFailure([a], false)).toBe(true);
+  expect(workHasFailure([{ ...a, status: 'cancelled', approval: denied }], false)).toBe(true);
+});
+it('同名 MCP 合并，异名只计数', () => {
+  const a = tool('1', 'unknown', { toolName: 'mcp__x__y' });
+  expect(workSummary(tallyWork([a, a], false))).toBe('x/y ×2');
+  expect(workSummary(tallyWork([a, { ...a, toolName: 'z' }], false))).toBe('调用了 2 个工具');
+});
 describe('toolLifecycle', () => {
   it('未收尾的工具只在回合进行中算运行中 / 等待审批，否则状态未知', () => {
     expect(toolLifecycle(tool('a', 'shell', { status: 'running' }), true)).toBe('running');
@@ -424,9 +439,11 @@ describe('工作组的摘要：文件名与思考（U16）', () => {
     expect(thoughtLine(thought('r', 0, 0.03), true).label).toBe('思考过');
   });
 
-  it('进行中的那一组里还没结束的：在运行或等审批的工具、还在流出的最后一条思考', () => {
-    expect(isLiveEntry(tool('1', 'shell', { status: 'running' }), false, true)).toBe(true);
-    expect(isLiveEntry(tool('1', 'shell', { status: 'awaiting_approval' }), true, true)).toBe(true);
+  it('保留并行和待审批工具，只隐藏末尾流出的思考', () => {
+    expect(isLiveEntry(tool('1', 'shell', { status: 'running' }), false, true)).toBe(false);
+    expect(isLiveEntry(tool('1', 'shell', { status: 'awaiting_approval' }), true, true)).toBe(
+      false,
+    );
     expect(isLiveEntry(tool('1', 'shell'), true, true)).toBe(false);
     const streaming = thought('r', 0, 1, { state: 'streaming' });
     expect(isLiveEntry(streaming, true, true)).toBe(true);
@@ -455,7 +472,9 @@ describe('会话工具（照 Claude Code 2026-10-27）', () => {
       ],
       false,
     );
-    expect(workSummary(tally)).toBe('给 2 个会话发了消息，查看了 2 个会话，调用了 1 个工具');
+    expect(workSummary(tally)).toBe(
+      '给 2 个会话发了消息，查看了 2 个会话，wevir/wevir_session_list',
+    );
   });
 
   it('只涉及一个会话时写出它（开会话的 ID 在结果里，标题在输入里）', () => {

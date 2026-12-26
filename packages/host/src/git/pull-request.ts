@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { HostError } from '../errors.js';
-import { gitEnv } from '../git-diff.js';
+import { gitEnv, runGit, safeConfig } from '../git-diff.js';
 import { redactDiagnostics } from '../secret-patterns.js';
 
 const exec = promisify(execFile);
@@ -94,4 +94,60 @@ export async function createPullRequest(
     throw new Error('GitHub CLI returned no pull request URL');
   }
   return { url };
+}
+
+interface PullData {
+  number: number;
+  title: string;
+  url: string;
+  headRefName: string;
+  statusCheckRollup?: {
+    name?: string;
+    context?: string;
+    status?: string;
+    state?: string;
+    conclusion?: string;
+  }[];
+  comments?: { body: string }[];
+  reviews?: { body: string }[];
+}
+export async function readPullRequests(cwd: string, number?: number) {
+  const config = await safeConfig(cwd);
+  const remote = await runGit(cwd, [...config, 'remote', 'get-url', 'origin']);
+  const repo = githubRepository(remote.stdout.toString('utf8').trim());
+  if (!repo)
+    throw new HostError('INVALID_PARAMS', 'GitHub origin required', {
+      issues: [{ path: ['workspaceId'], message: 'GitHub origin required' }],
+    });
+  const fields = 'number,title,url,headRefName,statusCheckRollup';
+  const args = number
+    ? ['view', String(number), '--json', `${fields},comments,reviews`]
+    : ['list', '--limit', '50', '--json', fields];
+  const data = JSON.parse(await gh(cwd, ['pr', ...args, '--repo', `github.com/${repo}`]));
+  const pulls: PullData[] = number ? [data] : data;
+  const inline: { body: string; path: string; line?: number }[] = number
+    ? JSON.parse(
+        await gh(cwd, [
+          'api',
+          '--hostname',
+          'github.com',
+          `repos/${repo}/pulls/${number}/comments?per_page=100`,
+        ]),
+      )
+    : [];
+  return {
+    pulls: pulls.map((p) => ({
+      number: p.number,
+      title: p.title,
+      url: p.url,
+      branch: p.headRefName,
+      checks: (p.statusCheckRollup ?? []).map((c) =>
+        [c.name || c.context, c.conclusion || c.state || c.status].join(' · '),
+      ),
+      comments: [...(p.comments ?? []), ...(p.reviews ?? [])]
+        .map((c) => c.body)
+        .filter(Boolean)
+        .concat(inline.map((c) => [c.path, c.line, c.body].filter(Boolean).join(' · '))),
+    })),
+  };
 }

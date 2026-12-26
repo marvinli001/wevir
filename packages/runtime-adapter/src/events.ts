@@ -331,6 +331,7 @@ export interface TurnFailedEvent {
  */
 export interface TurnRetryingEvent {
   type: 'turn.retrying';
+  delayMs?: number;
   engineSessionId: string;
   attempt?: number;
   maxAttempts?: number;

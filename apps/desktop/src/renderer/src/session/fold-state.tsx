@@ -77,6 +77,15 @@ export function useFold(key: string, defaultOpen: boolean): [boolean, (open: boo
   return [stored ?? defaultOpen, setOpen];
 }
 
+export function useAllOpen(keys: readonly string[]): boolean {
+  const id = useTranscriptSessionId() ?? '';
+  return useSyncExternalStore(
+    subscribe,
+    () => keys.every((key) => sessions.get(id)?.get(key) === true),
+    () => false,
+  );
+}
+
 /** 一次设置多处（“N 个文件已更改”同时展开回合与其中有修改的组）。 */
 export function useFoldSetter(): (keys: readonly string[], open: boolean) => void {
   const scope = useContext(FoldContext);

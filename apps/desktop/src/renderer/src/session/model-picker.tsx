@@ -98,7 +98,6 @@ export function ModelPicker({
   effortShortcuts?: boolean;
   onChange: (next: ModelChoice) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [view, setView] = useState<'effort' | 'models'>('effort');
   const accounts = useAccounts();
   const provider = providers.find((candidate) => candidate.id === value.providerId);
@@ -125,6 +124,7 @@ export function ModelPicker({
   // 快速模式的闪电在芯片最前面；弹层定位到闪电之后的部分（anchorRef）。芯片都靠右放，开关快速模式时这部分不动，弹层与滑块
   // 也就不跟着芯片变宽而平移。
   const anchorRef = useRef<HTMLSpanElement>(null);
+  const openingWidth = useRef(0);
   const chip = (trailing?: ReactNode) => (
     <>
       {fast && (
@@ -140,12 +140,15 @@ export function ModelPicker({
       >
         {logo && <ProviderLogo logo={logo} className="size-3.5 shrink-0" />}
         <AccountBadge label={account?.label} size="sm" />
-        <span className="truncate" title={name}>
-          {name}
-        </span>
+        <span className="truncate">{name}</span>
         {(efforts.length > 0 || effectiveEffort !== undefined) && (
-          <span className="shrink-0 @max-[16rem]/actions:hidden">
-            <EffortChipLabel efforts={efforts} value={effectiveEffort} locked={open} />
+          <span
+            className={cn(
+              'shrink-0 text-muted-foreground @max-[16rem]/actions:hidden',
+              effectiveEffort === 'ultra' && 'effort-ultra',
+            )}
+          >
+            {effortLabel(effectiveEffort)}
           </span>
         )}
         {trailing}
@@ -170,10 +173,10 @@ export function ModelPicker({
 
   return (
     <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setView('effort');
+      onOpenChange={(open) => {
+        if (open && anchorRef.current)
+          openingWidth.current = anchorRef.current.getBoundingClientRect().width;
+        if (!open) setView('effort');
       }}
     >
       <PopoverTrigger
@@ -200,6 +203,8 @@ export function ModelPicker({
         align="center"
         sideOffset={8}
         anchor={anchorRef}
+        // 按钮靠右，换档时补偿中心点的偏移，避免滑块在指针下移动。
+        alignOffset={({ anchor }) => (anchor.width - openingWidth.current) / 2}
         className="w-72 gap-0 p-0"
       >
         {view === 'effort' ? (
@@ -442,47 +447,6 @@ export function ModelList({
         })}
       </ScrollFade>
     </div>
-  );
-}
-
-/**
- * 模型胶囊里的思考力度：弹层打开时所有档位（含默认）叠在同一格里、只显示当前那档，宽度按最长的一档留，
- * 换档时胶囊不变宽窄，以它为锚的浮窗也就不跟着挪；收起时只画当前档，胶囊紧凑。
- */
-function EffortChipLabel({
-  efforts,
-  value,
-  locked,
-}: {
-  efforts: readonly string[];
-  value: string | undefined;
-  locked: boolean;
-}) {
-  const options: (string | undefined)[] = [undefined, ...efforts];
-  if (value !== undefined && !efforts.includes(value)) options.push(value);
-  if (!locked) {
-    return (
-      <span className={cn('shrink-0 text-muted-foreground', value === 'ultra' && 'effort-ultra')}>
-        {effortLabel(value)}
-      </span>
-    );
-  }
-  return (
-    <span className="grid shrink-0 text-muted-foreground">
-      {options.map((effort) => (
-        <span
-          key={effort ?? ''}
-          aria-hidden={effort !== value || undefined}
-          className={cn(
-            'col-start-1 row-start-1 justify-self-start',
-            effort !== value && 'invisible',
-            effort === 'ultra' && 'effort-ultra',
-          )}
-        >
-          {effortLabel(effort)}
-        </span>
-      ))}
-    </span>
   );
 }
 

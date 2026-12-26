@@ -6,6 +6,7 @@ import { useReducedMotion } from '@/fx/motion';
 import { t } from '@/i18n';
 import { platformApi } from '@/platform/platform';
 import { MarkdownSessionLinks } from '../session-link';
+import { HtmlPreview, MarkdownExtras } from './extras';
 import { highlightCodeBlocks, whenNearViewport } from './highlight';
 import { MarkdownLinkPreviews } from './link-preview';
 import {
@@ -296,6 +297,11 @@ export const MarkdownView = memo(function MarkdownView({
         ))}
       </div>
       {/* 放在根元素外面：根元素的子元素与 blocks 一一对应（新字淡入按位置找块）。 */}
+      {!live &&
+        !documentMode &&
+        /^\s*<(?:!doctype html|html\b)/i.test(text) &&
+        platformApi().previewHtml && <HtmlPreview code={text} />}
+      {!live && <MarkdownExtras root={rootRef} version={blocks} />}
       <MarkdownSessionLinks root={rootRef} version={blocks} />
       <MarkdownLinkPreviews root={rootRef} />
     </>

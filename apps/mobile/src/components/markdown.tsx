@@ -9,17 +9,27 @@ import {
   Fragment,
   memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { type Block, type Inline, parseMarkdown, tableColumnWidths } from '../lib/markdown';
+import { FlatList, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { t } from '../i18n';
+import {
+  type Block,
+  type Inline,
+  parseMarkdown,
+  tableColumnWidths,
+  tableTSV,
+} from '../lib/markdown';
 import { REVEAL_FRAME_MS, revealStep, streamSafe } from '../lib/reveal';
 import { useReducedMotion } from '../state/reduced-motion';
 import { RADIUS, TEXT, type Theme, useTheme } from '../theme';
+import { CodeBlock } from './code-block';
+import { CopyButton, Reader, ReaderButton } from './reader';
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const HEADING_SIZES = [22, 19, 17, 16, 16, 16];
@@ -38,6 +48,10 @@ export function Markdown({
   onLongPress?: () => void;
 }) {
   const theme = useTheme();
+  // 流式更新时回调随正文变化，保持 Context 值稳定以复用已经渲染的块。
+  const latest = useRef(onLongPress);
+  latest.current = onLongPress;
+  const showMenu = useCallback(() => latest.current?.(), []);
   const shown = useStreamingReveal(text, streaming);
   const blocks = useMemo(
     () => parseMarkdown(shown === text && !streaming ? text : streamSafe(shown)),
@@ -46,7 +60,7 @@ export function Markdown({
   // 块的内容作身份：前面写完的块每一帧都一样，不重画。
   const keys = useMemo(() => blocks.map((block) => JSON.stringify(block)), [blocks]);
   return (
-    <LongPressContext.Provider value={onLongPress}>
+    <LongPressContext.Provider value={onLongPress ? showMenu : undefined}>
       <View style={styles.blocks}>
         {blocks.map((block, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 块没有别的标识，顺序就是身份
@@ -173,67 +187,96 @@ function BlockView({ block, theme }: { block: Block; theme: Theme }): ReactNode 
       );
     case 'code':
       return (
-        <ScrollView
-          horizontal
-          style={[styles.codeBlock, { backgroundColor: theme.muted }]}
-          contentContainerStyle={styles.codeContent}
-        >
-          <Text
-            style={[styles.codeText, { color: theme.foreground }]}
-            selectable={onLongPress === undefined}
-            onLongPress={onLongPress}
-          >
-            {block.text}
-          </Text>
-        </ScrollView>
+        <CodeBlock text={block.text} lang={block.lang} theme={theme} onLongPress={onLongPress} />
       );
-    case 'table': {
-      const widths = tableColumnWidths(block, CELL_METRICS);
-      return (
-        <ScrollView
-          horizontal
-          style={[styles.table, { borderColor: theme.border }]}
-          showsHorizontalScrollIndicator={false}
-        >
-          <View>
-            {[block.header, ...block.rows].map((row, rowIndex) => (
-              <View
-                // biome-ignore lint/suspicious/noArrayIndexKey: 表格行没有别的标识
-                key={rowIndex}
-                style={[
-                  styles.row,
-                  rowIndex > 0 && { borderTopColor: theme.border, borderTopWidth: 1 },
-                  rowIndex === 0 && { backgroundColor: theme.muted },
-                ]}
-              >
-                {row.map((cell, cellIndex) => (
-                  <Text
-                    // biome-ignore lint/suspicious/noArrayIndexKey: 格子没有别的标识
-                    key={cellIndex}
-                    style={[
-                      styles.cell,
-                      {
-                        color: theme.foreground,
-                        width: widths[cellIndex],
-                        textAlign: block.align[cellIndex] ?? 'left',
-                      },
-                      rowIndex === 0 && styles.headerCell,
-                    ]}
-                    selectable={onLongPress === undefined}
-                    onLongPress={onLongPress}
-                  >
-                    <Spans inline={cell} theme={theme} />
-                  </Text>
-                ))}
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      );
-    }
+    case 'table':
+      return <Table block={block} theme={theme} />;
     case 'rule':
       return <View style={[styles.rule, { backgroundColor: theme.border }]} />;
   }
+}
+
+function Table({ block, theme }: { block: Extract<Block, { kind: 'table' }>; theme: Theme }) {
+  const [full, setFull] = useState(false);
+  const onLongPress = useContext(LongPressContext);
+  const widths = tableColumnWidths(block, CELL_METRICS);
+  const width = widths.reduce((sum, value) => sum + value, 0);
+  const size = `${block.rows.length} × ${block.header.length}`;
+  const row = (cells: Inline[][], header = false, expanded = false) => (
+    <View
+      style={[
+        styles.row,
+        header
+          ? { backgroundColor: theme.muted }
+          : { borderTopColor: theme.border, borderTopWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
+      {cells.map((cell, column) => (
+        <Text
+          // biome-ignore lint/suspicious/noArrayIndexKey: 列的位置固定
+          key={column}
+          style={[
+            styles.cell,
+            { color: theme.foreground, width: widths[column], textAlign: block.align[column] },
+            header && styles.headerCell,
+          ]}
+          selectable={expanded || !onLongPress}
+          onLongPress={expanded ? undefined : onLongPress}
+        >
+          <Spans inline={cell} theme={theme} />
+        </Text>
+      ))}
+    </View>
+  );
+  return (
+    <View style={[styles.table, { borderColor: theme.border }]}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}>
+        <View>
+          {row(block.header, true)}
+          {block.rows.slice(0, 12).map((cells, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 表格行没有别的标识
+            <Fragment key={index}>{row(cells)}</Fragment>
+          ))}
+        </View>
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingLeft: 10,
+          backgroundColor: theme.muted,
+        }}
+      >
+        <Text style={{ flex: 1, fontSize: TEXT.caption, color: theme.mutedForeground }}>
+          {block.rows.length > 12 ? '…  ' : ''}
+          {size}
+        </Text>
+        <ReaderButton
+          label={t('reading.fullscreen')}
+          icon={{ ios: 'arrow.up.left.and.arrow.down.right', android: 'fullscreen' }}
+          onPress={() => setFull(true)}
+        />
+      </View>
+      {full && (
+        <Reader
+          title={size}
+          actions={<CopyButton text={tableTSV(block)} label={t('reading.copyTable')} />}
+          close={() => setFull(false)}
+        >
+          <ScrollView horizontal>
+            <View style={{ width }}>
+              {row(block.header, true, true)}
+              <FlatList
+                data={block.rows}
+                keyExtractor={(_, index) => String(index)}
+                renderItem={({ item }) => row(item, false, true)}
+              />
+            </View>
+          </ScrollView>
+        </Reader>
+      )}
+    </View>
+  );
 }
 
 function Spans({ inline, theme }: { inline: readonly Inline[]; theme: Theme }) {
@@ -295,14 +338,12 @@ const styles = StyleSheet.create({
   marker: { minWidth: 16, textAlign: 'right', fontVariant: ['tabular-nums'] },
   itemBody: { flex: 1, gap: 4 },
   quote: { borderLeftWidth: 3, paddingLeft: 12 },
-  codeBlock: { borderRadius: RADIUS.tile },
-  codeContent: { padding: 12 },
-  codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   // 表格框贴着内容的宽度，宽过屏幕时横向滚动。
   table: {
     borderWidth: 1,
     borderRadius: RADIUS.tile,
-    flexGrow: 0,
+    overflow: 'hidden',
+    minWidth: 126,
     alignSelf: 'flex-start',
     maxWidth: '100%',
   },

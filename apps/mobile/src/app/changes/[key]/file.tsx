@@ -8,7 +8,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CodeView, Counts } from '../../../components/code-view';
+import { CodeView, Counts, QuoteTarget } from '../../../components/code-view';
 import { FileContents, Placeholder } from '../../../components/file-contents';
 import { RevisionFile } from '../../../components/revision-file';
 import { GLASS, Icon, type IconName, Segmented } from '../../../components/ui';
@@ -85,6 +85,7 @@ export default function ChangedFileScreen() {
         <Placeholder header={header} text={t(REASON_TEXT[reason])} theme={theme} />
       ) : (
         <CodeView
+          source={{ path, previousPath: file?.previousPath }}
           key={`diff:${path}`}
           rows={rows}
           mode="diff"
@@ -125,7 +126,11 @@ export default function ChangedFileScreen() {
   return (
     <>
       <Stack.Screen options={{ title: name, headerLargeTitleEnabled: false }} />
-      <View style={styles.page}>{body}</View>
+      <View style={styles.page}>
+        <QuoteTarget computer={state.computer} sessionId={state.sessionId}>
+          {body}
+        </QuoteTarget>
+      </View>
       <View style={[styles.bar, { bottom: insets.bottom + 8 }]} pointerEvents="box-none">
         <RoundButton
           icon={{ ios: 'chevron.left', android: 'chevron_left' }}

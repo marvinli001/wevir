@@ -1,7 +1,6 @@
 import { cn } from 'cn';
 import { Check, Folder, Plus } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
-import { Hint } from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { isChats, projectsOf, recentWorkspaces, type WorkspaceEntry } from '@/data/workbench-model';
@@ -68,26 +67,24 @@ export function NewSessionHero({
               const isCurrent = workspace.id === current?.workspace.id;
               return (
                 <li key={workspace.id}>
-                  <Hint label={workspace.rootPath}>
-                    <Button
-                      size="lg"
-                      variant="ghost"
-                      type="button"
-                      aria-current={isCurrent || undefined}
-                      onClick={() => onSelect(workspace.id)}
-                      className={row}
+                  <Button
+                    size="lg"
+                    variant="ghost"
+                    type="button"
+                    aria-current={isCurrent || undefined}
+                    onClick={() => onSelect(workspace.id)}
+                    className={row}
+                  >
+                    <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="shrink-0">{workspace.displayName}</span>
+                    <span
+                      dir="rtl"
+                      className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground"
                     >
-                      <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="shrink-0">{workspace.displayName}</span>
-                      <span
-                        dir="rtl"
-                        className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground"
-                      >
-                        <bdi dir="ltr">{abbreviateHome(parentDirectory(workspace.rootPath))}</bdi>
-                      </span>
-                      {isCurrent && <Check aria-hidden className="size-4 shrink-0" />}
-                    </Button>
-                  </Hint>
+                      <bdi dir="ltr">{abbreviateHome(parentDirectory(workspace.rootPath))}</bdi>
+                    </span>
+                    {isCurrent && <Check aria-hidden className="size-4 shrink-0" />}
+                  </Button>
                 </li>
               );
             })}

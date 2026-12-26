@@ -19,6 +19,7 @@ import { adjacentSession } from '@/data/workbench-model';
 import { EnvironmentDialog } from '@/environments/environment-dialog';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
+import { WindowGestures } from '@/layout/desk-nav';
 import { layoutPrefs } from '@/layout/layout-state';
 import { WorkbenchLayout } from '@/layout/workbench-layout';
 import { useHistoryNav, useTrackHistory } from '@/lib/history-nav';
@@ -187,6 +188,7 @@ function AppRoot() {
   }, [history, navigate, location, workspaceId, workbench]);
   return (
     <>
+      <WindowGestures />
       <Outlet />
       <CreateProjectDialog />
       <EnvironmentDialog />

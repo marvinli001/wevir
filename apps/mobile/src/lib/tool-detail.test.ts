@@ -1,6 +1,12 @@
 import type { ChatPartOf } from '@wevir/client-sdk';
 import { describe, expect, it } from 'vitest';
-import { DETAIL_TEXT_MAX, failureSummary, filePreviews, toolDetail } from './tool-detail';
+import {
+  DETAIL_TEXT_MAX,
+  failureSummary,
+  filePreviews,
+  previewCounts,
+  toolDetail,
+} from './tool-detail';
 
 type ToolPart = ChatPartOf<'tool'>;
 
@@ -148,4 +154,13 @@ describe('failureSummary', () => {
     ).toBeUndefined();
     expect(failureSummary(tool({ status: 'failed' }))).toBeUndefined();
   });
+});
+
+it('counts only changed lines of completed edits', () => {
+  const edit = tool({
+    display: { kind: 'edit' },
+    input: { old_string: 'start\nold\nend', new_string: 'start\nnew\nadded\nend' },
+  });
+  expect(previewCounts(edit)).toEqual({ added: 2, removed: 1 });
+  expect(previewCounts({ ...edit, status: 'failed' })).toBeUndefined();
 });

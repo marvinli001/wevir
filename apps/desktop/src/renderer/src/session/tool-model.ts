@@ -330,7 +330,29 @@ const COUNTED_KINDS = [
 ] as const;
 type CountedKind = (typeof COUNTED_KINDS)[number];
 
+export function workSpanMs(entries: readonly WorkEntry[]): number | undefined {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const entry of entries) {
+    if (entry.type !== 'tool' && entry.type !== 'reasoning') continue;
+    const a = Date.parse(entry.startedAt ?? '');
+    const b = Date.parse((entry.type === 'tool' ? entry.finishedAt : entry.endedAt) ?? '');
+    if (Number.isFinite(a)) start = Math.min(a, start);
+    if (Number.isFinite(b)) end = Math.max(b, end);
+  }
+  const ms = end - start;
+  return ms >= 1000 && ms <= 12 * 3600_000 ? ms : undefined;
+}
+
+export function workHasFailure(entries: readonly WorkEntry[], turnActive: boolean): boolean {
+  return entries.some(
+    (entry) =>
+      entry.type === 'tool' && ['failed', 'denied'].includes(toolLifecycle(entry, turnActive)),
+  );
+}
+
 export interface WorkTally {
+  unknownName?: string;
   /** 有思考时为总用时（毫秒）。 */
   thinkingMs?: number;
   /** 读取、修改与新建按不同路径计文件数（没有路径时按调用次数），其余按调用次数。 */
@@ -376,6 +398,7 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
   };
   let lines: LineStats | undefined;
   let debug = 0;
+  let unknownName: string | undefined;
   for (const entry of entries) {
     if (entry.type === 'hook') {
       counts.hook += 1;
@@ -405,6 +428,10 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
       const target = sessionToolTarget(entry);
       if (target) sessions[kind].set(target.sessionId, target);
     } else {
+      if (kind === 'unknown') {
+        if (!counts.unknown) unknownName = entry.toolName;
+        else if (unknownName !== entry.toolName) unknownName = undefined;
+      }
       counts[kind] += 1;
     }
     if (kind === 'edit' && lifecycle === 'completed') {
@@ -425,6 +452,7 @@ export function tallyWork(entries: readonly WorkEntry[], turnActive: boolean): W
   return {
     ...(thinkingMs !== undefined && { thinkingMs }),
     counts,
+    ...(unknownName && { unknownName }),
     files: { read: [...paths.read], edit: [...paths.edit], create: [...paths.create] },
     sessions: {
       session_send: [...sessions.session_send.values()],
@@ -465,6 +493,12 @@ export function workSummaryParts(tally: WorkTally): SummaryPart[] {
   for (const kind of COUNTED_KINDS) {
     const count = tally.counts[kind];
     if (count === 0) continue;
+    if (kind === 'unknown' && tally.unknownName && tally.unknownName !== 'unknown') {
+      const chars = Array.from(toolLabel(tally.unknownName));
+      const label = chars.length > 48 ? `${chars.slice(0, 47).join('')}…` : chars.join('');
+      parts.push({ text: count === 1 ? label : `${label} ×${count}` });
+      continue;
+    }
     const session =
       kind === 'session_send' || kind === 'session_create' || kind === 'session_read'
         ? tally.sessions[kind]
@@ -533,7 +567,7 @@ function basename(path: string): string {
  * 一次修改涉及的路径：Codex 的 `fileChange` 按 `changes[].kind` 分出新建的（`add`）与修改的（含删除、移动），其余（dsh 的
  * edit / write）都算修改，用展示里的路径。
  */
-function changedPaths(entry: ToolPart): { edit: string[]; create: string[] } {
+export function changedPaths(entry: ToolPart): { edit: string[]; create: string[] } {
   const input = entry.input;
   if (isRecord(input) && Array.isArray(input.changes)) {
     const out = { edit: [] as string[], create: [] as string[] };
@@ -563,12 +597,8 @@ export interface WorkLineView {
   tone: 'done' | 'running' | 'awaiting' | 'failed' | 'muted' | 'unknown';
 }
 
-/**
- * 进行中的这一组里还没结束的一条（U16）：在运行或等审批的工具、还在流出的最后一条思考。它由组头的当前动作代表，展开的
- * 逐条里先不列，结束后再列进来（照 Codex 的进行中列表）。
- */
+/** 仅末尾流出的思考由当前动作代表，工具始终逐条列出。 */
 export function isLiveEntry(entry: WorkEntry, last: boolean, tail: boolean): boolean {
-  if (entry.type === 'tool') return isInFlight(toolLifecycle(entry, true));
   return entry.type === 'reasoning' && entry.state === 'streaming' && last && tail;
 }
 

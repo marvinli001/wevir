@@ -65,6 +65,12 @@ const api: DesktopApi = {
   // 拖放取路径：File 对象过 contextBridge，由 preload 里的 webUtils 换成本机路径。
   getPathForFile: (file) => webUtils.getPathForFile(file),
   openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.openExternal, url),
+  openWindow: (route) => ipcRenderer.invoke(IPC_CHANNELS.openWindow, route),
+  previewHtml: (html) => ipcRenderer.invoke(IPC_CHANNELS.previewHtml, html),
+  windowPreferences: (hold, quick) =>
+    ipcRenderer.invoke(IPC_CHANNELS.windowPreferences, hold, quick),
+  quitAfterHold: () => ipcRenderer.invoke(IPC_CHANNELS.quitHold),
+  pressure: (pids) => ipcRenderer.invoke(IPC_CHANNELS.pressure, pids),
   copyText: (text) => ipcRenderer.invoke(IPC_CHANNELS.copyText, text),
   setThemeSource: (mode) => ipcRenderer.invoke(IPC_CHANNELS.setThemeSource, mode),
   setWindowAppearance: (appearance) =>

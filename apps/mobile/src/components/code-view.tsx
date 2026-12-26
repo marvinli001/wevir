@@ -1,18 +1,36 @@
 // 只读的代码视图：diff（两列行号、增删底色、`@@` 段头）与完整文件（一列行号）共用。竖向是虚拟化的 FlatList（行高固定），
 // 外面套一层横向的 ScrollView，宽度按最长的一行算，长行横向滚动而不换行。
 
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import {
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { t } from '../i18n';
+import { type CodeSource, lineQuote } from '../lib/code';
 import { type DiffRow, displayLine, widestLine } from '../lib/diff';
+import { canInsertDraft } from '../state/drafts';
+import { useComputer, useRegistry } from '../state/registry';
 import { TEXT, type Theme } from '../theme';
+import { CodeSpans } from './code-block';
+import { addToDraft } from './message-actions';
+import { CopyButton, ReaderButton } from './reader';
 
 const FONT = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const FONT_SIZE = 12;
@@ -21,7 +39,36 @@ const CHAR_WIDTH = FONT_SIZE * 0.62;
 const LINE_HEIGHT = 18;
 const PADDING = 12;
 
+const QuoteContext = createContext<((text: string) => void) | undefined>(undefined);
+
+export function QuoteTarget({
+  computer,
+  sessionId,
+  children,
+}: {
+  computer: string;
+  sessionId: string | undefined;
+  children: ReactNode;
+}) {
+  const snapshot = useComputer(computer);
+  const registry = useRegistry();
+  const router = useRouter();
+  const key = snapshot && sessionId ? `${snapshot.record.routeId}/${sessionId}` : undefined;
+  const quote =
+    key && canInsertDraft(key) && registry.link(computer)?.sessions?.canWrite
+      ? (text: string) => {
+          if (addToDraft(key, text))
+            router.dismissTo({
+              pathname: '/session/[key]',
+              params: { key: `${computer}/${sessionId}` },
+            });
+        }
+      : undefined;
+  return <QuoteContext value={quote}>{children}</QuoteContext>;
+}
+
 export interface CodeViewProps {
+  source: CodeSource;
   rows: readonly DiffRow[];
   /** `diff` 两列行号与增删标记；`file` 一列行号（`newLine`）。 */
   mode: 'diff' | 'file';
@@ -35,6 +82,7 @@ export interface CodeViewProps {
 }
 
 export function CodeView({
+  source,
   rows,
   mode,
   theme,
@@ -44,6 +92,17 @@ export function CodeView({
   bottomInset,
   focusLine,
 }: CodeViewProps) {
+  const [range, setRange] = useState<{ anchor: number; end: number }>();
+  const quote = useContext(QuoteContext);
+  const selected = range && lineQuote(source, rows, range.anchor, range.end);
+  const lang = source.path.split('.').at(-1) ?? '';
+  const select = (index: number) => {
+    const anchor = range?.anchor;
+    if (anchor === index && range?.end === index) setRange(undefined);
+    else if (anchor !== undefined && lineQuote(source, rows, anchor, index))
+      setRange({ anchor, end: index });
+    else setRange({ anchor: index, end: index });
+  };
   const { width: screen } = useWindowDimensions();
   const lines = useMemo(() => rows.map((row) => displayLine(row.text)), [rows]);
   const digits = useMemo(() => {
@@ -73,62 +132,107 @@ export function CodeView({
       });
   }, [laidOut, focusIndex, headerHeight]);
   return (
-    <ScrollView
-      horizontal
-      contentInsetAdjustmentBehavior="never"
-      showsHorizontalScrollIndicator={false}
-      bounces={false}
-    >
-      <FlatList
-        ref={list}
-        onLayout={() => setLaidOut(true)}
-        style={{ width }}
-        data={rows}
-        keyExtractor={(_, index) => String(index)}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
-        scrollIndicatorInsets={{ bottom: bottomInset }}
-        getItemLayout={(_, index) => ({
-          length: LINE_HEIGHT,
-          offset: headerHeight + LINE_HEIGHT * index,
-          index,
-        })}
-        initialNumToRender={60}
-        maxToRenderPerBatch={80}
-        windowSize={11}
-        onEndReached={onEndReached}
-        onEndReachedThreshold={2}
-        ListHeaderComponent={
-          header !== undefined && header !== null ? (
-            <View
-              style={{ width: screen }}
-              onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+    <>
+      <ScrollView
+        horizontal
+        contentInsetAdjustmentBehavior="never"
+        showsHorizontalScrollIndicator={false}
+        bounces={false}
+      >
+        <FlatList
+          ref={list}
+          onLayout={() => setLaidOut(true)}
+          style={{ width }}
+          data={rows}
+          keyExtractor={(_, index) => String(index)}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ paddingBottom: bottomInset + (selected ? 72 : 16) }}
+          scrollIndicatorInsets={{ bottom: bottomInset }}
+          getItemLayout={(_, index) => ({
+            length: LINE_HEIGHT,
+            offset: headerHeight + LINE_HEIGHT * index,
+            index,
+          })}
+          initialNumToRender={60}
+          maxToRenderPerBatch={80}
+          windowSize={11}
+          onEndReached={onEndReached}
+          onEndReachedThreshold={2}
+          ListHeaderComponent={
+            header !== undefined && header !== null ? (
+              <View
+                style={{ width: screen }}
+                onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+              >
+                {header}
+              </View>
+            ) : undefined
+          }
+          ListFooterComponent={
+            footer !== undefined && footer !== null ? (
+              <View style={{ width: screen }}>{footer}</View>
+            ) : undefined
+          }
+          renderItem={({ item, index }) => (
+            <Line
+              lang={lang}
+              select={() => select(index)}
+              selected={
+                !!range &&
+                index >= Math.min(range.anchor, range.end) &&
+                index <= Math.max(range.anchor, range.end)
+              }
+              highlighted={index === focusIndex}
+              row={item}
+              text={lines[index] ?? ''}
+              mode={mode}
+              numberWidth={numberWidth}
+              theme={theme}
+            />
+          )}
+        />
+      </ScrollView>
+      {selected && (
+        <View
+          style={[
+            styles.selection,
+            { bottom: bottomInset, backgroundColor: theme.card, borderColor: theme.borderStrong },
+          ]}
+        >
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="head"
+            style={{ flex: 1, color: theme.foreground, fontSize: TEXT.caption }}
+          >
+            {selected.label}
+          </Text>
+          <CopyButton text={selected.text} />
+          {quote && (
+            <Pressable
+              accessibilityRole="button"
+              style={{ padding: 10 }}
+              onPress={() => quote(`${selected.label}\n${selected.text}`)}
             >
-              {header}
-            </View>
-          ) : undefined
-        }
-        ListFooterComponent={
-          footer !== undefined && footer !== null ? (
-            <View style={{ width: screen }}>{footer}</View>
-          ) : undefined
-        }
-        renderItem={({ item, index }) => (
-          <Line
-            highlighted={index === focusIndex}
-            row={item}
-            text={lines[index] ?? ''}
-            mode={mode}
-            numberWidth={numberWidth}
-            theme={theme}
+              <Text style={{ fontWeight: '600', color: theme.foreground }}>
+                {t('reading.quote')}
+              </Text>
+            </Pressable>
+          )}
+          <ReaderButton
+            icon={{ ios: 'xmark', android: 'close' }}
+            label={t('continuity.close')}
+            onPress={() => setRange(undefined)}
           />
-        )}
-      />
-    </ScrollView>
+        </View>
+      )}
+    </>
   );
 }
 
 function Line({
+  selected,
+  select,
+  lang,
   highlighted,
   row,
   text,
@@ -137,6 +241,9 @@ function Line({
   theme,
 }: {
   highlighted: boolean;
+  selected: boolean;
+  select: () => void;
+  lang: string;
   row: DiffRow;
   text: string;
   mode: 'diff' | 'file';
@@ -171,12 +278,17 @@ function Line({
     row.kind === 'add' ? theme.success : row.kind === 'remove' ? theme.destructive : undefined;
   const number = { width: numberWidth, color: theme.mutedForeground };
   return (
-    <View
+    <Pressable
+      onPress={select}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       style={[
         styles.line,
-        highlighted
-          ? { backgroundColor: theme.muted }
-          : tint !== undefined && { backgroundColor: `${tint}1c` },
+        selected
+          ? { backgroundColor: `${theme.running}30` }
+          : highlighted
+            ? { backgroundColor: theme.muted }
+            : tint !== undefined && { backgroundColor: `${tint}1c` },
       ]}
     >
       {mode === 'diff' && (
@@ -189,9 +301,9 @@ function Line({
         </Text>
       )}
       <Text style={[styles.code, styles.text, { color: theme.foreground }]} numberOfLines={1}>
-        {text}
+        <CodeSpans text={text} lang={lang} theme={theme} />
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -228,6 +340,18 @@ export function statusColor(theme: Theme, status: string): string {
 }
 
 const styles = StyleSheet.create({
+  selection: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 14,
+    minHeight: 46,
+    boxShadow: '0 2px 10px rgba(0,0,0,0.10)',
+  },
   line: { height: LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
   code: { fontFamily: FONT, fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT },
   number: { textAlign: 'right', paddingRight: 6, fontVariant: ['tabular-nums'] },

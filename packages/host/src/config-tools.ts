@@ -97,6 +97,7 @@ export const SETTINGS_ACCESS: Record<keyof HostSettings, 'agent' | 'approval' | 
   sendWhileBusy: 'agent',
   promptSuggestions: 'agent',
   sessionRecap: 'agent',
+  workGroupSummaries: 'agent',
   sessionInsights: 'agent',
   compactIdleClaudeSessions: 'approval',
   claudeIdleCompactionOverrides: 'approval',

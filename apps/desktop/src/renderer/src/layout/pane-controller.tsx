@@ -3,6 +3,7 @@ import type { AuxPlan } from './arrange';
 import { transientLayout } from './layout-state';
 import { emitPanesClosed } from './pane-events';
 import type { PaneKind, PaneParams } from './pane-kinds';
+import type { PaneTab } from './pane-state';
 import {
   activateTab,
   closeTab,
@@ -26,6 +27,20 @@ import { newPaneId, updateScope } from './pane-store';
  * 当前会话的窗格操作（R12）。工作台布局提供，窗格、已打开的标签页、置顶摘要，以及以后的功能（R5 的子智能体
  * 等）经 usePanes() 打开或关闭窗格。首页这类没有窗格区的页面拿到 undefined。
  */
+const closed: { scope: string; tab: PaneTab }[] = [];
+function remember(scope: string, tabs: readonly PaneTab[]) {
+  for (const tab of tabs) closed.unshift({ scope, tab });
+  closed.splice(32);
+  emitPanesClosed(tabs);
+}
+export function reopen(panes: PaneController) {
+  const i = closed.findIndex((item) => item.scope === panes.scopeKey);
+  if (i < 0) return;
+  const item = closed.splice(i, 1)[0];
+  if (!item) return;
+  const { kind, params } = item.tab;
+  panes.open({ kind, ...(params && kind !== 'terminal' && { params }) });
+}
 export interface PaneController {
   scopeKey: string;
   scope: ScopePanes;
@@ -116,7 +131,7 @@ export function usePaneController(
       closeTab(tabId) {
         const found = findTab(scope, tabId);
         update((current) => closeTab(current, tabId));
-        if (found) emitPanesClosed([found.tab]);
+        if (found) remember(scopeKey, [found.tab]);
       },
       setParams(tabId, params) {
         update((current) => setTabParams(current, tabId, params));
@@ -128,7 +143,7 @@ export function usePaneController(
           .groups.filter((group) => groupIds.includes(group.id))
           .flatMap((group) => group.tabs);
         update((current) => tabs.reduce((next, tab) => closeTab(next, tab.id), current));
-        emitPanesClosed(tabs);
+        remember(scopeKey, tabs);
       },
       focus(id) {
         update((current) => focusPane(current, id));

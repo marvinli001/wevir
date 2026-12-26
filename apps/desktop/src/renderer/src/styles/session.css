@@ -120,3 +120,14 @@
   background-color: color-mix(in oklab, var(--warning) 28%, transparent);
   color: var(--foreground);
 }
+
+::highlight(wevir-find) {
+  background-color: #f5c34155;
+}
+::highlight(wevir-hit) {
+  background-color: #f59e0baa;
+}
+
+.ansi-output {
+  color: var(--ansi-ink, currentColor);
+}

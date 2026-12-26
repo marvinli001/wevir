@@ -103,6 +103,7 @@ interface ChannelWatcher {
 
 /** `sessions.changed` 的内容（0.101.0）。 */
 export type SessionsChange = NotificationParams<'sessions.changed'>;
+type WorkGroupUpdate = NotificationParams<'session.workGroupSummaryUpdated'>;
 /** `speech.changed` 的内容（0.92.0）。 */
 export type SpeechChange = NotificationParams<'speech.changed'>;
 /** `office.changed` 的内容（0.138.0）。 */
@@ -420,6 +421,7 @@ export class WevirClient {
   readonly #speechListeners = new Set<(change: SpeechChange | undefined) => void>();
   readonly #officeListeners = new Set<(change: OfficeChange | undefined) => void>();
   readonly #sessionsListeners = new Set<(change: SessionsChange | undefined) => void>();
+  readonly #workGroupListeners = new Set<(update: WorkGroupUpdate) => void>();
   readonly #channelsListeners = new Set<(change: ChannelsChange | undefined) => void>();
   readonly #channelWatchers = new Set<ChannelWatcher>();
   /** 订阅的响应还没处理完就到了的帖子与变化（同一批帧里）：订阅 ID → 消息，响应处理时交出。 */
@@ -820,6 +822,11 @@ export class WevirClient {
   onOfficeChanged(listener: (change: OfficeChange | undefined) => void): () => void {
     this.#officeListeners.add(listener);
     return () => this.#officeListeners.delete(listener);
+  }
+
+  onWorkGroupSummaryUpdated(listener: (update: WorkGroupUpdate) => void): () => void {
+    this.#workGroupListeners.add(listener);
+    return () => this.#workGroupListeners.delete(listener);
   }
 
   /**
@@ -2053,6 +2060,21 @@ export class WevirClient {
     }
     if (method === 'channel.posted' || method === 'channel.updated') {
       this.#onChannelMessage(method, params);
+      return;
+    }
+    if (method === 'session.workGroupSummaryUpdated') {
+      const parsed = NotificationSchemas[method].params.safeParse(params);
+      if (!parsed.success) {
+        this.#warn('ignored a malformed session.workGroupSummaryUpdated notification');
+        return;
+      }
+      for (const listener of this.#workGroupListeners) {
+        try {
+          listener(parsed.data);
+        } catch (error) {
+          this.#warn('a work group listener threw', { error });
+        }
+      }
       return;
     }
     if (method === 'sessions.changed') {

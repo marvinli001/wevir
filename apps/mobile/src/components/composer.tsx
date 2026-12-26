@@ -1,4 +1,4 @@
-// 对话底部的输入栏：iOS 26 是浮在内容上的玻璃胶囊，Android 与旧 iOS 是同形状的实底。空着时尾部是听写，有字时换成墨色的发送按钮
+// 对话底部的输入栏：iOS 26 是浮在内容上的玻璃胶囊，Android 与旧 iOS 是同形状的实底。空着时尾部是快捷短语或听写，有字时换成墨色的发送按钮
 // （听写挪到它左边）。会话页、助理页与新建会话另外用到：前面一枚加照片的按钮（点开相册 / 拍照的菜单）、上面一排待发的照片、回合进行中
 // 写着“插话 / 排队”的切换（点一下换成另一种，同桌面窄输入框），以及空着时的停止按钮。
 // 听写（Host 有 `speech` 时，state/dictation.ts）：点麦克风开始录音，输入框换成录音条（红点与计时），前面 ✕ 丢掉、尾部 ✓ 结束并
@@ -15,6 +15,9 @@ import * as Haptics from 'expo-haptics';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  FlatList,
+  type GestureResponderEvent,
   type HostInstance,
   Image,
   Pressable,
@@ -22,9 +25,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import { type MessageKey, t } from '../i18n';
+import { recalled, withInsertion } from '../lib/compose-text';
 import { insertDictation, type SpeechClient } from '../lib/dictation';
 import { clientMessageId } from '../lib/session-actions';
 import { type Dictation, useDictation } from '../state/dictation';
@@ -40,6 +45,7 @@ import {
 import { TEXT, useTheme } from '../theme';
 import { type MenuSection, MenuTrigger } from './menu';
 import { ModelAnchorContext } from './model-picker';
+import { Reader } from './reader';
 import { GLASS, Icon } from './ui';
 
 export interface ComposerAttachment {
@@ -65,6 +71,7 @@ export function Composer({
   onDictationError,
   canSend = true,
   autoFocus = false,
+  history,
   draftKey,
   model,
 }: {
@@ -89,6 +96,8 @@ export function Composer({
   /** `false`：能写，发送按钮灰着（新建会话还在读选项）。 */
   canSend?: boolean;
   autoFocus?: boolean;
+  /** 会话页的输入历史，最新在前，同时启用快捷短语。 */
+  history?: readonly string[];
   /** 草稿的键（会话、助理各一个）。 */
   draftKey?: string;
   /** 模型按钮：给了就排成两行，按钮在下面一排、听写左边。 */
@@ -104,16 +113,20 @@ export function Composer({
   useEffect(
     () =>
       draftKey
-        ? watchDraft(draftKey, (value, previous) => {
-            setSendUncertain(value.uncertain);
-            setText((current) =>
-              current === previous?.text || current === previous?.submittedText
-                ? value.text
-                : current,
-            );
-          })
+        ? watchDraft(
+            draftKey,
+            (value, previous) => {
+              setSendUncertain(value.uncertain);
+              setText((current) =>
+                current === previous?.text || current === previous?.submittedText
+                  ? value.text
+                  : current,
+              );
+            },
+            canSend,
+          )
         : undefined,
-    [draftKey],
+    [draftKey, canSend],
   );
   const [draftError, setDraftError] = useState(false);
   const edited = useRef(false);
@@ -179,10 +192,121 @@ export function Composer({
   const dictating = dictation.phase !== 'idle';
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
-  // 高度跟着内容：多行发出后清空时 iOS 的多行输入框不会自己缩回去。
-  const [height, setHeight] = useState(INPUT_MIN);
   const uploading = attachments.some((a) => a.uploading);
   const empty = text.trim() === '' && attachments.length === 0;
+
+  const [picker, setPicker] = useState<'history' | 'phrases'>();
+  const input = useRef<TextInputInstance>(null);
+  const recall = useRef<string>(undefined);
+  const swipe = useRef<{ x: number; y: number }>(undefined);
+  const phrases = PHRASES.map((key) => t(key));
+  const allowed =
+    history !== undefined &&
+    draftReady &&
+    !disabled &&
+    !sending &&
+    !sendUncertain &&
+    canSend &&
+    !dictating;
+  const fill = (value: string, fromHistory = false) => {
+    if (!allowed) return;
+    const next = fromHistory ? value : withInsertion(text, value, false);
+    if (next === undefined) {
+      Alert.alert(t('reading.limit'));
+      return;
+    }
+    recall.current = fromHistory ? next : undefined;
+    edited.current = true;
+    setText(next);
+    setPicker(undefined);
+    cursor.current = next.length;
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelection(next.length, next.length);
+    });
+  };
+  const inputGestures =
+    allowed && history?.length
+      ? {
+          onTouchStart: ({ nativeEvent: e }: GestureResponderEvent) => {
+            swipe.current = { x: e.pageX, y: e.pageY };
+          },
+          onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
+            const start = swipe.current;
+            swipe.current = undefined;
+            if (!start) return;
+            const dy = e.pageY - start.y;
+            if (Math.abs(dy) < 34 || Math.abs(dy) < Math.abs(e.pageX - start.x) * 2) return;
+            const next = recalled(history, text, recall.current, dy < 0);
+            if (next !== undefined) {
+              void Haptics.selectionAsync().catch(() => {});
+              fill(next, true);
+            }
+          },
+        }
+      : {};
+  const sections: readonly MenuSection[] | undefined =
+    allowed && attachMenu
+      ? [
+          ...attachMenu,
+          {
+            items: [
+              {
+                label: t('composer.phrases'),
+                icon: 'text.bubble',
+                onPress: () => setPicker('phrases'),
+              },
+              ...(history.length
+                ? [
+                    {
+                      label: t('composer.history'),
+                      icon: 'clock' as const,
+                      onPress: () => setPicker('history'),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : attachMenu;
+  const [fan, setFan] = useState<number>();
+  const startY = useRef(0);
+  const held = useRef(false);
+  const phraseIndex = (y: number) => Math.floor((startY.current - y - 14) / 24);
+  const quick = allowed
+    ? {
+        delayLongPress: 320,
+        // 滑出按钮再滑回会再次触发 onPressIn，只有新触摸才能解除长按时的发送保护。
+        onTouchStart: (e: GestureResponderEvent) => {
+          startY.current = e.nativeEvent.pageY;
+          held.current = false;
+          setFan(undefined);
+        },
+        onLongPress: () => {
+          held.current = true;
+          void Haptics.selectionAsync().catch(() => {});
+          setFan(-1);
+        },
+        onPressMove: ({ nativeEvent: e }: GestureResponderEvent) => {
+          if (!held.current) return;
+          const index = phraseIndex(e.pageY);
+          const next = index >= 0 && index < phrases.length ? index : -1;
+          if (next !== fan) {
+            setFan(next);
+            if (next >= 0) void Haptics.selectionAsync().catch(() => {});
+          }
+        },
+        onTouchCancel: () => {
+          setFan(undefined);
+        },
+        onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
+          if (!held.current) return;
+          const value = phrases[phraseIndex(e.pageY)];
+          setFan(undefined);
+          if (value) fill(value);
+        },
+      }
+    : {};
 
   const send = () => {
     if (empty || sending || uploading || dictating || !canSend) return;
@@ -269,8 +393,12 @@ export function Composer({
   ) : !empty ? (
     <Pressable
       accessibilityRole="button"
+      key="send"
       accessibilityLabel={t('bot.send')}
-      onPress={send}
+      {...quick}
+      onPress={() => {
+        if (!allowed || !held.current) send();
+      }}
       disabled={sending || uploading || disabled || !canSend}
       hitSlop={6}
       style={({ pressed }) => [
@@ -293,6 +421,7 @@ export function Composer({
   ) : busy && onStop !== undefined ? (
     <Pressable
       accessibilityRole="button"
+      key="stop"
       accessibilityLabel={t('session.stop')}
       onPress={stop}
       disabled={stopping || disabled}
@@ -310,12 +439,74 @@ export function Composer({
         color={theme.primaryForeground}
       />
     </Pressable>
+  ) : allowed ? (
+    <Pressable
+      accessibilityRole="button"
+      key="phrases"
+      accessibilityLabel={t('composer.phrases')}
+      {...quick}
+      onPress={() => {
+        if (!held.current) setPicker('phrases');
+      }}
+      style={styles.action}
+      testID="composer-phrases"
+    >
+      <Icon
+        name={{ ios: 'text.bubble', android: 'quickreply' }}
+        size={20}
+        color={theme.foreground}
+      />
+    </Pressable>
   ) : (
     mic
   );
   // 有字或回合在跑时尾部是发送 / 停止，听写挪到它左边；不能听写时不占位置。
-  const micBeside = !dictating && (!empty || (busy && onStop !== undefined)) && dictation.available;
+  const micBeside =
+    !dictating && (allowed || !empty || (busy && onStop !== undefined)) && dictation.available;
 
+  const inputStyle = [
+    styles.input,
+    model !== undefined ? styles.inputStacked : sections !== undefined && styles.inputAfterAttach,
+  ];
+  const field = (
+    <View style={[styles.field, model === undefined && styles.spacer, dictating && styles.hidden]}>
+      {/* iOS 由 JS 填入的草稿不一定触发 contentSizeChange，用同宽的前六行撑开输入框。 */}
+      <Text
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        numberOfLines={6}
+        style={[inputStyle, { opacity: 0 }]}
+      >
+        {text.slice(0, 1024)}
+        {'\u200b'}
+      </Text>
+      <TextInput
+        ref={input}
+        {...inputGestures}
+        maxLength={MESSAGE_TEXT_MAX_LENGTH}
+        value={text}
+        onChangeText={(value) => {
+          recall.current = undefined;
+          edited.current = true;
+          setText(value);
+        }}
+        onSelectionChange={(e) => {
+          cursor.current = e.nativeEvent.selection.end;
+        }}
+        placeholder={placeholder ?? t('bot.message')}
+        placeholderTextColor={theme.mutedForeground}
+        editable={!disabled}
+        autoFocus={autoFocus}
+        multiline
+        style={[inputStyle, StyleSheet.absoluteFill, { color: theme.foreground }]}
+        selectionColor={theme.foreground}
+        submitBehavior="newline"
+        testID="composer-input"
+      />
+    </View>
+  );
   const content = (
     <View ref={column} style={styles.column}>
       {draftError && (
@@ -372,35 +563,7 @@ export function Composer({
       )}
       {model !== undefined ? (
         <>
-          <TextInput
-            maxLength={MESSAGE_TEXT_MAX_LENGTH}
-            value={text}
-            onChangeText={(value) => {
-              edited.current = true;
-              setText(value);
-            }}
-            onSelectionChange={(e) => {
-              cursor.current = e.nativeEvent.selection.end;
-            }}
-            placeholder={placeholder ?? t('bot.message')}
-            placeholderTextColor={theme.mutedForeground}
-            editable={!disabled}
-            autoFocus={autoFocus}
-            multiline
-            onContentSizeChange={(e) => setHeight(e.nativeEvent.contentSize.height)}
-            style={[
-              styles.input,
-              styles.inputStacked,
-              {
-                color: theme.foreground,
-                height: Math.min(INPUT_MAX, Math.max(INPUT_MIN, Math.ceil(height))),
-              },
-              dictating && styles.hidden,
-            ]}
-            selectionColor={theme.foreground}
-            submitBehavior="newline"
-            testID="composer-input"
-          />
+          {field}
           <View style={[styles.row, styles.toolbar]}>
             {dictating ? (
               <Pressable
@@ -418,10 +581,10 @@ export function Composer({
                 />
               </Pressable>
             ) : (
-              attachMenu !== undefined && (
+              sections !== undefined && (
                 <MenuTrigger
-                  sections={attachMenu}
-                  label={t('composer.addPhoto')}
+                  sections={sections}
+                  label={t(allowed ? 'composer.more' : 'composer.addPhoto')}
                   disabled={disabled}
                   style={{ ...styles.action, opacity: disabled ? 0.5 : 1 }}
                   testID="composer-attach"
@@ -483,10 +646,10 @@ export function Composer({
               <Icon name={{ ios: 'xmark', android: 'close' }} size={17} color={theme.foreground} />
             </Pressable>
           ) : (
-            attachMenu !== undefined && (
+            sections !== undefined && (
               <MenuTrigger
-                sections={attachMenu}
-                label={t('composer.addPhoto')}
+                sections={sections}
+                label={t(allowed ? 'composer.more' : 'composer.addPhoto')}
                 disabled={disabled}
                 style={{ ...styles.action, opacity: disabled ? 0.5 : 1 }}
                 testID="composer-attach"
@@ -496,35 +659,7 @@ export function Composer({
             )
           )}
           {dictating && <RecordingBar dictation={dictation} />}
-          <TextInput
-            maxLength={MESSAGE_TEXT_MAX_LENGTH}
-            value={text}
-            onChangeText={(value) => {
-              edited.current = true;
-              setText(value);
-            }}
-            onSelectionChange={(e) => {
-              cursor.current = e.nativeEvent.selection.end;
-            }}
-            placeholder={placeholder ?? t('bot.message')}
-            placeholderTextColor={theme.mutedForeground}
-            editable={!disabled}
-            autoFocus={autoFocus}
-            multiline
-            onContentSizeChange={(e) => setHeight(e.nativeEvent.contentSize.height)}
-            style={[
-              styles.input,
-              attachMenu !== undefined && styles.inputAfterAttach,
-              {
-                color: theme.foreground,
-                height: Math.min(INPUT_MAX, Math.max(INPUT_MIN, Math.ceil(height))),
-              },
-              dictating && styles.hidden,
-            ]}
-            selectionColor={theme.foreground}
-            submitBehavior="newline"
-            testID="composer-input"
-          />
+          {field}
           {busy && !dictating && delivery !== undefined && onDeliveryChange !== undefined && (
             <Pressable
               accessibilityRole="button"
@@ -558,29 +693,97 @@ export function Composer({
     </View>
   );
 
-  if (GLASS) {
-    return (
-      <GlassView glassEffectStyle="regular" isInteractive style={styles.bar}>
-        {content}
-      </GlassView>
-    );
-  }
   return (
-    <View
-      style={[
-        styles.bar,
-        {
-          backgroundColor: theme.card,
-          borderColor: theme.border,
-          borderWidth: StyleSheet.hairlineWidth,
-        },
-        !theme.dark && styles.shadow,
-      ]}
-    >
-      {content}
-    </View>
+    <>
+      {picker && allowed && (
+        <Reader
+          title={t(picker === 'history' ? 'composer.history' : 'composer.phrases')}
+          close={() => setPicker(undefined)}
+        >
+          <FlatList
+            data={picker === 'history' ? history : phrases}
+            keyExtractor={(_, index) => String(index)}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => fill(item)}
+                style={({ pressed }) => [
+                  styles.option,
+                  { borderBottomColor: theme.border, opacity: pressed ? 0.5 : 1 },
+                ]}
+              >
+                <Text
+                  numberOfLines={4}
+                  style={{ fontSize: TEXT.body, lineHeight: 23, color: theme.foreground }}
+                >
+                  {item}
+                </Text>
+              </Pressable>
+            )}
+          />
+        </Reader>
+      )}
+      {fan !== undefined && allowed && (
+        <View style={styles.fan} pointerEvents="none">
+          {phrases.map((phrase, index) => (
+            <View
+              key={phrase}
+              style={[
+                styles.phrase,
+                {
+                  backgroundColor: index === fan ? theme.primary : theme.card,
+                  marginRight: Math.round(
+                    46 * Math.sin(((index + 0.5) * Math.PI) / phrases.length),
+                  ),
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: index === fan ? theme.primaryForeground : theme.foreground,
+                  fontSize: TEXT.small,
+                  fontWeight: '500',
+                }}
+              >
+                {phrase}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {GLASS ? (
+        <GlassView glassEffectStyle="regular" isInteractive style={styles.bar}>
+          {content}
+        </GlassView>
+      ) : (
+        <View
+          style={[
+            styles.bar,
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.border,
+              borderWidth: StyleSheet.hairlineWidth,
+            },
+            !theme.dark && styles.shadow,
+          ]}
+        >
+          {content}
+        </View>
+      )}
+    </>
   );
 }
+const PHRASES = [
+  'composer.continue',
+  'composer.test',
+  'composer.review',
+  'composer.explain',
+  'composer.summarize',
+  'composer.fix',
+] as const;
 
 /** 录音条：红点与计时；转写时是“正在转写…”。 */
 function RecordingBar({ dictation }: { dictation: Dictation }) {
@@ -613,6 +816,30 @@ const INPUT_MIN = 38;
 const INPUT_MAX = 132;
 
 const styles = StyleSheet.create({
+  option: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 16,
+    marginHorizontal: 18,
+  },
+  fan: {
+    position: 'absolute',
+    bottom: '100%',
+    right: 0,
+    maxWidth: '94%',
+    flexDirection: 'column-reverse',
+    gap: 5,
+    alignItems: 'flex-end',
+    paddingBottom: 10,
+  },
+  phrase: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    minHeight: 34,
+    justifyContent: 'center',
+    maxWidth: '80%',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+  },
   bar: {
     minHeight: 50,
     borderRadius: 25,
@@ -624,8 +851,8 @@ const styles = StyleSheet.create({
   column: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'flex-end' },
   shadow: { boxShadow: '0 2px 12px rgba(26, 26, 23, 0.08)' },
+  field: { minHeight: INPUT_MIN, maxHeight: INPUT_MAX, overflow: 'hidden' },
   input: {
-    flex: 1,
     fontSize: TEXT.body,
     lineHeight: 21,
     paddingHorizontal: 12,
@@ -633,7 +860,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   inputAfterAttach: { paddingLeft: 2 },
-  inputStacked: { flex: 0, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2 },
+  inputStacked: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2 },
   toolbar: { alignItems: 'center' },
   spacer: { flex: 1 },
   // 录音时输入框留着（字与光标不丢），只是不显示。

@@ -641,6 +641,7 @@ export type WorkspaceGitResult = z.infer<typeof WorkspaceGitResultSchema>;
 // ── workspace.diff / workspace.diffFile / session.checkpoints（0.20.0） ─────────
 
 export const WorkspaceDiffParamsSchema = z.object({
+  ignoreWhitespace: z.boolean().optional(),
   workspaceId: WorkspaceIdSchema,
   /** 读这个会话的目录（环境会话的 worktree）；`turn` 必须给。会话要属于这个工作区。 */
   sessionId: SessionIdSchema.optional(),
@@ -1349,6 +1350,17 @@ export const SessionRedoResultSchema = SessionUndoResultSchema;
 
 /** 离开后摘要（0.54.0）的最短离开时间：客户端离开不足这么久不请求，Host 也不生成。 */
 export const SESSION_RECAP_MIN_AWAY_MS = 3 * 60_000;
+
+const WorkGroupKeySchema = z.string().regex(/^[0-9a-f]{16}$/);
+const WorkGroupTextSchema = z.string().min(1).max(120);
+
+export async function workGroupKey(toolCallIds: readonly string[]): Promise<string> {
+  const input = new TextEncoder().encode(toolCallIds.join('|'));
+  const digest = await crypto.subtle.digest('SHA-256', input);
+  return Array.from(new Uint8Array(digest, 0, 8), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+}
 
 /**
  * `session.recap`（0.54.0，Host 功能 `session_recap`，domain-model §3.24）：用户回到一个离开过的会话时，客户端报告离开的情况，
@@ -2269,6 +2281,49 @@ export const MethodSchemas = {
     result: WorkspaceDiffFileResultSchema,
     permission: 'workspace.read',
   },
+  'workspace.searchCode': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({
+      query: z.string().min(1).max(256),
+      regex: z.boolean().optional(),
+      word: z.boolean().optional(),
+      sensitive: z.boolean().optional(),
+    }),
+    result: z.object({
+      matches: z.array(
+        z.object({
+          path: z.string(),
+          line: z.int().positive(),
+          text: z.string(),
+          ranges: z.array(z.tuple([z.int(), z.int()])),
+        }),
+      ),
+      truncated: z.boolean(),
+    }),
+    permission: 'workspace.read',
+  },
+  'git.worktrees': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({}),
+    result: z.object({ paths: z.array(z.string()) }),
+    permission: 'workspace.write',
+  },
+  'git.pullRequests': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({
+      number: z.int().positive().optional(),
+    }),
+    result: z.object({
+      pulls: z.array(
+        z.object({
+          number: z.int().positive(),
+          title: z.string(),
+          branch: z.string(),
+          url: z.string(),
+          checks: z.array(z.string()),
+          comments: z.array(z.string()),
+        }),
+      ),
+    }),
+    permission: 'git.publish',
+  },
   'workspace.files': {
     params: WorkspaceFilesParamsSchema,
     result: WorkspaceFilesResultSchema,
@@ -2522,6 +2577,27 @@ export const MethodSchemas = {
     params: SessionRedoParamsSchema,
     result: SessionRedoResultSchema,
     permission: 'session.write',
+  },
+  'session.workGroupSummaries': {
+    params: z.object({
+      sessionId: SessionIdSchema,
+      segments: z
+        .array(
+          z.object({
+            segmentKey: WorkGroupKeySchema,
+            toolCallIds: z.array(z.string().min(1).max(512)).min(1).max(512),
+            thinking: z.string().max(1024).optional(),
+          }),
+        )
+        .min(1)
+        .max(12),
+      generate: z.boolean().optional(),
+    }),
+    result: z.object({
+      summaries: z.record(WorkGroupKeySchema, WorkGroupTextSchema),
+      pending: z.array(WorkGroupKeySchema),
+    }),
+    permission: 'session.read',
   },
   'session.recap': {
     params: SessionRecapParamsSchema,
@@ -3492,6 +3568,13 @@ export function isMethodName(method: string): method is MethodName {
 export const NotificationSchemas = {
   'plugins.changed': { params: z.object({}) },
   'events.event': { params: EventsEventParamsSchema },
+  'session.workGroupSummaryUpdated': {
+    params: z.object({
+      sessionId: SessionIdSchema,
+      segmentKey: WorkGroupKeySchema,
+      summary: WorkGroupTextSchema,
+    }),
+  },
   /** 发给调用过 `session.list` 的连接（0.101.0）：会话列表的增量。 */
   'sessions.changed': { params: SessionsChangedParamsSchema },
   /** 发给调用过 `inbox.*` 的连接（0.105.0）：收件箱的增量。 */
@@ -3580,6 +3663,7 @@ export const NOTIFICATION_NAMES = Object.keys(NotificationSchemas) as Notificati
 export const NOTIFICATION_PERMISSIONS = {
   'plugins.changed': 'host.manage',
   'events.event': 'session.read',
+  'session.workGroupSummaryUpdated': 'session.read',
   'sessions.changed': 'session.read',
   'inbox.changed': 'session.read',
   'channels.changed': 'session.read',
