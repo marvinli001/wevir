@@ -1856,6 +1856,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': '전역 설정 사용',
   'source.idleCompaction.on': '캐시 만료 전',
   'source.idleCompaction.off': '끄기',
+  'settings.chat.workGroupSummaries': '작업 그룹 요약',
   'settings.chat.recap': '자리 비운 뒤 요약',
   'settings.chat.insights': '세션 인사이트',
   'settings.chat.proactiveSubagents': '하위 에이전트 적극 활용',

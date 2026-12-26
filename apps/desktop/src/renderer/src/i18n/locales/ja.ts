@@ -1867,6 +1867,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': '全体設定に従う',
   'source.idleCompaction.on': 'キャッシュ期限前',
   'source.idleCompaction.off': 'オフ',
+  'settings.chat.workGroupSummaries': '作業グループの要約',
   'settings.chat.recap': '不在後の振り返り',
   'settings.chat.insights': '見守りヒント',
   'settings.chat.proactiveSubagents': 'サブエージェントを積極的に使う',

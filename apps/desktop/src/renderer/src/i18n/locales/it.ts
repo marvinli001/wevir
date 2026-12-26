@@ -1895,6 +1895,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': 'Impostazione globale',
   'source.idleCompaction.on': 'Prima della scadenza della cache',
   'source.idleCompaction.off': 'Disattivata',
+  'settings.chat.workGroupSummaries': 'Riepiloghi dei gruppi di lavoro',
   'settings.chat.recap': 'Riepilogo al rientro',
   'settings.chat.insights': 'Avvisi della sessione',
   'settings.chat.proactiveSubagents': 'Subagenti proattivi',

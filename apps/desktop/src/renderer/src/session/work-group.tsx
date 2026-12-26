@@ -64,8 +64,10 @@ import {
   type WorkLineView,
   workHasFailure,
   workSpanMs,
+  workSummary,
   workSummaryParts,
 } from './tool-model';
+import { useWorkGroupSummary } from './work-group-summary-store';
 
 const KIND_ICONS: Record<ToolDisplayKind, LucideIcon> = {
   shell: SquareTerminal,
@@ -144,6 +146,9 @@ export function WorkGroup({
     (entry) => entry.type === 'tool' && toolLifecycle(entry, turnActive) === 'awaiting_approval',
   );
   const open = pinned || expanded;
+  const summary = useWorkGroupSummary(
+    !open && !live && !turnActive && hasTool ? entries : undefined,
+  );
   const id = useId();
   const pure = entries.every((entry) => entry.type === 'reasoning');
   const Guide = pure ? Lightbulb : Wrench;
@@ -205,7 +210,13 @@ export function WorkGroup({
           ) : (
             <>
               {!open && <Guide aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-              <SummaryText tally={tally} />
+              {summary ? (
+                <Hint label={workSummary(tally)}>
+                  <span className="min-w-0 truncate">{summary}</span>
+                </Hint>
+              ) : (
+                <SummaryText tally={tally} />
+              )}
               {tally.lines && <DiffStat stats={tally.lines} />}
               {span !== undefined && (
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

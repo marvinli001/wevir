@@ -59,6 +59,10 @@ export function GeneralSettings() {
   // 离开后回顾（0.54.0）：Host 能生成（有 `session_recap`）时才有这一行。
   const recapAvailable =
     supported && view.status === 'connected' && hostSupports(view.hello.features, 'session_recap');
+  const summariesAvailable =
+    supported &&
+    view.status === 'connected' &&
+    hostSupports(view.hello.features, 'work_group_summaries');
   // 跨引擎的规则文件（0.68.0）：Host 声明了 `rule_files` 才有这一行。
   const insightsAvailable =
     supported &&
@@ -182,6 +186,23 @@ export function GeneralSettings() {
                   label={t('settings.chat.recap')}
                   disabled={rowDisabled('sessionRecap')}
                   onChange={(sessionRecap) => void save({ sessionRecap }, 'sessionRecap')}
+                />
+              }
+            />
+          )}
+          {summariesAvailable && (
+            <SettingsRow
+              title={t('settings.chat.workGroupSummaries')}
+              description={rowDescription('workGroupSummaries')}
+              data-setting="workGroupSummaries"
+              control={
+                <Switch
+                  checked={settings.workGroupSummaries !== false}
+                  label={t('settings.chat.workGroupSummaries')}
+                  disabled={rowDisabled('workGroupSummaries')}
+                  onChange={(workGroupSummaries) =>
+                    void save({ workGroupSummaries }, 'workGroupSummaries')
+                  }
                 />
               }
             />

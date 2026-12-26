@@ -125,6 +125,7 @@ import { useUiShow } from './ui-show';
 import { UndoBanner } from './undo-banner';
 import { filesNotice, promptOfTurn, rewindPrompt } from './undo-model';
 import { useDraftCommands, useSessionCommands } from './use-composer-commands';
+import { WorkGroupClient } from './work-group-summary-store';
 
 /**
  * 一个会话：消息流、审批区、输入框与状态指示（T5.3）。消息流来自从 seq 0 开始的订阅（transcript-store.ts），
@@ -223,6 +224,13 @@ export function SessionView({
   useSimulatorReveal(session.id, variant === 'main' ? panes : undefined);
   const sessionState = transcript?.state ?? session.state;
   const readOnly = transcript?.readOnly ?? session.readOnly;
+  const summaryClient =
+    view.status === 'connected' &&
+    hostSupports(view.hello.features, 'work_group_summaries') &&
+    hostSettings.loaded &&
+    settings.workGroupSummaries !== false
+      ? client
+      : undefined;
   // 离开一阵再回到会话时的“回顾”（0.54.0）：只在主窗格的顶层会话里，Host 有功能、设置里没关。
   const sessionRecap = useSessionRecap({
     sessionId: session.id,
@@ -1175,15 +1183,17 @@ export function SessionView({
             >
               <OpenSessionFile value={openSessionFile}>
                 <MessageActionsContext value={messageActions}>
-                  <SessionTranscript
-                    key={session.id}
-                    session={session}
-                    unreadAfterSeq={unread.after}
-                    onReady={onReady}
-                    compact={variant === 'pane'}
-                    {...(quote && { quote })}
-                    subagentHref={subagentHref}
-                  />
+                  <WorkGroupClient value={summaryClient}>
+                    <SessionTranscript
+                      key={session.id}
+                      session={session}
+                      unreadAfterSeq={unread.after}
+                      onReady={onReady}
+                      compact={variant === 'pane'}
+                      {...(quote && { quote })}
+                      subagentHref={subagentHref}
+                    />
+                  </WorkGroupClient>
                 </MessageActionsContext>
               </OpenSessionFile>
             </FileLinkMenuProvider>

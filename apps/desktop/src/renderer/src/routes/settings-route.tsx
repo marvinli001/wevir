@@ -100,6 +100,7 @@ const TABS: Record<SettingsTab, TabInfo> = {
       'settings.chat.sendWhileBusy',
       'settings.chat.suggestions',
       'settings.chat.recap',
+      'settings.chat.workGroupSummaries',
       'settings.chat.insights',
       'settings.chat.proactiveSubagents',
       'settings.chat.ruleFiles',

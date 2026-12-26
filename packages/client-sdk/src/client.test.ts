@@ -1135,6 +1135,25 @@ describe('办公文档预览（0.138.0）', () => {
 });
 
 describe('会话列表推送（0.101.0）', () => {
+  it('工作组摘要只转交有效通知，支持退订', async () => {
+    const host = new FakeHost();
+    const { client } = await connect(host);
+    const listener = vi.fn();
+    const stop = client.onWorkGroupSummaryUpdated(listener);
+    const update = {
+      sessionId: 'ses_01JA2B3C4D5E6F7G8H9JKMNPQR',
+      segmentKey: '0eab8a0a3380abf4',
+      summary: '排查登录令牌过期问题',
+    };
+    host.last.notify('session.workGroupSummaryUpdated', { ...update, summary: '' });
+    host.last.notify('session.workGroupSummaryUpdated', update);
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(update));
+    stop();
+    host.last.notify('session.workGroupSummaryUpdated', update);
+    await tick();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('onSessionsChanged：带上通知的内容，重连后以 undefined 通知；格式不对的忽略', async () => {
     const host = new FakeHost();
     host.on('host.hello', () => ({ result: { ...HELLO, features: { session_list_push: true } } }));

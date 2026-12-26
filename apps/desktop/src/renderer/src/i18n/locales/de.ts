@@ -1892,6 +1892,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': 'Globale Einstellung',
   'source.idleCompaction.on': 'Vor Cache-Ablauf',
   'source.idleCompaction.off': 'Aus',
+  'settings.chat.workGroupSummaries': 'Arbeitsgruppenübersichten',
   'settings.chat.recap': 'Rückblick nach Abwesenheit',
   'settings.chat.insights': 'Sitzungshinweise',
   'settings.chat.proactiveSubagents': 'Proaktive Subagents',

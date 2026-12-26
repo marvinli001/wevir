@@ -1864,6 +1864,7 @@ export const zhCN = {
   'source.idleCompaction.default': '沿用全局设置',
   'source.idleCompaction.on': '缓存过期前',
   'source.idleCompaction.off': '关闭',
+  'settings.chat.workGroupSummaries': '工作组摘要',
   'settings.chat.recap': '离开后回顾',
   'settings.chat.insights': '旁观提示',
   'settings.chat.proactiveSubagents': '主动派子智能体',

@@ -1851,6 +1851,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': '沿用全域設定',
   'source.idleCompaction.on': '快取到期前',
   'source.idleCompaction.off': '關閉',
+  'settings.chat.workGroupSummaries': '工作群組摘要',
   'settings.chat.recap': '離開後回顧',
   'settings.chat.insights': '旁觀提示',
   'settings.chat.proactiveSubagents': '主動派子代理',

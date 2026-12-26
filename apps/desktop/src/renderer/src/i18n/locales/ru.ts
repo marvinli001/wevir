@@ -1902,6 +1902,7 @@ export const messages: Messages = {
   'source.idleCompaction.default': 'Общая настройка',
   'source.idleCompaction.on': 'До истечения кеша',
   'source.idleCompaction.off': 'Выкл.',
+  'settings.chat.workGroupSummaries': 'Сводки по группам действий',
   'settings.chat.recap': 'Итоги после отсутствия',
   'settings.chat.insights': 'Подсказки по сеансу',
   'settings.chat.proactiveSubagents': 'Проактивные субагенты',
