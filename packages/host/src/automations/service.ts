@@ -256,6 +256,8 @@ export class AutomationService {
       }
     }
     const now = this.#now();
+    // 同一会话可承载多次运行。只在启动对账期间复用报告，回合结束时仍读最新事件。
+    const recoveries = new Map<SessionId, UsageRecoveryReport[]>();
     for (const entry of this.#entries.values()) {
       let changed = false;
       for (const run of entry.runs) {
@@ -265,7 +267,7 @@ export class AutomationService {
           run.error = 'Interrupted when Wevir stopped.';
           changed = true;
         }
-        changed = this.#readRecoveries(run) || changed;
+        changed = this.#readRecoveries(run, recoveries) || changed;
       }
       const { automation } = entry;
       if (automation.enabled && automation.nextRunAt === undefined) {
@@ -1016,15 +1018,23 @@ export class AutomationService {
     return true;
   }
 
-  #readRecoveries(run: AutomationRun): boolean {
-    if (run.sessionId === undefined || run.turnId === undefined) return false;
-    if (this.#options.storage.sessions.get(run.sessionId) === undefined) return false;
+  #readRecoveries(run: AutomationRun, cache?: Map<SessionId, UsageRecoveryReport[]>): boolean {
+    const { sessionId, turnId } = run;
+    if (sessionId === undefined || turnId === undefined) return false;
+    let reports = cache?.get(sessionId);
+    if (reports === undefined) {
+      reports =
+        this.#options.storage.sessions.get(sessionId) === undefined
+          ? []
+          : usageRecoveryReports(
+              this.#options.events.readTypes(sessionId, USAGE_RECOVERY_EVENT_TYPES),
+              (id) => this.#options.storage.providers.get(id)?.displayName ?? id,
+            );
+      cache?.set(sessionId, reports);
+    }
     let changed = false;
-    for (const report of usageRecoveryReports(
-      this.#options.events.readTypes(run.sessionId, USAGE_RECOVERY_EVENT_TYPES),
-      (id) => this.#options.storage.providers.get(id)?.displayName ?? id,
-    )) {
-      if (report.originTurnId === run.turnId) {
+    for (const report of reports) {
+      if (report.originTurnId === turnId) {
         changed = this.#appendRecovery(run, report) || changed;
       }
     }
