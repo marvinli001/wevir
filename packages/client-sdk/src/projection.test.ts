@@ -576,6 +576,36 @@ describe('TranscriptProjection：增量与已提交消息（domain-model §6.3�
     expect(assistantParts(list)).toMatchObject([{ type: 'text', text: 'ab', state: 'done' }]);
   });
 
+  it('前面的增量被合并后仍续写原来的块，提交不改动之前的快照', () => {
+    const { list, add, turn } = events();
+    turn();
+    const delta = (blockIndex: number, text: string) =>
+      add('assistant.delta', { turnId: TURN, streamId: STREAM, blockIndex, kind: 'text', text });
+    delta(0, 'a');
+    delta(1, 'b');
+    delta(2, 'c');
+    delta(3, 'd');
+    const projection = new TranscriptProjection();
+    for (const event of list) projection.apply(event);
+    const before = projection.snapshot().messages[1]?.parts;
+    projection.apply(
+      add('assistant.message', {
+        turnId: TURN,
+        messageId: 'm1',
+        text: 'ab',
+        replaces: [1, 0].map((blockIndex) => ({ streamId: STREAM, blockIndex })),
+      }),
+    );
+    projection.apply(delta(2, '续'));
+    projection.apply(delta(3, '写'));
+    expect(projection.snapshot().messages[1]?.parts).toMatchObject([
+      { text: 'ab', state: 'done' },
+      { text: 'c续', state: 'streaming' },
+      { text: 'd写', state: 'streaming' },
+    ]);
+    expect(before).toMatchObject([{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }]);
+  });
+
   it('abandoned 的 attempt 在 stream_ended 时丢弃；回合结束时丢弃仍未替换的增量', () => {
     const { list, add, turn } = events();
     turn();
