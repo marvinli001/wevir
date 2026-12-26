@@ -1,4 +1,4 @@
-# 静态检查独立运行。macOS、Windows 各跑两个测试分片，Linux 跑全量。
+# 静态检查独立运行。三平台各完整构建一次，测试按文件并行。
 #
 # 真实模型的测试不跑：下面把 WEVIR_TEST_API_KEY 显式置空，相关用例按设计跳过并打印原因；仓库 secret 也不传进来。
 #
@@ -56,7 +56,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: pnpm
+          # macOS 恢复近 1 GB 的 store 比按锁文件安装慢。
+          cache: ${{ runner.os != 'macOS' && 'pnpm' || '' }}
 
       - &versions
         name: 版本
@@ -86,11 +87,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shard: '1/2' }
-          - { os: macos-latest, shard: '2/2' }
-          - { os: windows-latest, shard: '1/2' }
-          - { os: windows-latest, shard: '2/2' }
-          - { os: ubuntu-latest, shard: '1/1' }
+          - { os: macos-latest, shard: '1/5' }
+          - { os: macos-latest, shard: '2/5' }
+          - { os: macos-latest, shard: '3/5', full: true }
+          - { os: macos-latest, shard: '4/5' }
+          - { os: macos-latest, shard: '5/5' }
+          - { os: windows-latest, shard: '1/9' }
+          - { os: windows-latest, shard: '2/9' }
+          - { os: windows-latest, shard: '3/9' }
+          - { os: windows-latest, shard: '4/9' }
+          - { os: windows-latest, shard: '5/9', full: true }
+          - { os: windows-latest, shard: '6/9' }
+          - { os: windows-latest, shard: '7/9' }
+          - { os: windows-latest, shard: '8/9' }
+          - { os: windows-latest, shard: '9/9' }
+          - { os: ubuntu-latest, shard: '1/3' }
+          - { os: ubuntu-latest, shard: '2/3' }
+          - { os: ubuntu-latest, shard: '3/3', full: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -100,9 +113,14 @@ jobs:
       - *versions
       - *install
 
-      # 部分测试启动 dist/ 里的 wevir-host 子进程（AGENTS.md「写代码的约定」），要先构建。
+      # 每个平台在较轻的分片跑完整构建。其他分片只需 CLI、Host 子进程及其依赖的 dist/。
       - name: Build
+        if: matrix.full
         run: pnpm build
+
+      - name: Build CLI + Host
+        if: ${{ !matrix.full }}
+        run: pnpm --filter "@wevir/cli..." build --no-dts
 
       - name: 缓存 codex-app-server
         uses: actions/cache@v6
