@@ -86,11 +86,13 @@ export function worktreeRoots(
   return [...roots.values()];
 }
 
+type AttachmentRef = readonly [string, ReadonlySet<string>];
+
 /** 一家会话自己的文件（不含 worktree）：历史文件、大输出与进程日志、对话文件夹，以及只有它们引用的图片。 */
 function ownedFiles(
   options: SessionDataOptions,
   family: readonly SessionRecord[],
-  attachmentRefs: ReadonlyMap<string, ReadonlySet<string>>,
+  attachmentRefs: Iterable<AttachmentRef>,
 ): { paths: string[]; attachments: Array<FileId | ImageId> } {
   const ids = new Set(family.map((record) => record.id));
   const paths: string[] = [];
@@ -139,13 +141,25 @@ export async function measureUsage(
   options: SessionDataOptions,
   records: readonly SessionRecord[],
 ): Promise<SessionUsage[]> {
+  if (records.length === 0) return [];
   const eventBytes = options.storage.events.payloadBytes();
-  const attachmentRefs = options.storage.events.attachmentRefs();
+  // 独占附件的一家必然包含首个引用者。按它分组，每份附件只检查一次，仍由 ownedFiles 核对全部引用。
+  const byOwner = new Map<string, AttachmentRef[]>();
+  for (const ref of options.storage.events.attachmentRefs()) {
+    const first = ref[1].values().next().value;
+    if (first === undefined) continue;
+    const refs = byOwner.get(first);
+    if (refs) refs.push(ref);
+    else byOwner.set(first, [ref]);
+  }
   const limit = fsLimit();
   return Promise.all(
-    records.map(async (record): Promise<SessionUsage> => {
-      const family = options.storage.sessions.family(record.id);
-      const { paths, attachments } = ownedFiles(options, family, attachmentRefs);
+    options.storage.sessions.families(records).map(async (family): Promise<SessionUsage> => {
+      const { paths, attachments } = ownedFiles(
+        options,
+        family,
+        family.flatMap(({ id }) => byOwner.get(id) ?? []),
+      );
       const attachmentPaths = (
         await Promise.all(attachments.map((imageId) => options.images?.files(imageId) ?? []))
       ).flat();
@@ -153,7 +167,7 @@ export async function measureUsage(
         [...paths, ...attachmentPaths].map((path) => sizeOf(path, limit)),
       );
       return {
-        sessionId: record.id as SessionId,
+        sessionId: family[0].id as SessionId,
         eventBytes: family.reduce((sum, member) => sum + (eventBytes.get(member.id) ?? 0), 0),
         fileBytes: fileSizes.reduce((sum, size) => sum + size, 0),
         worktrees: await Promise.all(

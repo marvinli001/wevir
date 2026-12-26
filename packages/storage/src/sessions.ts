@@ -169,6 +169,8 @@ export interface SessionCachePatch {
   updatedAt?: string;
 }
 
+type SessionFamily = [SessionRecord, ...SessionRecord[]];
+
 export interface SessionRepository {
   /** 插入新会话；工作区不存在时抛外键错误，引擎会话 ID 重复时抛唯一约束错误。 */
   insert(record: SessionRecord): void;
@@ -210,6 +212,8 @@ export interface SessionRepository {
    * 指向它的 `side` 会话），以及这些会话各自的子会话与支线。它自己在前，父会话在子会话之前。不存在时为空数组。
    */
   family(id: string): SessionRecord[];
+  /** 按传入顺序批量取各家，子会话与支线只查一次。 */
+  families(roots: readonly SessionRecord[]): SessionFamily[];
   /**
    * 删掉这些会话的行与它们的事件、审批、发送回执（0.43.0）以及在它们里面写的行级批注（0.67.0）。要在调用方的事务里；`ids` 里的子会话要排在父会话之后（`family` 的顺序），
    * 按倒序删。返回删掉的会话数。
@@ -292,6 +296,9 @@ export function createSessionRepository(db: SqliteDatabase): SessionRepository {
     WHERE parent_session_id = :id
       OR (side = 1 AND json_valid(forked_from) AND json_extract(forked_from, '$.sessionId') = :id)
     ORDER BY created_at, id`);
+  const allDescendants = db.prepare(`
+    SELECT * FROM sessions WHERE parent_session_id IS NOT NULL OR (side = 1 AND json_valid(forked_from))
+    ORDER BY created_at, id`);
   const removeEvents = db.prepare('DELETE FROM events WHERE session_id = ?');
   const removeApprovals = db.prepare('DELETE FROM approvals WHERE session_id = ?');
   const removeReceipts = db.prepare('DELETE FROM send_receipts WHERE session_id = ?');
@@ -357,17 +364,23 @@ export function createSessionRepository(db: SqliteDatabase): SessionRepository {
     family(id) {
       const root = get.get(id);
       if (!root) return [];
-      const records = [fromRow(root)];
-      const seen = new Set([id]);
-      for (let index = 0; index < records.length; index += 1) {
-        for (const row of descendants.all({ id: (records[index] as SessionRecord).id })) {
-          const record = fromRow(row);
-          if (seen.has(record.id)) continue;
-          seen.add(record.id);
-          records.push(record);
+      return collectFamily(fromRow(root), (id) => descendants.all({ id }).map(fromRow));
+    },
+    families(roots) {
+      const children = new Map<string, SessionRecord[]>();
+      for (const row of allDescendants.iterate()) {
+        const record = fromRow(row);
+        for (const parent of [
+          record.parentSessionId,
+          record.side ? record.forkedFrom?.sessionId : undefined,
+        ]) {
+          if (parent === undefined) continue;
+          const list = children.get(parent);
+          if (list) list.push(record);
+          else children.set(parent, [record]);
         }
       }
-      return records;
+      return roots.map((root) => collectFamily(root, (id) => children.get(id) ?? []));
     },
     remove(ids) {
       let removed = 0;
@@ -435,6 +448,22 @@ export function createSessionRepository(db: SqliteDatabase): SessionRepository {
       integer(countOpenByWorkspace.get(workspaceId) ?? {}, 'n'),
     countOpenByProvider: (providerId) => integer(countOpenByProvider.get(providerId) ?? {}, 'n'),
   };
+}
+
+function collectFamily(
+  root: SessionRecord,
+  children: (id: string) => SessionRecord[],
+): SessionFamily {
+  const records: SessionFamily = [root];
+  const seen = new Set([root.id]);
+  for (const parent of records) {
+    for (const child of children(parent.id)) {
+      if (seen.has(child.id)) continue;
+      seen.add(child.id);
+      records.push(child);
+    }
+  }
+  return records;
 }
 
 function fromRow(row: SqlRow): SessionRecord {
