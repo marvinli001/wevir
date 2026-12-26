@@ -129,8 +129,10 @@ jobs:
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      - name: Build
-        run: pnpm build
+      # 两种包只需要 Host 和依赖的 JS。package.ts 各自从源码构建桌面端或 CLI。
+      - &build-host
+        name: Build Host
+        run: pnpm --filter "@wevir/host..." build --no-dts
 
       # 应用图标是 Icon Composer 工程（electron-builder.yml 的 mac.icon），要 Xcode 26 起的 actool 编译成 Assets.car，图标才会在
       # 应用没启动时跟随系统的深色外观。镜像里默认选的 Xcode 可能更旧：有 Xcode 26 就切过去；没有时 package.ts 改用浅色 ICNS。
@@ -241,9 +243,7 @@ jobs:
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      # 包里的 Host 来自 packages/host 的 dist/（stage-resources.ts 的 stageHost），CLI 从源码打。
-      - name: Build
-        run: pnpm --filter "@wevir/host..." build
+      - *build-host
 
       # 同 build 作业：用户终端的 node-pty 在 Linux 上没有预编译，在 Debian 11 的容器里编，stageHost 放进包里。
       - name: 编 node-pty（Linux）
