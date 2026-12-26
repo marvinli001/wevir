@@ -2625,7 +2625,12 @@ export const eventPayloads: PayloadSamples = {
     invalid: { subagent: { ...subagentSummary, status: 'pending_init' } },
   },
   'subagent.updated': {
-    valid: { subagent: subagentSummary },
+    valid: {
+      subagent: {
+        ...subagentSummary,
+        currentActivity: { kind: 'shell', toolName: 'bash', target: 'git log' },
+      },
+    },
     invalid: { subagent: { ...subagentSummary, pendingApprovals: undefined } },
   },
   'tasks.suggested': {

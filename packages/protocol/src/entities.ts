@@ -1124,6 +1124,13 @@ export const SubagentSummarySchema = z.object({
   status: SubagentStatusSchema,
   startedAt: IsoTimeSchema,
   endedAt: IsoTimeSchema.optional(),
+  currentActivity: z
+    .object({
+      kind: z.union([ToolDisplayKindSchema, z.enum(['thinking', 'writing'])]),
+      toolName: z.string().optional(),
+      target: z.string().max(160).optional(),
+    })
+    .optional(),
   /** 子会话的未决审批的副本（审批属于子会话，`approval.respond` 照常用它的 `id`）。 */
   pendingApprovals: z.array(ApprovalRequestSchema),
 });

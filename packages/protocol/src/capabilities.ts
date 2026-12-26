@@ -142,6 +142,7 @@ export const HOST_FEATURES = {
   workspaceGit: 'workspace_git',
   /** 子会话本身可以 `session.cancel`（0.14.0，U21），父会话不受影响。与引擎无关。 */
   subagentCancel: 'subagent_cancel',
+  subagentActivity: 'subagent_activity',
   /** 保存的环境（0.15.0，U22.1）：`environment.*` 与 `session.create` 的 `environmentId`。与引擎无关。 */
   environments: 'environments',
   /** 建议的后续任务（0.16.0，U23）：`tasks.suggested` / `task.*` 事件与 `session.create` 的 `origin`。取决于引擎。 */
@@ -695,6 +696,7 @@ export const HostFeaturesSchema = z.looseObject({
   permission_modes: z.boolean().optional(),
   workspace_git: z.boolean().optional(),
   subagent_cancel: z.boolean().optional(),
+  subagent_activity: z.boolean().optional(),
   environments: z.boolean().optional(),
   suggested_tasks: z.boolean().optional(),
   side_sessions: z.boolean().optional(),

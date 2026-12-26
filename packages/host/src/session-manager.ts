@@ -219,6 +219,7 @@ import {
   sameRules,
   withCustomInstructions,
 } from './rule-files.js';
+import { redactSecrets } from './secret-patterns.js';
 import type { SessionContexts } from './session-context.js';
 import { deleteSessionData, measureUsage, worktreeRoots } from './session-delete.js';
 import { MoveError, type PreparedMove, prepareToLocal, prepareToWorktree } from './session-move.js';
@@ -585,6 +586,19 @@ interface ToolInfo {
   input?: unknown;
 }
 
+function subagentActivity(turn: TurnRuntime | undefined): SubagentSummary['currentActivity'] {
+  const last = turn && Array.from(turn.openTools).at(-1);
+  const tool = last !== undefined ? turn?.tools.get(last) : undefined;
+  if (!tool) return { kind: turn?.phase ?? 'thinking' };
+  const { display, toolName } = tool;
+  const short = (text: string) =>
+    redactSecrets(text).text.replace(/\s+/g, ' ').trim().slice(0, 160);
+  const target = short(
+    display.command || display.query || display.url || display.paths?.[0] || display.summary || '',
+  );
+  return { kind: display.kind, toolName: short(toolName), ...(target && { target }) };
+}
+
 interface Deferred {
   readonly promise: Promise<void>;
   resolve(): void;
@@ -599,6 +613,7 @@ interface FinishedSessionTurn {
 
 /** 进行中的回合在 Host 内存里的部分：引擎 ID 到 Host ID 的映射、未收尾的工具。 */
 interface TurnRuntime {
+  phase?: 'thinking' | 'writing';
   readonly turnId: TurnId;
   /** 引擎的 attemptId → StreamId。 */
   readonly streams: Map<string, StreamId>;
@@ -6581,6 +6596,13 @@ ${JSON.stringify({ reviewId, action })}`;
     switch (event.type) {
       case 'assistant.delta':
         this.#startup?.mark(sessionId, 'firstDelta');
+        if (runtime.parentId !== undefined) {
+          const phase = event.kind === 'text' ? 'writing' : 'thinking';
+          if (turn.phase !== phase) {
+            turn.phase = phase;
+            if (!turn.openTools.size) this.#mirror(runtime.id, runtime.parentId);
+          }
+        }
         this.#events.appendDelta(sessionId, {
           turnId,
           streamId: streamOf(turn, event.attemptId),
@@ -6601,6 +6623,8 @@ ${JSON.stringify({ reviewId, action })}`;
       case 'assistant.message':
       case 'assistant.thought':
         this.#startup?.mark(sessionId, 'firstDelta');
+        if (runtime.parentId !== undefined)
+          turn.phase = event.type === 'assistant.message' ? 'writing' : 'thinking';
         this.#write(runtime, [
           {
             type: event.type,
@@ -6619,6 +6643,7 @@ ${JSON.stringify({ reviewId, action })}`;
         if (event.input !== undefined) info.input = event.input;
         turn.tools.set(event.toolCallId, info);
         turn.openTools.add(event.toolCallId);
+        turn.phase = undefined;
         this.#write(runtime, [
           {
             type: 'tool.started',
@@ -7854,6 +7879,10 @@ ${JSON.stringify({ reviewId, action })}`;
       ...(base.nickname !== undefined && { nickname: base.nickname }),
       ...(base.role !== undefined && { role: base.role }),
       status: info?.status ?? 'running',
+      ...(info?.status === 'running' &&
+        session.state !== 'idle' && {
+          currentActivity: subagentActivity(this.#runtimes.get(childId)?.turn),
+        }),
       startedAt: info?.startedAt ?? session.createdAt,
       ...(info?.endedAt !== undefined && { endedAt: info.endedAt }),
       pendingApprovals,

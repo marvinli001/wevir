@@ -1973,8 +1973,17 @@ const standaloneCases: Case[] = [
   {
     name: 'SubagentSummary',
     schema: SubagentSummarySchema,
-    valid: [subagentSummary],
-    invalid: [{ ...subagentSummary, modelId: '' }],
+    valid: [
+      subagentSummary,
+      { ...subagentSummary, currentActivity: { kind: 'thinking' } },
+      { ...subagentSummary, currentActivity: { kind: 'writing' } },
+      { ...subagentSummary, currentActivity: { kind: 'read', target: 'src/main.ts' } },
+    ],
+    invalid: [
+      { ...subagentSummary, modelId: '' },
+      { ...subagentSummary, currentActivity: { kind: 'invalid' } },
+      { ...subagentSummary, currentActivity: { kind: 'read', target: 'x'.repeat(161) } },
+    ],
   },
   // 账号（0.7.0）
   {

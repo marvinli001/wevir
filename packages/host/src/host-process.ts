@@ -2068,6 +2068,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         handoff_material: true,
         handoff_preview: true,
         subagent_cancel: true,
+        subagent_activity: true,
         environments: true,
         environment_variables: true,
         approval_risk: true,

@@ -2700,6 +2700,72 @@ describe('SessionManager：子会话（R4）', () => {
     expect(h.storage.sessions.list().map((record) => record.id)).toEqual([parent]);
   });
 
+  it('子会话只镜像活动变化，嵌套工具结束恢复前一个，回合结束清空', async () => {
+    const h = setup();
+    const subscribe = h.adapter.subscribe.bind(h.adapter);
+    const secret = `sk-${'a'.repeat(24)}`;
+    vi.spyOn(h.adapter, 'subscribe').mockImplementation(
+      async function* (engineSessionId): AsyncGenerator<AgentEvent> {
+        for await (const event of subscribe(engineSessionId)) {
+          yield event;
+          if (event.type !== 'turn.started') continue;
+          yield {
+            type: 'tool.started',
+            engineSessionId,
+            toolCallId: 'a',
+            toolName: 'read',
+            display: { kind: 'read', paths: ['index.ts'] },
+          };
+          yield {
+            type: 'tool.started',
+            engineSessionId,
+            toolCallId: 'b',
+            toolName: 'shell',
+            display: { kind: 'shell', command: 'git status' },
+          };
+          for (let i = 0; i < 5; i++)
+            yield {
+              type: 'tool.updated',
+              engineSessionId,
+              toolCallId: 'b',
+              display: { kind: 'shell', command: `echo ${secret} ${'x'.repeat(200)}` },
+            };
+          for (const toolCallId of ['b', 'a'])
+            yield { type: 'tool.finished', engineSessionId, toolCallId, status: 'completed' };
+          for (let i = 0; i < 30; i++)
+            yield {
+              type: 'assistant.delta',
+              engineSessionId,
+              attemptId: 'test',
+              blockIndex: 0,
+              kind: 'text',
+              text: 'x',
+            };
+        }
+      },
+    );
+    const parent = await create(h);
+    await send(h, parent, 'subagent');
+    await waitForState(h, parent, 'idle');
+    const updates = ofType(h, parent, 'subagent.updated').map(
+      (event) => event.payload.subagent.currentActivity,
+    );
+    expect(updates.map((a) => a?.kind)).toEqual([
+      'thinking',
+      'read',
+      'shell',
+      'shell',
+      'read',
+      'thinking',
+      'writing',
+      undefined,
+    ]);
+    expect(updates[3]?.target).toHaveLength(160);
+    expect(updates[3]?.target).toContain('[REDACTED]');
+    expect(JSON.stringify(updates)).not.toContain(secret);
+    expect(summaries(h, parent)[0]?.currentActivity).toBeUndefined();
+  });
+
   it('子会话只读：send、close、resume 都是 INVALID_STATE，带上父会话；空闲时 cancel 是无操作', async () => {
     const h = setup();
     const parent = await create(h);
