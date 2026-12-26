@@ -299,6 +299,7 @@ export const HOST_FEATURES = {
    * 取决于引擎能不能生成文字（同会话标题的 `generateTitle`），设置 `sessionRecap` 可以关掉。
    */
   sessionRecap: 'session_recap',
+  workGroupSummaries: 'work_group_summaries',
   /**
    * 你应该知道（0.79.0，domain-model §3.33）：`insight.updated` 事件、快照的 `insights` 与 `session.respondInsight`。Host 设置
    * `sessionInsights` 开着时（默认关），回合结束后按频率限制用会话的模型在后台看一遍会话。取决于引擎能不能生成文字（`generateTitle`）。
@@ -737,6 +738,7 @@ export const HostFeaturesSchema = z.looseObject({
   session_restart_continuation: z.boolean().optional(),
   session_undo: z.boolean().optional(),
   session_recap: z.boolean().optional(),
+  work_group_summaries: z.boolean().optional(),
   session_insights: z.boolean().optional(),
   subscription_upstreams: z.boolean().optional(),
   task_board: z.boolean().optional(),

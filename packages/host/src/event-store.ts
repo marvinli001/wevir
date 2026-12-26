@@ -485,6 +485,10 @@ export class EventStore {
     );
   }
 
+  readToolEvents(sessionId: SessionId, ids: readonly string[]): WevirEvent[] {
+    return this.#storage.events.toolEvents(sessionId, ids).map(fromRecord);
+  }
+
   /** 内部历史查询；只读所需事实，完整回放仍走 readSince。 */
   readTypes(
     sessionId: SessionId,

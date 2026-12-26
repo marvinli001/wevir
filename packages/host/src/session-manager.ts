@@ -235,6 +235,7 @@ import {
 } from './title.js';
 import { normalizeToolPreset, type ToolPreset } from './tool-presets.js';
 import { unattended } from './unattended.js';
+import { WorkGroupSummaries } from './work-group-summary.js';
 import { archiveWorktrees, restoreWorktrees } from './worktree-archive.js';
 
 /**
@@ -316,6 +317,8 @@ export interface SessionManagerOptions {
   recapInstructions?: string;
   /** 设置里的“离开后摘要”开着没有（0.54.0，`HostSettings.sessionRecap`）；每次请求时读，不给就当开着。 */
   recapEnabled?: () => boolean;
+  workGroupInstructions?: string;
+  workGroupEnabled?: () => boolean;
   /**
    * 你应该知道（0.79.0，domain-model §3.33）：给了、并且适配器实现了 `generateTitle` 时，回合结束后按频率限制用会话的模型在后台看一遍
    * 会话（prompts/session-insight.md，`loadInsightInstructions`）。`enabled` 每次回合结束时问一次（Host 设置 `sessionInsights`，默认关），
@@ -945,6 +948,7 @@ export class SessionManager {
   readonly #recapEnabled: (() => boolean) | undefined;
   /** 离开后摘要的缓存（0.54.0）：只在内存里，不写事件库。 */
   readonly #recaps = new RecapCache();
+  readonly workGroupSummaries: WorkGroupSummaries;
   readonly #insight: SessionManagerOptions['insight'];
   /** 你应该知道（0.79.0）：每个会话上次检查的时刻与位置（频率限制），只在内存里。 */
   readonly #insightChecks = new Map<SessionId, InsightCheck>();
@@ -1055,6 +1059,12 @@ export class SessionManager {
     this.#suggestion = options.suggestion;
     this.#recapInstructions = options.recapInstructions;
     this.#recapEnabled = options.recapEnabled;
+    this.workGroupSummaries = new WorkGroupSummaries(
+      options.storage,
+      options.events,
+      options.workGroupInstructions,
+      options.workGroupEnabled,
+    );
     this.#insight = options.insight;
     this.#worktreesDir = options.worktreesDir;
     this.#toolOutputDir = options.toolOutputDir;
@@ -4109,6 +4119,7 @@ export class SessionManager {
       this.#detach(runtime);
       this.#runtimes.delete(id);
       this.#recaps.forget(id);
+      this.workGroupSummaries.forget(id);
       this.#insightRuns.get(id)?.abort();
       this.#insightRuns.delete(id);
       this.#insightChecks.delete(id);
@@ -5508,6 +5519,7 @@ ${JSON.stringify({ reviewId, action })}`;
     this.#idleCompactionTimers.dispose();
     this.#appTools?.dispose?.();
     this.#recaps.clear();
+    this.workGroupSummaries.close();
     for (const abort of this.#insightRuns.values()) abort.abort();
     this.#insightRuns.clear();
     for (const runtime of this.#runtimes.values()) this.#detach(runtime);
@@ -5857,6 +5869,19 @@ ${JSON.stringify({ reviewId, action })}`;
     const next = { ...insight, status: params.response, updatedAt: new Date().toISOString() };
     this.#write(runtime, [{ type: 'insight.updated', source: 'host', payload: { insight: next } }]);
     return { insight: next };
+  }
+
+  readWorkGroupSummaries(params: MethodParams<'session.workGroupSummaries'>) {
+    this.#assertOpen();
+    const runtime = this.#runtime(params.sessionId);
+    const generate = this.#adapter.generateTitle?.bind(this.#adapter);
+    return this.workGroupSummaries.read(
+      params,
+      generate && runtime.attachment !== undefined
+        ? (request) =>
+            generate(runtime.engineSessionId, { ...request, onUsage: this.#sideUsage(runtime) })
+        : undefined,
+    );
   }
 
   /**

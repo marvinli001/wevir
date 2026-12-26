@@ -1591,9 +1591,14 @@ const standaloneCases: Case[] = [
     valid: [
       { sendWhileBusy: 'steer' },
       { sendWhileBusy: 'queue', sessionRecap: false },
+      { sendWhileBusy: 'queue', workGroupSummaries: false },
       { sendWhileBusy: 'steer', sessionInsights: true },
     ],
-    invalid: [{ sessionRecap: true }, { sendWhileBusy: 'steer', sessionRecap: 'yes' }],
+    invalid: [
+      { sessionRecap: true },
+      { sendWhileBusy: 'steer', workGroupSummaries: 1 },
+      { sendWhileBusy: 'steer', sessionRecap: 'yes' },
+    ],
   },
   {
     name: 'FilesRestore',

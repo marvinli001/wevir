@@ -54,6 +54,7 @@ export interface EventRepository {
    * 调用它。
    */
   iterate(sessionId: string, options?: { afterSeq?: number }): IterableIterator<EventRecord>;
+  toolEvents(sessionId: string, ids: readonly string[]): EventRecord[];
   /** 按类型/回合流式读出；omitToolOutput 仅去掉工具事件的 output，不用于完整事件重放。 */
   iterateTypes(
     sessionId: string,
@@ -81,6 +82,12 @@ export interface EventRepository {
 }
 
 export function createEventRepository(db: SqliteDatabase): EventRepository {
+  const tools = db.prepare(`SELECT session_id, seq, ts, type, source,
+    json_remove(payload, '$.output', '$.images') AS payload FROM events
+    WHERE session_id = ? AND type IN ('tool.started', 'tool.updated', 'tool.finished')
+      AND json_extract(payload, '$.toolCallId') IN (SELECT value FROM json_each(?))
+      AND (type != 'tool.updated' OR json_type(payload, '$.display') IS NOT NULL OR json_type(payload, '$.input') IS NOT NULL)
+    ORDER BY seq`);
   const typedQueries = new Map<string, SqliteStatement>();
   const insert = db.prepare(`
     INSERT INTO events (session_id, seq, ts, type, source, payload)
@@ -160,6 +167,9 @@ export function createEventRepository(db: SqliteDatabase): EventRepository {
     *iterate(sessionId, options) {
       // for…of 在中途放弃时调用行迭代器的 return()，语句随之复位，不留着读事务。
       for (const row of iterate.iterate(sessionId, options?.afterSeq ?? 0)) yield fromRow(row);
+    },
+    toolEvents(sessionId, ids) {
+      return tools.all(sessionId, JSON.stringify(ids)).map(fromRow);
     },
     *iterateTypes(sessionId, types, options) {
       if (types.length === 0) return;

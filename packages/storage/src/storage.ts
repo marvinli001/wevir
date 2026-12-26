@@ -40,6 +40,7 @@ import {
 } from './tuning-proposals.js';
 import { createTuningRunRepository, type TuningRunRepository } from './tuning-runs.js';
 import { createUsageRepository, type UsageRepository } from './usage.js';
+import { createWorkGroupSummaryRepository } from './work-group-summaries.js';
 import { createWorkspaceRepository, type WorkspaceRepository } from './workspaces.js';
 
 /** 数据库文件名，位于数据目录下（另有 `-wal`、`-shm` 两个伴随文件）。 */
@@ -58,6 +59,7 @@ export interface Storage {
   readonly sessions: SessionRepository;
   readonly sync: SyncRepository;
   readonly events: EventRepository;
+  readonly workGroupSummaries: ReturnType<typeof createWorkGroupSummaryRepository>;
   /** 会话投影的检查点：派生数据，不走迁移，打开库时建表（projections.ts）。 */
   readonly projections: ProjectionRepository;
   readonly approvals: ApprovalRepository;
@@ -118,6 +120,7 @@ export function openStorage(options: { dataDir: string }): Storage {
       sessions: createSessionRepository(db),
       sync: createSyncRepository(db),
       events: createEventRepository(db),
+      workGroupSummaries: createWorkGroupSummaryRepository(db),
       projections: createProjectionRepository(db),
       approvals: createApprovalRepository(db),
       approvalRules: createApprovalRuleRepository(db),

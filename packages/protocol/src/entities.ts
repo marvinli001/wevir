@@ -1367,6 +1367,8 @@ export const HostSettingsSchema = z.object({
    * 新字段，旧客户端的更新与旧 Host 的结果里都可能没有它。
    */
   sessionRecap: z.boolean().optional(),
+  /** 收起工作组的模型摘要，省略按开。 */
+  workGroupSummaries: z.boolean().optional(),
   /**
    * 自动记忆（0.57.0，Host 功能 `memory`，domain-model §3.21）：Agent 读写跨会话记忆。关掉后 Host 不再把记忆清单放进新会话的
    * 说明，`wevir_memory_*` 工具不再列出，调用也被拒绝；用户照样能用 `memory.*` 管理已有笔记。省略按开着（默认）。
@@ -1471,6 +1473,7 @@ export const DEFAULT_HOST_SETTINGS: HostSettings = Object.freeze({
   sendWhileBusy: 'steer',
   promptSuggestions: true,
   sessionRecap: true,
+  workGroupSummaries: true,
   autoMemory: true,
   autoEpisodes: true,
   ruleFiles: true,

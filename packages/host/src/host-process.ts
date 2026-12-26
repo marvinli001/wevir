@@ -156,6 +156,7 @@ import { ChecksStore } from './verification/checks-store.js';
 import { CheckRunner } from './verification/runner.js';
 import { loadRepairTemplate, VerificationService } from './verification/service.js';
 import type { WebService } from './web/service.js';
+import { loadWorkGroupInstructions } from './work-group-summary.js';
 import { WritingStyleStore } from './writing-style/store.js';
 import { ZuvAccounts } from './zuv/accounts.js';
 import { ZuvApiConnection } from './zuv/api-connection.js';
@@ -428,6 +429,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         suggestionInstructions = loadSuggestionInstructions(options.promptsDir);
       } catch (error) {
         logger.warn('failed to load the prompt suggestion prompt; no input suggestions', { error });
+      }
+    }
+    let workGroupInstructions: string | undefined;
+    if (adapter.generateTitle !== undefined) {
+      try {
+        workGroupInstructions = loadWorkGroupInstructions(options.promptsDir);
+      } catch (error) {
+        logger.warn('failed to load work group summary prompt', { error });
       }
     }
     // 离开后摘要（0.54.0）：同标题，适配器能生成才读提示词；读不到只是没有这个功能。
@@ -1069,6 +1078,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       }),
       ...(recapInstructions !== undefined && { recapInstructions }),
       recapEnabled: () => settings.get().sessionRecap !== false,
+      workGroupInstructions,
+      workGroupEnabled: () => settings.get().workGroupSummaries !== false,
       ...(insightInstructions !== undefined && {
         insight: {
           instructions: insightInstructions,
@@ -2117,6 +2128,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         ...(adapter.rewind !== undefined && { session_rewind: true, session_rewind_history: true }),
         ...(adapter.injectNote !== undefined && { session_undo: true }),
         ...(recapInstructions !== undefined && { session_recap: true }),
+        ...(workGroupInstructions !== undefined && { work_group_summaries: true }),
         ...(insightInstructions !== undefined && { session_insights: true }),
         ...(verification !== undefined && { verification: true }),
         rule_files: true,
@@ -2182,6 +2194,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       themes,
       memory,
       sessionList: listFeed,
+      workGroupSummaries: manager.workGroupSummaries,
       inbox: inboxService,
       channels: channelService,
       notifications: notificationService,

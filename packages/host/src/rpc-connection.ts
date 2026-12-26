@@ -112,6 +112,7 @@ export interface ConnectionHost {
   episodes?: { watch(listener: (change: EpisodeChange) => void): () => void };
   /** 会话列表推送（0.101.0）：`session.list` 的结果加上它的版本，之后这条连接用它收 `sessions.changed`。 */
   readonly sessionList?: Pick<SessionListFeed, 'version' | 'watch'>;
+  readonly workGroupSummaries?: Pick<import('./work-group-summary.js').WorkGroupSummaries, 'watch'>;
   /** 收件箱（0.105.0）：调过 `inbox.*` 的连接用它收 `inbox.changed`。 */
   readonly inbox?: Pick<InboxService, 'watch'>;
   /**
@@ -363,6 +364,7 @@ export class RpcConnection {
   #unwatchSimulators: (() => void) | undefined;
   /** hello 之后（0.122.0 起）：退订 `simulator.show`。 */
   #unwatchSimulatorShow: (() => void) | undefined;
+  #unwatchWorkGroups: (() => void) | undefined;
   /** `browser.register` 之后：注销这条连接的浏览器提供方。 */
   #unregisterBrowser: (() => void) | undefined;
   /** 这条连接作为浏览器提供方的标识。 */
@@ -938,6 +940,19 @@ export class RpcConnection {
     );
     subscription.unsubscribe = unsubscribe;
     this.#subscriptions.set(subscription.id, subscription);
+    if (
+      !this.#unwatchWorkGroups &&
+      compareProtocolVersions(this.#protocolVersion, '0.205.0') >= 0
+    ) {
+      this.#unwatchWorkGroups = this.#host.workGroupSummaries?.watch((update) => {
+        for (const sub of this.#subscriptions.values()) {
+          if (sub.sessionId === update.sessionId) {
+            this.#notify('session.workGroupSummaryUpdated', update);
+            break;
+          }
+        }
+      });
+    }
     const responded = this.#respond(id, 'events.subscribe', {
       subscriptionId: subscription.id,
       replayedThroughSeq: lastSeq,
@@ -1558,6 +1573,10 @@ export class RpcConnection {
     subscription.queue = undefined;
     subscription.queuedBytes = 0;
     this.#subscriptions.delete(subscription.id);
+    if (this.#subscriptions.size === 0) {
+      this.#unwatchWorkGroups?.();
+      this.#unwatchWorkGroups = undefined;
+    }
   }
 
   // ── 发帧 ────────────────────────────────────────────────────────────

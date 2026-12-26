@@ -1684,6 +1684,7 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
     }),
     'session.rewind': (params) => sessions.rewind(params),
     'session.undo': (params) => sessions.undo(params),
+    'session.workGroupSummaries': (params) => sessions.readWorkGroupSummaries(params),
     'session.recap': (params) => sessions.recap(params),
     'session.respondInsight': (params) => sessions.respondInsight(params),
     'session.redo': (params) => sessions.redo(params),
