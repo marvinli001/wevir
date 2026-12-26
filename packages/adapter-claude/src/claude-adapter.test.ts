@@ -588,7 +588,7 @@ describe('工具（录音 tool）', () => {
                 content: toolResults.map(({ id }) => ({
                   type: 'tool_use',
                   id,
-                  name: 'Read',
+                  name: id === 'fail' || id === 'cancel' ? 'Bash' : 'Read',
                   input: {},
                 })),
               },
@@ -604,7 +604,7 @@ describe('工具（录音 tool）', () => {
                 content: toolResults.map(({ id }) => ({
                   type: 'tool_result',
                   tool_use_id: id,
-                  content: 'User cancelled tool execution.',
+                  content: 'Error: Exit code 127\ncommand not found',
                   is_error: true,
                 })),
               },
@@ -625,8 +625,9 @@ describe('工具（录音 tool）', () => {
     expect(
       log.events
         .filter((event) => event.type === 'tool.finished')
-        .map(({ toolCallId, status, failureConfirmed }) => ({
+        .map(({ toolCallId, status, failureConfirmed, exitCode }) => ({
           id: toolCallId,
+          exitCode,
           status,
           failureConfirmed,
         })),
@@ -635,6 +636,7 @@ describe('工具（录音 tool）', () => {
         id,
         status,
         failureConfirmed: status === 'failed' ? true : undefined,
+        exitCode: id === 'fail' ? 127 : undefined,
       })),
     );
   });

@@ -280,6 +280,7 @@ function configOptions(session) {
   const options = [];
   const emitted = new Set();
   for (const model of offered()) {
+    if (model.id === process.env.FAKE_AGY_HIDE_MODEL) continue;
     if (familyMembers(model.family).length === 0) {
       options.push({ value: model.id, name: model.name });
     } else if (!emitted.has(model.family)) {
@@ -503,12 +504,24 @@ async function prompt(id, params) {
     fail(id, -32602, `Session not found: ${sessionId}`);
     return;
   }
+  if (process.env.FAKE_AGY_REQUIRE_BINDING && !session.bound) {
+    fail(id, -32602, 'No model bound');
+    return;
+  }
   cancelled.delete(sessionId);
   const text = params.prompt.map((part) => part.text ?? '').join('');
   if (process.env.FAKE_AGY_PROMPT_DUMP) fs.writeFileSync(process.env.FAKE_AGY_PROMPT_DUMP, text);
   const chunk = (value, kind = 'agent_message_chunk') =>
     notify(sessionId, { sessionUpdate: kind, content: { type: 'text', text: value } });
 
+  if (text === 'prompt-usage') {
+    chunk('Done.');
+    respond(id, {
+      stopReason: 'end_turn',
+      usage: { inputTokens: 300, cachedReadTokens: 200, outputTokens: 40, totalTokens: 540 },
+    });
+    return;
+  }
   if (text === 'session-meta?') {
     chunk(JSON.stringify(session.meta ?? null));
     respond(id, { stopReason: 'end_turn' });
@@ -747,6 +760,7 @@ function handle(message) {
           return;
         }
         session.model = model;
+        if (params.configId === 'model') session.bound = true;
       }
       saveSessions(sessions);
       respond(id, { configOptions: configOptions(session) });

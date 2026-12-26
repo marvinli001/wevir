@@ -130,6 +130,15 @@ describe('找 claude', () => {
         readShim(npmShim('node_modules\\acme-claude\\bin\\claude.js')),
       ),
     ).toBe(wrapperEntry);
+    for (const node of ['node', '"C:\\Program Files\\nodejs\\node.exe"']) {
+      expect(
+        resolveWindowsShim(
+          wrapperShim,
+          files([wrapperEntry, stockEntry]),
+          readShim(`@${node} "%~dp0\\node_modules\\acme-claude\\bin\\claude.js" %*\r\n`),
+        ),
+      ).toBe(wrapperEntry);
+    }
     // 包装器的入口不存在：不回退到官方的 cli.js（全局 npm 的包都在同一目录）。
     expect(
       resolveWindowsShim(
@@ -437,10 +446,23 @@ describe('模型目录（T3 的随包清单）', () => {
   it('按版本过滤：current 在前，没有版本时只留没有版本要求的', () => {
     const models = claudeModels('2.1.287');
     const ids = models.models.map((model) => model.id);
-    expect(ids.slice(0, 3)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1']);
+    expect(ids.slice(0, 5)).toEqual([
+      'claude-opus-5-6',
+      'claude-sonnet-5-6',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-fable-5-1',
+    ]);
     expect(ids).not.toContain('claude-haiku-5-5');
     expect(ids).toContain('claude-haiku-4-5');
-    expect(models.defaultModelId).toBe('claude-opus-5-5');
+    expect(models.defaultModelId).toBe('claude-opus-5-6');
+    expect(canonicalClaudeModel('opus')).toBe('claude-opus-5-6');
+    expect(canonicalClaudeModel('opus-5.5')).toBe('claude-opus-5-5');
+    for (const model of models.models.slice(0, 2)) {
+      expect(model.contextWindow).toBe(1_000_000);
+      expect(model.reasoningEfforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+      expect(model.supportsFast).toBeUndefined();
+    }
     expect(claudeModels('2.1.300').models.map((model) => model.id)).toContain('claude-haiku-5-5');
     // Fable 5.2 要 2.1.321；之后 Fable 5.1 是 legacy，`fable` 别名指向 5.2。
     expect(claudeModels('2.1.320').models.map((model) => model.id)).not.toContain(
@@ -484,7 +506,7 @@ describe('模型目录（T3 的随包清单）', () => {
     expect(claudeEffort('claude-opus-5-5', undefined)).toBeUndefined();
     expect(lowestClaudeEffort('claude-opus-5-5')).toBe('low');
     expect(claudeApiModelId('claude-opus-4-6')).toBe('claude-opus-4-6[1m]');
-    expect(claudeApiModelId('sonnet')).toBe('claude-sonnet-5-5');
+    expect(claudeApiModelId('sonnet')).toBe('claude-sonnet-5-6');
     expect(claudeApiModelId('claude-sonnet-4-6')).toBe('claude-sonnet-4-6');
     expect(claudeContextWindow('claude-sonnet-4-6')).toBe(200_000);
     expect(canonicalClaudeModel('claude-opus-4-6[1m]')).toBe('claude-opus-4-6');
@@ -544,6 +566,34 @@ describe('回合结果（录音里的真实结果）', () => {
     ).toMatchObject({ category: 'unknown', message: 'Reached max turns' });
   });
 
+  it('需要额外积分或未开通超额付费时不进入额度休眠', () => {
+    expect(
+      usageLimitChange({
+        status: 'rejected',
+        errorCode: 'credits_required',
+        rateLimitType: 'five_hour',
+      })?.limit,
+    ).toBeUndefined();
+    expect(
+      usageLimitChange({
+        status: 'rejected',
+        rateLimitType: 'overage',
+        overageDisabledReason: 'org_level_disabled',
+      })?.limit,
+    ).toBeUndefined();
+    expect(usageLimitChange({ status: 'rejected' })).toBeUndefined();
+    const base = { ...resultOf('plain'), is_error: true, api_error_status: 429 };
+    for (const fields of [
+      { result: 'API Error: Usage credits required for 1M context' },
+      { result: 'Request rejected (429) · Usage credits are required for long context requests' },
+      { result: 'Model requires credits.', api_error: 'model_requires_usage_credits' },
+    ]) {
+      expect(
+        resultFailure({ ...base, ...fields } as SDKResultMessage, false, { windowMinutes: 300 }),
+      ).toEqual({ category: 'provider', message: fields.result, code: 429 });
+    }
+  });
+
   it('用量上限：被拒的 rate_limit_event 给出重置时刻与窗口，回合失败带 usageLimit', () => {
     const limit = usageLimitChange({
       status: 'rejected',
@@ -596,7 +646,7 @@ describe('回合结果（录音里的真实结果）', () => {
     });
   });
 
-  it('api_error：结果以 API Error: 开头时说明用原文（去掉首尾空白、脱敏、截到 500 字）；其余照旧', () => {
+  it('api_error：标记为错误或结果以 API Error: 开头时说明用原文（去掉首尾空白、脱敏、截到 500 字）；其余照旧', () => {
     const base = resultOf('plain');
     const apiError = (result: string, extra: Record<string, unknown> = {}) =>
       resultFailure(
@@ -627,7 +677,10 @@ describe('回合结果（录音里的真实结果）', () => {
     expect(apiError('API Error: 401 see https://user:pw@example.com/x?key=abc now')).toBe(
       'API Error: 401 see https://example.com/x now',
     );
-    expect(apiError('I found three files.')).toBe('Claude gave up after repeated API errors.');
+    expect(apiError('Request rejected by policy.')).toBe('Request rejected by policy.');
+    expect(apiError('I found three files.', { is_error: false })).toBe(
+      'Claude gave up after repeated API errors.',
+    );
     expect(
       apiError('API Error: 400 Request rejected.', {
         errors: ['[ede_diagnostic] internal detail', 'Tool execution failed: EACCES'],

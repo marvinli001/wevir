@@ -268,6 +268,48 @@ describe.skipIf(!posix)('AntigravityAdapter', () => {
     expect(adapter.process.pid).toBe(pid);
   });
 
+  it('首次发送前绑定当前模型，运行体接受会话目录外的新模型，拒绝未知模型时不发送', async () => {
+    writeFakeToken(home);
+    const adapter = await create({
+      env: { FAKE_AGY_REQUIRE_BINDING: '1', FAKE_AGY_HIDE_MODEL: 'gemini-pro-agent' },
+    });
+    const session = await adapter.createSession(config());
+    const events = collect(adapter, session);
+    expect(replyText(await turn(adapter, session, events, 'mode?'))).toContain(
+      'model=gemini-3.8-flash',
+    );
+    await adapter.configureSession(session.engineSessionId, { modelId: 'gemini-pro-agent' });
+    expect(replyText(await turn(adapter, session, events, 'mode?'))).toContain(
+      'model=gemini-pro-agent',
+    );
+    await adapter.configureSession(session.engineSessionId, { modelId: 'unknown-model' });
+    await expect(
+      adapter.send(session.engineSessionId, { content: [{ type: 'text', text: 'hi' }] }),
+    ).rejects.toMatchObject({ code: 'invalid_input' });
+  });
+
+  it('标准回合用量已扣缓存命中，不再重复统计同一批会话步骤', async () => {
+    writeFakeToken(home);
+    const adapter = await create();
+    const session = await adapter.createSession(config());
+    const events = collect(adapter, session);
+    const db = stepDatabase(
+      path.join(home, 'engines/antigravity/profile'),
+      session.engineSessionId,
+    );
+    db.add(1, 3, usageMetadata('first', 300, 40));
+    await turn(adapter, session, events, 'prompt-usage');
+    db.add(2, 3, usageMetadata('second', 10, 1));
+    db.close();
+    await turn(adapter, session, events, 'hi');
+    const usage = () => events.filter((event) => event.type === 'usage.recorded');
+    await waitFor(() => usage().some((event) => event.requestId === 'second'), 'step usage');
+    expect(usage()).toMatchObject([
+      { granularity: 'turn', inputTokens: 300, cacheReadTokens: 200, outputTokens: 40 },
+      { requestId: 'second' },
+    ]);
+  });
+
   it('建会话时按权限模式设 Antigravity 的会话模式，会话中换模型与模式从下一个回合起生效', async () => {
     writeFakeToken(home);
     const adapter = await create();

@@ -454,7 +454,7 @@ export class AcpProcess extends EventEmitter<AcpProcessEventMap> {
           clientCapabilities: {
             // 压缩上下文时报 `compaction_update`（ACP 的 unstable 能力，不声明的引擎不发），映射成 `context.compacting` /
             // `context.compacted`；Host 据此在下一回合重新补随消息交的规则。
-            session: { compaction: {} },
+            session: { compaction: {}, ...(this.#options.onSessionUpdate && { tokenUsage: {} }) },
             ...(this.#options.onElicitation !== undefined && {
               elicitation: { form: {}, url: {} },
             }),

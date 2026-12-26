@@ -1,3 +1,5 @@
+// 空白回答判定参考 pingdotgg/t3code apps/server/src/provider/acp/AntigravityChildWork.ts
+// a578058a977c3d1d25e9ce76e67010de44e4a4d1（MIT，Copyright (c) 2026 T3 Tools Inc.）。
 // Antigravity 每次模型请求的 token（0.62.0 的 `usage.recorded`，docs/architecture/antigravity-event-mapping.md §2）。
 //
 // 运行体 1.3.0 不把分项用量交给 ACP 客户端：`session/prompt` 的结果只有 `stopReason`，`usage_update` 只有上下文占用的总数
@@ -92,6 +94,19 @@ function decode(bytes: Uint8Array): Map<number, Field[]> | undefined {
 function last(fields: Map<number, Field[]>, field: number): Field | undefined {
   const list = fields.get(field);
   return list?.[list.length - 1];
+}
+
+/** 只认明确写出的空白正文，不把缺失字段、坏数据或仍需执行工具的步骤当空回答。 */
+export function blankPlannerReply(payload: Uint8Array): boolean {
+  const step = decode(payload);
+  const raw = step && last(step, 20);
+  if (!(raw instanceof Uint8Array)) return false;
+  const planner = decode(raw);
+  if (!planner || planner.has(7)) return false;
+  const reply = last(planner, 1);
+  return (
+    reply instanceof Uint8Array && reply.every((byte) => byte === 32 || (byte >= 9 && byte <= 13))
+  );
 }
 
 function count(fields: Map<number, Field[]>, field: number): number {

@@ -239,7 +239,10 @@ describe('WorkBuddy ACP', () => {
         (message) =>
           message.method === 'initialize' &&
           JSON.stringify(message.params.clientCapabilities) ===
-            JSON.stringify({ session: { compaction: {} }, elicitation: { form: {}, url: {} } }),
+            JSON.stringify({
+              session: { compaction: {}, tokenUsage: {} },
+              elicitation: { form: {}, url: {} },
+            }),
       ),
     ).toBe(true);
     const events = new EventCollector(adapter.subscribe(id));

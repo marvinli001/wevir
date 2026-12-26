@@ -1,3 +1,6 @@
+// 探测环境参考 pingdotgg/t3code packages/provider-kiro/src/server/status.ts
+// 31243e198d9a84ab836a0d25323645544c3d4f2b（MIT，Copyright (c) 2026 T3 Tools Inc.）。
+
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -590,7 +593,8 @@ export class KiroAccounts implements EngineAccounts {
       env: isManaged ? managedKiroEnv(env) : env,
     };
     // 检测在后台跑：不让 mise 的 shim 去下载没装的 CLI（`externalProbeEnv`）；会话照用 `executable.env`。
-    const probeEnv = externalProbeEnv(executable.env);
+    // 探测可能超时被杀，不能让它在解包自更新时中断。
+    const probeEnv = managedKiroEnv(externalProbeEnv(executable.env));
     const versionRun = await runKiro(
       executablePath,
       ['--version'],

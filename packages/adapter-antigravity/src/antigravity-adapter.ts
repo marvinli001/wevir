@@ -5,6 +5,7 @@
 // 会话元信息与回合错误照 ab8e488e10d883fa880b0ddcf01917b51839ab07（AntigravityAcpSupport.ts、AntigravityTurnOutcome.ts）；
 // 没有动静的回合超时照 3f905cac2e4dd968684298673546aacca3323b1d（AntigravityAdapterV2.ts 的 `promptInactivityTimeout`）
 // 会话中观察到非默认模型的思考档位照 dde7b49df1639f54178498c957967540ef361811（AntigravityProvider.ts）
+// 回合用量参考 packages/provider-acp/src/server/adapter.ts 7a9fc05c500bf296018d84ade8f2a51141e18bc8。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：建在 Wevir 的通用 ACP 适配器（AcpAdapter）上，一个进程承载全部会话。原生 CLI 固定为 default。
 // Wevir 的推理档位对到运行体的 `thinking_level`；会话中换模型、档位与模式记下、
@@ -309,8 +310,15 @@ export class AntigravityAdapter extends AcpAdapter {
     return settings.configOptions;
   }
 
-  protected override modelCatalogValue(value: string): string {
-    return value.replace(/-(?:minimal|low|medium|high|extra_high|xhigh|max)$/, '');
+  // 1.5 的 inputTokens 已扣除缓存命中。标准用量覆盖本回合，会话库从下一步继续读。
+  protected override recordPromptUsage(
+    id: string,
+    usage: NonNullable<PromptResponse['usage']>,
+  ): void {
+    super.recordPromptUsage(id, {
+      ...usage,
+      inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),
+    });
   }
 
   protected override sessionMeta(config: SessionConfig): Record<string, unknown> | undefined {
@@ -336,9 +344,13 @@ export class AntigravityAdapter extends AcpAdapter {
    * 回合结束后读运行体会话库里这个回合的模型请求，报 `usage.recorded`（运行体不经 ACP 报分项用量，见 `step-usage.ts`）。
    * 不在结算里同步读：先让出事件循环；还有没结束的步骤时隔 `USAGE_RETRY_MS` 再读一次。
    */
-  protected override afterTurn(engineSessionId: string): void {
+  protected override afterTurn(engineSessionId: string, usageRecorded: boolean): void {
     const usage = this.#sessions.get(engineSessionId)?.usage;
     if (usage === undefined) return;
+    if (usageRecorded) {
+      usage.start();
+      return;
+    }
     const read = (retry: boolean) => {
       const timer = setTimeout(
         () => {

@@ -24,7 +24,7 @@ Zuv 品牌标志于 2026-11-15 按 `wevir-zuv` 提交 `55105bd935b13931713c4df6b
 | `openwork` | https://github.com/different-ai/openwork | `dev` | `ad22cdc2217370f28f24f0f8758016c2921e3c73` | 2026-10-11 | 2026-10-12 | **`ee/` 之外 MIT；`ee/` 为 OpenWork EE License（非开源）** |
 | `paseo` | https://github.com/getpaseo/paseo | `main` | `dc7bc8db124e837ba909ffd3b4b20e16adaebe24` | 2026-10-12 | 2026-10-12 | **Apache-2.0**（少数第三方组件 MIT） |
 | `codex`（OpenAI Codex） | https://github.com/openai/codex | tag `rust-v0.179.0` | `def35dcf1e9d26e96d542cbe87d9db15d088cb6b` | 2026-12-17 | 2026-12-22 | **Apache-2.0**，带 `NOTICE`（见 §2.4） |
-| `t3code`（T3 Code） | https://github.com/pingdotgg/t3code | `main` | `78289b253a1248d57201ef14d4927acb95bb7f76` | 2026-12-20 | 2026-12-20 | **MIT**（见 §2.5） |
+| `t3code`（T3 Code） | https://github.com/pingdotgg/t3code | `main` | `7a9fc05c500bf296018d84ade8f2a51141e18bc8` | 2026-12-26 | 2026-12-26 | **MIT**（见 §2.5） |
 | `opencode` | https://github.com/sst/opencode（现为 anomalyco/opencode） | tag `v1.19.3` | `e3c4eb242585dcd77be1a867391b7c25fd47ce52` | 2026-10-16 | 2026-10-17 | **MIT**（见 §2.6） |
 | `idb`（facebook/idb） | https://github.com/facebook/idb | `main` | `14baeffc8f681380527c400a8184512b746ee918` | 2026-10-23 | 2026-10-24 | **MIT**（见 §2.7） |
 
@@ -700,3 +700,21 @@ T3 main 更新到 `6b7027b1f43eebc4c7edf5304236a0775b2d8928`，包含 #35247 与
 | `packages/host/src/git-diff.ts` | T3 Code `apps/server/src/vcs/GitVcsDriverCore.ts` | `005df83e01c895a4b33aafed0c564bfccd0a897d`（#55967） | MIT | 改写（2026-12-20）：ls-files 之后消失的未跟踪文件不再让整条 `git add` 失败；重试一次后跳过未跟踪文件，已跟踪的 diff 照常给 |
 | `packages/host/src/handoff.ts` | T3 Code `packages/provider-core/src/server/handoffBudget.ts`、`apps/server/src/orchestration-v2/ContextHandoffDelivery.ts` | `5d530b31062d40515fc6a6fc6c23fe221f037874`（#58638）、`4c2519d0d4aa6bcb2bd04cd21ab380a11f2a7ec7`（#54975）、`a42329e46c73b29c096d71fecf3b01113ada87c2`（#49005） | MIT | 改写（2026-12-20）：不带附件的 `/compact` 不算用户指令；挤满时保留最后一条文件改动；历史文本里的斜杠命令加 U+2060，避免 Antigravity 执行 |
 | `apps/desktop/src/renderer/src/changes/diff-comment.tsx` | T3 Code `apps/web/src/components/diffs/commentSubmitShortcut.ts` | `93fe0b6f6c4544437916a8a9c025bf601ca6a4d4`（#49976） | MIT | 改写（2026-12-20）：⌘/Ctrl+Shift+Enter 与 ⌘/Ctrl+Alt+Enter 不提交批注 |
+
+## T3 Code 适配器与文件预览（2026-12-26）
+
+| Wevir 文件 | 来源路径 | 来源提交 | 许可证 | 修改说明 |
+|---|---|---|---|---|
+| `packages/adapter-acp/src/acp-adapter.ts` | `packages/provider-acp/src/server/adapter.ts` | `79b27ad65a69f98e0268246424a8b77e90088926`、`e23250098468a94d30abd968be13d009ec08cf6b` | MIT | 按当前模型放行续跑，旧版回合用量按 Wevir 的缓存口径记账，逐请求通知优先 |
+| `packages/adapter-acp/src/acp-adapter.ts` | `packages/provider-acp-registry/src/server/adapter.ts` | `18421f79778091a5a90979202406b6a73e8a416b` | MIT | 识别 -32003，校验恢复时间的时区和日历日期 |
+| `packages/adapter-antigravity/src/engine.ts` | `apps/server/src/provider/acp/AntigravityAcpSupport.ts` | `9be89ff8bc2066edaafb5131b877a4b058048115`、`1b7699daf7786cf71ee4ab73e4b6d22379da2bd5` | MIT | 首次发送前绑定模型，新模型交给运行体验证 |
+| `packages/adapter-antigravity/src/turn-outcome.ts、step-usage.ts` | `apps/server/src/provider/acp/AntigravityTurnOutcome.ts、AntigravityChildWork.ts` | `c3c8513dc75edbdc2db5635664996e7b32d5ec48`、`a578058a977c3d1d25e9ce76e67010de44e4a4d1` | MIT | 数字状态与 JSON 错误、额度恢复时间，借用现有 protobuf 解码器识别空白回答 |
+| `packages/adapter-antigravity/src/usage.ts、accounts.ts` | `apps/server/src/provider/antigravityUsageLimits.ts` | `5d2e69c174195d07530317899de7db0fa9b7650f` | MIT | 托管账号明确无额度读数时清除旧窗口，其他探测失败保留旧值 |
+| `packages/adapter-antigravity/src/antigravity-adapter.ts` | `packages/provider-acp/src/server/adapter.ts` | `7a9fc05c500bf296018d84ade8f2a51141e18bc8` | MIT | 旧式 Gemini 输入已扣命中，按回合与原生步骤去重 |
+| `packages/adapter-claude/src/model-manifest.ts` | `apps/server/src/provider/model-manifest.json` | `7a9fc05c500bf296018d84ade8f2a51141e18bc8` | MIT | 重取 claudeAgent 清单，加入 Opus 和 Sonnet 5.6，更新默认模型与别名 |
+| `packages/adapter-claude/src/turn-result.ts、claude-adapter.ts` | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | `881b9db1bc961f44e2296fa63542463f21fa3fa5`、`9d81bf5a91054b4425b8004e2b949f9acf72f560`、`9528e0d2342a04286a254194fe3db202ea9ba93f` | MIT | 积分要求与额度区分，失败原因脱敏后展示，保留命令退出码 |
+| `packages/adapter-claude/src/executable.ts` | `apps/server/src/provider/Drivers/ClaudeExecutable.ts` | `87ee0c9652db713414603bd5f497725a08d73222` | MIT | 识别 Windows pnpm 的 Node 脚本入口 |
+| `packages/adapter-kiro/src/accounts.ts` | `packages/provider-kiro/src/server/status.ts` | `31243e198d9a84ab836a0d25323645544c3d4f2b` | MIT | 自装 CLI 的临时探测也禁用自更新 |
+| `packages/adapter-cursor/src/tool-display.ts` | `packages/provider-cursor/src/server/adapter.ts` | `6b29893438d3aa5c204758063dc3a132248571c4`、`d99354f4c37b41757032e8d4059ea435739f5a90` | MIT | 缺失路径时不填充路径数组，只有单个原因时显示错误文字 |
+| `packages/adapter-opencode/src/opencode-adapter.ts` | `packages/provider-opencode/src/server/v2/adapter.ts` | `bb5728558c1630f5a9543b20db0400bf9ac2dda3` | MIT | 在 1.x 与 2.x 共用的回合结算处分辨 HTTP 429 中的过载错误 |
+| `apps/desktop/src/renderer/src/files/delimited-preview.ts` | `packages/shared/src/delimitedPreview.ts` | `7a9fc05c500bf296018d84ade8f2a51141e18bc8` | MIT | 完整文本上检测 CSV 分号、引号和分隔符指令，保留原有预览限制 |

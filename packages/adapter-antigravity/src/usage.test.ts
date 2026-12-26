@@ -272,6 +272,15 @@ describe('summaryWindows / modelWindows', () => {
         resetsAt: '2026-10-20T00:00:00.000Z',
       },
     ]);
+    const empty = (description: string) =>
+      cliUsageWindows(
+        JSON.stringify({
+          status: 'SUCCESS',
+          command: { name: 'usage', data: { groups: [{ description, buckets: [] }] } },
+        }),
+      );
+    expect(empty('Contact your administrator for usage details.')).toEqual([]);
+    expect(empty('')).toBeUndefined();
     expect(cliUsageWindows('{"status":"ERROR"}')).toBeUndefined();
     expect(cliUsageWindows('not json')).toBeUndefined();
   });

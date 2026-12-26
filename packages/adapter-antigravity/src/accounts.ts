@@ -476,7 +476,7 @@ export class AntigravityAccounts implements EngineAccounts {
       const limitsChanged = JSON.stringify(read.rateLimits) !== JSON.stringify(this.#rateLimits);
       const emailChanged = read.email !== undefined && read.email !== this.#email;
       if (!limitsChanged && !emailChanged) return;
-      if (read.rateLimits !== undefined) this.#rateLimits = read.rateLimits;
+      if ('rateLimits' in read) this.#rateLimits = read.rateLimits;
       if (read.email !== undefined) this.#email = read.email;
       void this.#publish();
     });

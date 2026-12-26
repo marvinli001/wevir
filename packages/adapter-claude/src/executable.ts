@@ -2,6 +2,7 @@
 // 移植自 pingdotgg/t3code apps/server/src/provider/Drivers/ClaudeExecutable.ts（Windows npm 启动脚本 → 包入口）、apps/server/src/provider/ClaudeProvider.ts（`claude --version`）、apps/web/src/onboarding/providerReadiness.logic.ts（安装命令）
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；WinGet 的启动脚本照 5ee4fd4f25a5fa009ccf173191eaed507e42e9f6（#32138）
 // 读取 npm / pnpm 启动脚本的目标照 dbb52db1be1174c802d208b1e6442d4704054c51、f3c1efc84a6150e0d875650e03b7674b16da435b（#57357、#57911）
+// pnpm 的 Node 脚本入口照 87ee0c9652db713414603bd5f497725a08d73222（#62270）。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：改写成不依赖 `effect` 的普通 TS；T3 的桌面端读登录 shell 的环境，Wevir 改为在 PATH 之外再找常见的安装位置，并补进交给 claude 的 PATH。
 //
@@ -139,6 +140,8 @@ const CLAUDE_PACKAGE_EXECUTABLE_SUFFIX =
  * npm 给由 node 跑的包 bin 写的 cmd-shim 以 `"%_prog%"  "%dp0%\node_modules\<pkg>\<bin>.js" %*` 结尾：第三方 Claude 包装器
  * 这样安装，SDK 会用 node 跑这种脚本入口。
  */
+const PNPM_NODE_LAUNCHER_TARGET =
+  /^[ \t]*@?(?:"(?:[^"\r\n]*[\\/])?node(?:\.exe)?"|node(?:\.exe)?)[ \t]+"%~dp0\\([^"%\r\n]+\.m?js)"[ \t]+%\*[ \t]*\r?$/im;
 const NPM_NODE_LAUNCHER_TARGET = /"%_prog%"[ \t]+"%dp0%\\([^"%\r\n]+\.m?js)"[ \t]+%\*/;
 
 function readTextFile(filePath: string): string | undefined {
@@ -163,7 +166,8 @@ function readLauncherTarget(
       ? executable
       : undefined;
   }
-  const scriptTarget = NPM_NODE_LAUNCHER_TARGET.exec(contents)?.[1];
+  const scriptTarget =
+    PNPM_NODE_LAUNCHER_TARGET.exec(contents)?.[1] ?? NPM_NODE_LAUNCHER_TARGET.exec(contents)?.[1];
   return scriptTarget === undefined ? undefined : path.win32.join(shimDirectory, scriptTarget);
 }
 

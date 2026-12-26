@@ -225,7 +225,7 @@ describe('KiroAccounts', () => {
     expect((await accounts.read('kiro')).status).toBe('signed_out');
   });
 
-  it('Wevir 下载的那份：--version 与 whoami 都带 KIRO_NO_AUTO_UPDATE=1，用户自己装的不带', async () => {
+  it('托管版和自装版的短时探测都禁用自更新，自装版会话保留原环境', async () => {
     const installer = {
       active: async () => ({ path: FAKE_KIRO, version: '2.36.0' }),
       cancel: () => {},
@@ -238,8 +238,10 @@ describe('KiroAccounts', () => {
     expect(lines(managed.argv).length).toBeGreaterThan(0);
     for (const entry of lines(managed.argv)) expect(entry).toMatchObject({ autoUpdate: '1' });
     const own = setup();
+    signIn(own.state);
     await own.accounts.read('kiro');
-    for (const entry of lines(own.argv)) expect(entry).toMatchObject({ autoUpdate: null });
+    expect(lines(own.argv).map((entry) => entry.autoUpdate)).toEqual(['1', '1', '1']);
+    expect((await own.accounts.executable()).env.KIRO_NO_AUTO_UPDATE).toBeUndefined();
   });
 
   it('检测的 --version、whoami 与模型列表带 MISE_OFFLINE=1，会话的环境不带', async () => {

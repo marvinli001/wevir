@@ -317,6 +317,9 @@ apps/mobile/assets/source-logos/ 下的 PNG 由上述订阅来源 SVG 导出为 
 ------------------------------------------------------------------------------------------------
 仓库：https://github.com/pingdotgg/t3code
 来源提交：ec1313c8f8333292506f05a355bb72d308a455d8（Antigravity 运行体 1.4.1 的升级另照 4432fbef71817c279290f86549be660af25005f2）
+2026-12-26 的补充移植以 7a9fc05c500bf296018d84ade8f2a51141e18bc8 为准。Claude 的模型清单、Windows 启动脚本、
+积分错误与命令退出码，ACP 的模型校验、回合用量与额度错误，Antigravity 的模型绑定、用量与错误步骤，
+Kiro 的状态探测，Cursor 的工具结果，OpenCode 的过载判定及 CSV 预览的具体提交见各文件头。
 Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf01917b51839ab07；Cursor SDK 1.2.0 与手动压缩：c8a601c0dfa5c7626e51e06d727076f6b840a005。
 许可证：MIT
 版权：Copyright (c) 2026 T3 Tools Inc.
@@ -455,6 +458,10 @@ Claude Agent 引擎（packages/adapter-claude）移植的文件（左边是 Wevi
 
   packages/adapter-claude/src/claude-adapter.ts
       <- apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+  packages/adapter-claude/src/claude-adapter.ts、packages/adapter-claude/src/turn-result.ts
+      <- apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+  packages/adapter-opencode/src/opencode-adapter.ts
+      <- packages/provider-opencode/src/server/v2/adapter.ts
   packages/host/src/idle-compaction.ts
       <- apps/server/src/orchestration-v2/IdleCompaction.ts
          a03648901640216a154d387cfb2cdec268e6527e（MIT，2026-11-03）
@@ -575,6 +582,7 @@ packages/adapter-kiro/src/launch.ts 与 packages/adapter-kiro/src/kiro-adapter.t
 kiro-adapter.ts 的单次授权规则另参照 packages/provider-kiro/src/server/acpSupport.ts（55e25385619c7680dad0b0f34f5185187806c57a）。
 同提交 packages/provider-kiro/src/server/adapter.ts 的 prompt 活动门控、cloud-config 工具过滤，及 status.ts 的模型列表探测
 改写在 packages/adapter-kiro/src/kiro-adapter.ts 与 packages/adapter-kiro/src/models.ts。
+packages/adapter-kiro/src/accounts.ts 的探测环境另照 packages/provider-kiro/src/server/status.ts。
 其余 Kiro 实现及合成夹具为 Wevir 新写，不包含 Amazon 的 CLI 源码。
 
 订阅来源 Antigravity 的引擎（packages/adapter-antigravity）移植的文件（左边是 Wevir 文件，右边是 T3 Code 的来源路径），
@@ -595,7 +603,14 @@ kiro-adapter.ts 的单次授权规则另参照 packages/provider-kiro/src/server
       <- apps/server/src/provider/acp/AntigravityAcpSupport.ts
   packages/adapter-antigravity/src/turn-outcome.ts
       <- apps/server/src/provider/acp/AntigravityTurnOutcome.ts
-  packages/adapter-acp/src/acp-adapter.ts（会话元信息、模型校验）
+  packages/adapter-antigravity/src/step-usage.ts
+      <- apps/server/src/provider/acp/AntigravityChildWork.ts
+  packages/adapter-antigravity/src/engine.ts
+      <- apps/server/src/provider/acp/AntigravityAcpSupport.ts
+  packages/adapter-antigravity/src/antigravity-adapter.ts（回合用量）
+      <- packages/provider-acp/src/server/adapter.ts
+  packages/adapter-acp/src/acp-adapter.ts（会话元信息、模型校验、用量与额度错误）
+      <- packages/provider-acp-registry/src/server/adapter.ts
       <- packages/provider-acp/src/server/AcpSessionRuntime.ts
          packages/provider-acp/src/server/adapter.ts
   packages/adapter-acp/src/acp-process.ts（stdout 关闭的诊断等待）

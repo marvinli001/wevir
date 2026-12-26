@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // 移植自 pingdotgg/t3code apps/server/src/provider/model-manifest.json
-// 来源提交 e5b6c96a46a6c3d1bb5e249d5a40fcb533bd5e6a（此前 ec1313c8f8333292506f05a355bb72d308a455d8）；
-// fable-5-2 的 fastMode 照 76bd3bb0981cebcbfbf3263a5a72605932c613e2（#33588）
+// 来源提交 7a9fc05c500bf296018d84ade8f2a51141e18bc8（Opus、Sonnet 5.6，#62362）
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：只取 `providers.claudeAgent` 与 `compatibility` 里 claudeAgent 的条目，原样转成 TS 常量；T3 运行时还会从 GitHub 重新拉这份清单，Wevir 只用随包的（不联网）。升级时从新的 T3 提交重新复制（docs/upstream/UPSTREAM.md）。
 //
@@ -9,7 +8,7 @@
 // 是能用它的最低 `claude` 版本。
 
 export const CLAUDE_MODEL_MANIFEST = {
-  updatedAt: '2026-11-20T23:50:00Z',
+  updatedAt: '2026-12-21T19:30:00Z',
   compatibility: [
     {
       driver: 'claudeAgent',
@@ -32,7 +31,7 @@ export const CLAUDE_MODEL_MANIFEST = {
     },
   ],
   defaults: {
-    chat: 'claude-opus-5-5',
+    chat: 'claude-opus-5-6',
   },
   profiles: {
     'fable-5-2': {
@@ -94,6 +93,112 @@ export const CLAUDE_MODEL_MANIFEST = {
       },
     },
     'fable-5': {
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: 'effort',
+            label: 'Reasoning',
+            type: 'select',
+            options: [
+              {
+                id: 'low',
+                label: 'Low',
+              },
+              {
+                id: 'medium',
+                label: 'Medium',
+                isDefault: true,
+              },
+              {
+                id: 'high',
+                label: 'High',
+              },
+              {
+                id: 'xhigh',
+                label: 'Extra High',
+              },
+              {
+                id: 'max',
+                label: 'Max',
+              },
+              {
+                id: 'ultracode',
+                label: 'Ultracode',
+                description: 'xhigh effort plus multi-agent workflow orchestration',
+              },
+              {
+                id: 'ultrathink',
+                label: 'Ultrathink',
+              },
+            ],
+            promptInjectedValues: ['ultrathink'],
+          },
+        ],
+      },
+      adapter: {
+        claudeCode: {
+          effortMap: {
+            ultracode: 'xhigh',
+            ultrathink: null,
+          },
+          fixedContextWindowTokens: 1000000,
+        },
+      },
+    },
+    'opus-5-6': {
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: 'effort',
+            label: 'Reasoning',
+            type: 'select',
+            options: [
+              {
+                id: 'low',
+                label: 'Low',
+              },
+              {
+                id: 'medium',
+                label: 'Medium',
+                isDefault: true,
+              },
+              {
+                id: 'high',
+                label: 'High',
+              },
+              {
+                id: 'xhigh',
+                label: 'Extra High',
+              },
+              {
+                id: 'max',
+                label: 'Max',
+              },
+              {
+                id: 'ultracode',
+                label: 'Ultracode',
+                description: 'xhigh effort plus multi-agent workflow orchestration',
+              },
+              {
+                id: 'ultrathink',
+                label: 'Ultrathink',
+              },
+            ],
+            promptInjectedValues: ['ultrathink'],
+          },
+        ],
+      },
+      adapter: {
+        claudeCode: {
+          effortMap: {
+            ultracode: 'xhigh',
+            ultrathink: null,
+          },
+          fixedContextWindowTokens: 1000000,
+        },
+      },
+    },
+    'sonnet-5-6': {
       capabilities: {
         optionDescriptors: [
           {
@@ -724,9 +829,23 @@ export const CLAUDE_MODEL_MANIFEST = {
   },
   models: [
     {
+      slug: 'claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      aliases: ['opus', 'opus-5.6', 'claude-opus-5.6'],
+      status: 'current',
+      profile: 'opus-5-6',
+    },
+    {
+      slug: 'claude-sonnet-5-6',
+      name: 'Claude Sonnet 5.6',
+      aliases: ['sonnet', 'sonnet-5.6', 'claude-sonnet-5.6'],
+      status: 'current',
+      profile: 'sonnet-5-6',
+    },
+    {
       slug: 'claude-opus-5-5',
       name: 'Claude Opus 5.5',
-      aliases: ['opus', 'opus-5.5', 'claude-opus-5.5'],
+      aliases: ['opus-5.5', 'claude-opus-5.5'],
       status: 'current',
       profile: 'opus-5-5',
       adapter: {
@@ -738,7 +857,7 @@ export const CLAUDE_MODEL_MANIFEST = {
     {
       slug: 'claude-sonnet-5-5',
       name: 'Claude Sonnet 5.5',
-      aliases: ['sonnet', 'sonnet-5.5', 'claude-sonnet-5.5'],
+      aliases: ['sonnet-5.5', 'claude-sonnet-5.5'],
       status: 'current',
       profile: 'sonnet-5-5',
       adapter: {

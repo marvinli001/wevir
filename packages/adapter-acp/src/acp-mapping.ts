@@ -322,7 +322,7 @@ function toolOutput(content: unknown): { text?: string; complete: boolean } | un
   return texts.length === 0 ? { complete } : { text: texts.join(''), complete };
 }
 
-function isCount(value: unknown): value is number {
+export function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 

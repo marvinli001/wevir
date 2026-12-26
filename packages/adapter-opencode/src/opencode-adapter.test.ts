@@ -654,6 +654,18 @@ describe('OpenCodeAdapter（假 opencode）', () => {
       usageLimit: {},
     });
 
+    Object.assign(error.properties.error.data, {
+      responseBody: JSON.stringify({ error: { type: 'overloaded_error' } }),
+    });
+    const overloaded = log.events.length;
+    await h.adapter.send(id, text(EXTRA_PROMPTS.fail));
+    await vi.waitFor(() =>
+      expect(log.events.slice(overloaded).some((event) => event.type === 'turn.failed')).toBe(true),
+    );
+    expect(log.events.at(-1)).toMatchObject({ category: 'provider', code: 429 });
+    expect(log.events.at(-1)).not.toHaveProperty('usageLimit');
+    expect(refresh).toHaveBeenCalledTimes(1);
+
     error.properties.error.data.statusCode = 400;
     const from = log.events.length;
     await h.adapter.send(id, text(EXTRA_PROMPTS.fail));
