@@ -314,12 +314,13 @@ describe.runIf((await loadTerminalModules(() => {})) !== undefined)('用户终�
         cols: 80,
         rows: 24,
       });
-      // 一直连着的客户端。
-      const always = view(
-        h.client,
-        terminal.id,
-        await h.client.request('terminal.attach', { terminalId: terminal.id }),
-      );
+      // 两端都从原始输出的 0 位置开始。屏幕快照会省略 macOS bash 启动时的控制序列，长度和原始偏移不同。
+      const initial = await h.client.request('terminal.attach', {
+        terminalId: terminal.id,
+        since: 0,
+      });
+      expect(initial.reset).toBe(false);
+      const always = view(h.client, terminal.id, initial);
       const input = (data: string) =>
         h.client.request('terminal.input', { terminalId: terminal.id, data });
 
@@ -328,8 +329,6 @@ describe.runIf((await loadTerminalModules(() => {})) !== undefined)('用户终�
         JSON.parse(readFileSync(join(home, 'run', 'host.json'), 'utf8')) as { token: string }
       ).token;
       const second = await connect(h.host.url, home);
-      // 从头补原始输出：不带 since 拿到的是快照，shell 这时若已打出提示符（macOS 的 bash 3.2 先发 `\e[?1034h`），
-      // 快照不含这种不上屏的控制序列，下面按位置拼接就对不上了。
       const first = await second.client.request('terminal.attach', {
         terminalId: terminal.id,
         since: 0,
@@ -357,7 +356,11 @@ describe.runIf((await loadTerminalModules(() => {})) !== undefined)('用户终�
       });
       expect(resumed.reset).toBe(false);
       const after = view(back, terminal.id, resumed);
-      expect(before.text.slice(0, resumeAt) + after.text).toBe(always.text.slice(0, resumed.next));
+      // attach 可以先于另一端的输出通知到达，之后的提示符也可能已经到了。只比对同一段原始输出。
+      await h.client.untilTrue(() => always.next >= resumed.next, '持续连接收到重连位置的输出');
+      expect(before.text.slice(0, resumeAt) + resumed.data).toBe(
+        always.text.slice(0, resumed.next),
+      );
       expect(after.text).toContain('bad��end');
       expect(after.text).toContain('\u001b[31mred\u001b[0m 中文');
       expect(after.text).toMatch(/0{299999}7/);
@@ -378,6 +381,7 @@ describe.runIf((await loadTerminalModules(() => {})) !== undefined)('用户终�
       const fresh = await back.request('terminal.attach', { terminalId: terminal.id, since: 10 });
       expect(fresh.reset).toBe(true);
       const snapshotScreen = await render(fresh.data, 80, 24);
+      await h.client.untilTrue(() => always.next >= fresh.next, '持续连接收到快照位置的输出');
       const fullScreen = await render(always.text.slice(0, fresh.next), 80, 24);
       expect(snapshotScreen.lines.slice(-24)).toEqual(fullScreen.lines.slice(-24));
     }, 120_000);
