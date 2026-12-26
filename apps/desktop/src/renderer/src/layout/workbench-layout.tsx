@@ -31,6 +31,7 @@ import {
   type LayoutNode,
   PANE_LAYOUT,
 } from './arrange';
+import { DeskNav } from './desk-nav';
 import { clampSidebarWidth, LAYOUT, planSidebar, type SidebarPlan } from './layout-rules';
 import {
   type LayoutPrefs,
@@ -39,6 +40,7 @@ import {
   useViewportHeight,
   useViewportWidth,
 } from './layout-state';
+import { MiniPlayer } from './mini-player';
 import { OpenTabsMenu } from './open-tabs-menu';
 import { PaneTree, type SplitResizeHandlers } from './pane-area';
 import { type PaneController, PaneControllerProvider, usePaneController } from './pane-controller';
@@ -56,6 +58,7 @@ import {
   setSplitRatios,
 } from './pane-state';
 import { prunePaneScopes, updateScope, useScopePanes } from './pane-store';
+import { ProjectTools } from './project-tools';
 import { RoleLabel } from './role-label';
 import { Sidebar } from './sidebar';
 import { SidebarPeek } from './sidebar-peek';
@@ -321,6 +324,8 @@ export function WorkbenchLayout() {
 
   return (
     <PaneControllerProvider value={panes}>
+      <DeskNav workspaceId={paneWorkspaceId} />
+      <MiniPlayer />
       <div
         className="app-shell relative flex h-full overflow-hidden"
         data-translucent-root
@@ -438,6 +443,13 @@ export function WorkbenchLayout() {
             )}
             {panes && (
               <div className="flex shrink-0 items-center gap-0.5">
+                {paneEntry && (
+                  <ProjectTools
+                    key={paneEntry.workspace.id}
+                    session={header.session}
+                    workspaceId={paneEntry.workspace.id}
+                  />
+                )}
                 <PaneLaunchers panes={panes} />
                 <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
                 {rail && (

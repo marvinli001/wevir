@@ -18,6 +18,7 @@ import { t } from '@/i18n';
 import { RunClock } from './agent-status';
 import { CHAPTER_NAV_MIN } from './chapter-model';
 import { ChapterNav } from './chapter-nav';
+import { CitationLinks } from './citation';
 import { FoldScopeProvider, setFolds } from './fold-state';
 import type { LiveState } from './live-indicator';
 import { SystemMessage } from './message-view';
@@ -25,6 +26,7 @@ import { groupPending } from './pending-model';
 import { useStickToBottom } from './scroll-controller';
 import { scrollPositions } from './scroll-position';
 import { type QuoteActions, SelectionToolbar } from './selection-toolbar';
+import { SessionFind } from './session-find';
 import {
   FOCUS_HIGHLIGHT,
   FOCUS_HIGHLIGHT_MS,
@@ -351,7 +353,14 @@ export function TranscriptView({
     : jumpLabel;
   const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
-    <div className="@container/transcript relative min-h-0 flex-1">
+    <div data-session-surface="" className="@container/transcript relative min-h-0 flex-1">
+      <SessionFind
+        sessionId={sessionId}
+        messages={messages}
+        container={containerRef}
+        claim={claim}
+        compact={compact}
+      />
       <section
         ref={containerRef}
         data-message-scroll=""
@@ -380,61 +389,64 @@ export function TranscriptView({
           )}
           <FoldScopeProvider sessionId={sessionId} onToggle={holdPosition}>
             <WorkspaceRoot value={cwd}>
-              {blocks.map((block, index) => {
-                const active = block.kind === 'turn' && isActiveTurn(block.turnId, transcript);
-                if (!seenKeys.has(block.key))
-                  seenKeys.set(block.key, !firstRender && sticky ? renderedAt : -Infinity);
-                const fresh = renderedAt - (seenKeys.get(block.key) ?? -Infinity) < BLOCK_ENTER_MS;
-                const [seqFirst, seqLast] = blockSeqRange(block);
-                return (
-                  <div
-                    key={block.key}
-                    className={cn(
-                      'transcript-item first:pt-0',
-                      isReportOnly(block) || adjoinsNotice(block, blocks[index - 1])
-                        ? 'pt-2'
-                        : continuesAgent(block)
-                          ? 'pt-0'
-                          : 'pt-6',
-                      fresh && 'block-enter',
-                    )}
-                    data-message-id={block.key}
-                    data-seq-first={seqFirst}
-                    data-seq-last={seqLast}
-                  >
-                    {block.key === unreadKey && (
-                      <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="h-px flex-1 bg-border" />
-                        {t('transcript.newMessages')}
-                        <span className="h-px flex-1 bg-border" />
-                      </div>
-                    )}
-                    {block.kind === 'turn' ? (
-                      <TurnView
-                        turnId={block.turnId}
-                        messages={block.messages}
-                        turnActive={active}
-                        {...(active && {
-                          live: liveState(transcript),
-                          orb: turnOrb(sessionId, block.turnId),
-                          // 交给模型、还没插进来的插话画在进行中的回合末尾（照 Claude 桌面端），不在输入框上方的待发区。
-                          steers: groupPending(transcript.pendingMessages).steer,
-                          // 别的会话与后台进程发来的消息不是用户写的，不进输入框上方的待发区，也不画成用户气泡。
-                          notices: groupPending(transcript.pendingMessages).notices,
-                          runningSubagents: transcript.subagents.filter(
-                            (summary) => summary.status === 'running',
-                          ).length,
-                        })}
-                        hasSubagents={transcript.subagents.length > 0}
-                        lastTurn={index === blocks.length - 1}
-                        laterTurn={index < lastTurnIndex}
-                      />
-                    ) : (
-                      block.message.role === 'system' && <SystemMessage message={block.message} />
-                    )}
-                  </div>
-                );
-              })}
+              <CitationLinks messages={messages} jump={claim}>
+                {blocks.map((block, index) => {
+                  const active = block.kind === 'turn' && isActiveTurn(block.turnId, transcript);
+                  if (!seenKeys.has(block.key))
+                    seenKeys.set(block.key, !firstRender && sticky ? renderedAt : -Infinity);
+                  const fresh =
+                    renderedAt - (seenKeys.get(block.key) ?? -Infinity) < BLOCK_ENTER_MS;
+                  const [seqFirst, seqLast] = blockSeqRange(block);
+                  return (
+                    <div
+                      key={block.key}
+                      className={cn(
+                        'transcript-item first:pt-0',
+                        isReportOnly(block) || adjoinsNotice(block, blocks[index - 1])
+                          ? 'pt-2'
+                          : continuesAgent(block)
+                            ? 'pt-0'
+                            : 'pt-6',
+                        fresh && 'block-enter',
+                      )}
+                      data-message-id={block.key}
+                      data-seq-first={seqFirst}
+                      data-seq-last={seqLast}
+                    >
+                      {block.key === unreadKey && (
+                        <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                          <span className="h-px flex-1 bg-border" />
+                          {t('transcript.newMessages')}
+                          <span className="h-px flex-1 bg-border" />
+                        </div>
+                      )}
+                      {block.kind === 'turn' ? (
+                        <TurnView
+                          turnId={block.turnId}
+                          messages={block.messages}
+                          turnActive={active}
+                          {...(active && {
+                            live: liveState(transcript),
+                            orb: turnOrb(sessionId, block.turnId),
+                            // 交给模型、还没插进来的插话画在进行中的回合末尾（照 Claude 桌面端），不在输入框上方的待发区。
+                            steers: groupPending(transcript.pendingMessages).steer,
+                            // 别的会话与后台进程发来的消息不是用户写的，不进输入框上方的待发区，也不画成用户气泡。
+                            notices: groupPending(transcript.pendingMessages).notices,
+                            runningSubagents: transcript.subagents.filter(
+                              (summary) => summary.status === 'running',
+                            ).length,
+                          })}
+                          hasSubagents={transcript.subagents.length > 0}
+                          lastTurn={index === blocks.length - 1}
+                          laterTurn={index < lastTurnIndex}
+                        />
+                      ) : (
+                        block.message.role === 'system' && <SystemMessage message={block.message} />
+                      )}
+                    </div>
+                  );
+                })}
+              </CitationLinks>
             </WorkspaceRoot>
           </FoldScopeProvider>
           {hasLater && <div ref={laterRef} data-render-later className="h-4" />}

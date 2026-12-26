@@ -1,3 +1,5 @@
+import type { WorkspaceId } from '@wevir/protocol';
+import { searchCode, worktreePaths } from './workspace-tools.js';
 // workspace.diff / workspace.diffFile（0.20.0）：对着真实的 git 在临时目录里建仓库。
 
 import { execFileSync } from 'node:child_process';
@@ -403,5 +405,34 @@ describe('gitBinary', () => {
     expect(binary === 'git' || binary.startsWith('/')).toBe(true);
     const { stdout } = await runGit(process.cwd(), ['--version']);
     expect(stdout.toString('utf8')).toMatch(/^git version /);
+  });
+});
+
+describe('workbench project tools', () => {
+  it('keeps concurrent whitespace filters separate', async () => {
+    const dir = repo();
+    writeFileSync(join(dir, 'a.txt'), 'one  \ntwo\nthree\n');
+    const [full, filtered] = await Promise.all([readUncommitted(dir), readUncommitted(dir, true)]);
+    expect(full.patch).toContain('+one  ');
+    expect(filtered.patch).toBe('');
+  });
+  it('lists the corresponding folder in other linked worktrees', async () => {
+    const dir = repo(),
+      other = join(tempDir(), 'linked');
+    sh(dir, 'worktree', 'add', '-q', '--detach', other);
+    expect(await worktreePaths(join(dir, 'sub'))).toEqual([realpathSync(join(other, 'sub'))]);
+  });
+  it('maps UTF-8 offsets to display columns and respects gitignore and literal matching', async () => {
+    const dir = repo();
+    const input = { workspaceId: 'ws_01JA2B3C4D5E6F7G8H9JKMNPQR' as WorkspaceId, query: 'a+b' };
+    writeFileSync(join(dir, 'match.txt'), '中文 A+b\nab\n');
+    writeFileSync(join(dir, 'ignored.log'), 'A+b');
+    const result = await searchCode(dir, input);
+    expect(result.matches).toEqual([
+      { path: 'match.txt', line: 1, text: '中文 A+b', ranges: [[3, 6]] },
+    ]);
+    expect((await searchCode(dir, { ...input, sensitive: true })).matches).toHaveLength(0);
+    expect((await searchCode(dir, { ...input, regex: true, word: true })).matches[0]?.line).toBe(2);
+    await expect(searchCode(dir, { ...input, regex: true, query: '(' })).rejects.toThrow();
   });
 });

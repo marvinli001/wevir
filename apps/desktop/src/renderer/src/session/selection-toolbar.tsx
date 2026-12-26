@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { type Citation, CommentEditor } from './citation';
 // 消息里选中文字时浮在选区旁的工具条（desktop-tokens §57，照 Codex 与 Claude 桌面端）：“添加到对话”把选中的文字作为引用放进
 // 输入框，“支线提问”分出支线、引用放进支线窗格的输入框。判断与位置在 selection-model.ts，这里只做 DOM：原生的 Selection /
 // Range、事件与渲染。
@@ -35,6 +36,7 @@ export interface QuoteActions {
 }
 
 interface Anchor {
+  citation?: Citation;
   text: string;
   first: Rect;
   last: Rect;
@@ -59,6 +61,7 @@ export function SelectionToolbar({
   sessionId: string;
   actions: QuoteActions;
 }) {
+  const [comment, setComment] = useState<Citation>();
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const visibleText = useRef<string>(undefined);
@@ -106,7 +109,24 @@ export function SelectionToolbar({
       const last = rects[rects.length - 1];
       if (!first || !last) return setAnchor(null);
       const box = container.getBoundingClientRect();
+      const source = startRegion?.closest<HTMLElement>(
+        '[data-message-role="assistant"][data-chat-message]',
+      );
+      const prefix = document.createRange();
+      if (source) {
+        prefix.selectNodeContents(source);
+        prefix.setEnd(range.startContainer, range.startOffset);
+      }
       const next: Anchor = {
+        ...(source?.dataset.chatMessage && {
+          citation: {
+            id: source.dataset.chatMessage,
+            text,
+            ordinal: prefix.toString().split(text).length - 1,
+            left: first.left,
+            top: last.bottom,
+          },
+        }),
         text,
         first: toRect(first),
         last: toRect(last),
@@ -254,6 +274,10 @@ export function SelectionToolbar({
     element.dataset.side = placement.side;
   }, [anchor]);
 
+  if (comment)
+    return (
+      <CommentEditor session={sessionId} anchor={comment} close={() => setComment(undefined)} />
+    );
   if (!anchor) return null;
 
   const { onAdd, onSide } = actions;
@@ -291,6 +315,14 @@ export function SelectionToolbar({
         <ToolbarButton action="quote-add" onClick={() => run(onAdd)}>
           {t('selection.addToChat')}
         </ToolbarButton>
+        {anchor.citation && (
+          <ToolbarButton
+            action="quote-comment"
+            onClick={() => run(() => setComment(anchor.citation))}
+          >
+            {t('desk.comment')}
+          </ToolbarButton>
+        )}
         {onSide && (
           <>
             <span aria-hidden className="h-4 w-px bg-border" />

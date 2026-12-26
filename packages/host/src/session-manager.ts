@@ -6735,6 +6735,7 @@ ${JSON.stringify({ reviewId, action })}`;
             source: 'engine',
             payload: {
               turnId,
+              ...(positiveInt(event.delayMs) && { delayMs: event.delayMs }),
               ...(positiveInt(event.attempt) && { attempt: event.attempt }),
               ...(positiveInt(event.maxAttempts) && { maxAttempts: event.maxAttempts }),
               ...(event.reason !== undefined && event.reason !== '' && { reason: event.reason }),

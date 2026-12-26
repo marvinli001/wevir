@@ -34,6 +34,7 @@ import { platformApi } from '@/platform/platform';
 import { useChatsSupported } from '@/projects/chats';
 import { ProjectMenuContent, StartTruncated } from '@/projects/project-menu';
 import { paths } from '@/routes/paths';
+import { WorktreeStart } from './worktree-start';
 
 /** “已复制”停留多久。 */
 const COPIED_MS = 1500;
@@ -100,6 +101,9 @@ export function EnvironmentBar({
           <Laptop aria-hidden />
           {t('environment.local')}
         </span>
+      )}
+      {workspace && worktree.supported && !worktree.unavailable && (
+        <WorktreeStart id={workspace.id} local={() => worktree.choose(false)} />
       )}
       <span className="flex-1" />
       <EnvironmentSettings rootPath={workspace?.rootPath} />

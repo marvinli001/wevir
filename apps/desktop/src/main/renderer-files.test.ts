@@ -97,7 +97,7 @@ describe('CSP', () => {
     // 文件预览（0.32.0）：Host 的文件地址只进图片、音视频、框架与 connect，脚本与样式仍只有 'self'。
     expect(csp).toContain("img-src 'self' data: http://127.0.0.1:*;");
     expect(csp).toContain('media-src http://127.0.0.1:*;');
-    expect(csp).toContain('frame-src http://127.0.0.1:*;');
+    expect(csp).toContain('frame-src wevir-preview: http://127.0.0.1:*;');
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval';");
     expect(csp.replace("'wasm-unsafe-eval'", '')).not.toContain('unsafe');
     expect(productionCsp()).toContain("style-src 'self';");

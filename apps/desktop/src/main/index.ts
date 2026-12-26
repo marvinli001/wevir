@@ -3,10 +3,14 @@
 
 // 第一个求值：冷启动计时的起点在其他模块之前（startup-timing.ts）。
 import './startup-timing.js';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, stat, writeFile } from 'node:fs/promises';
+import { cpus, loadavg } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { HOME_LAYOUT, LOG_FILE, resolveHome } from '@wevir/host/runtime';
 import {
   app,
@@ -14,6 +18,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  globalShortcut,
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
@@ -150,7 +155,10 @@ if (devServerUrl !== undefined) {
     process.env.WEVIR_DESKTOP_DEBUG_PORT ?? '9339',
   );
 }
+const desktops = new Set<BrowserWindow>();
+let holdQuit = false;
 protocol.registerSchemesAsPrivileged([
+  { scheme: 'wevir-preview', privileges: { standard: true, secure: true } },
   {
     scheme: APP_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
@@ -266,7 +274,8 @@ function run(): void {
     });
     lifecycle.onStatus((status) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(IPC_CHANNELS.hostStatus, status);
+        for (const desktop of desktops)
+          if (!desktop.isDestroyed()) desktop.webContents.send(IPC_CHANNELS.hostStatus, status);
       }
     });
     void lifecycle
@@ -293,21 +302,98 @@ function run(): void {
     logPath: join(home, HOME_LAYOUT.logsDir, LOG_FILE),
   });
 
-  /** IPC 只接受主窗口主框架、且来自渲染进程 origin 的调用（Electron 安全清单第 17 条）。 */
+  /** IPC 只接受工作台窗口主框架、且来自渲染进程 origin 的调用（Electron 安全清单第 17 条）。 */
   const assertSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     const frame = event.senderFrame;
+    const owner = BrowserWindow.fromWebContents(event.sender);
     if (
-      mainWindow === undefined ||
-      mainWindow.isDestroyed() ||
-      event.sender !== mainWindow.webContents ||
+      !owner ||
+      !desktops.has(owner) ||
+      owner.isDestroyed() ||
+      event.sender !== owner.webContents ||
       frame === null ||
-      frame !== mainWindow.webContents.mainFrame ||
+      frame !== owner.webContents.mainFrame ||
       rendererOriginOf(frame.url) !== rendererOrigin
     ) {
       throw new Error('rejected an IPC call from an unknown page');
     }
-    return mainWindow;
+    return owner;
   };
+  const previews = new Map<string, string>();
+  ipcMain.handle(IPC_CHANNELS.previewHtml, (event, html: unknown) => {
+    assertSender(event);
+    if (typeof html !== 'string' || html.length > 2000000) throw new Error('Invalid HTML');
+    const url = `wevir-preview://sandbox/${randomUUID()}`;
+    previews.set(url, html);
+    setTimeout(() => previews.delete(url), 30000).unref();
+    return url;
+  });
+  ipcMain.handle(IPC_CHANNELS.openWindow, (event, route: unknown) => {
+    assertSender(event);
+    if (typeof route !== 'string' || !/^\/(?:workspace\/[\w-]+\/session\/[\w-]+)?$/.test(route))
+      throw new Error('Invalid route');
+    createWindow(route);
+  });
+  ipcMain.handle(IPC_CHANNELS.pressure, async (event, pids: unknown) => {
+    assertSender(event);
+    const info = process.getSystemMemoryInfo();
+    const free =
+      (info.available ?? info.free + (info.purgeable ?? 0) + (info.fileBacked ?? 0)) / info.total;
+    const load = (loadavg()[0] ?? 0) / Math.max(1, cpus().length);
+    const usage: Record<number, { cpu: number; mb: number }> = {};
+    if (process.platform !== 'win32' && Array.isArray(pids) && pids.length > 0) {
+      const result = await promisify(execFile)('/bin/ps', ['-axo', 'pid=,ppid=,%cpu=,rss='], {
+        timeout: 2500,
+        maxBuffer: 2000000,
+      });
+      const parents = new Map<number, number>();
+      const rows = result.stdout
+        .trim()
+        .split('\n')
+        .map((line) => line.trim().split(/\s+/).map(Number));
+      for (const [pid, parent] of rows) if (pid && parent) parents.set(pid, parent);
+      const roots = new Set(pids.slice(0, 128).filter(Number.isSafeInteger));
+      for (const [pid, , cpu, mem] of rows) {
+        let root = pid;
+        for (let i = 0; root && !roots.has(root) && i < 64; i++) root = parents.get(root);
+        if (!root || !roots.has(root)) continue;
+        const total = usage[root] ?? { cpu: 0, mb: 0 };
+        usage[root] = total;
+        total.cpu += cpu ?? 0;
+        total.mb += (mem ?? 0) / 1024;
+      }
+    }
+    return { load, free, usage };
+  });
+  let quickWindow: BrowserWindow | undefined;
+  const shortcut = 'CommandOrControl+Alt+Space';
+  ipcMain.handle(IPC_CHANNELS.windowPreferences, (event, hold: unknown, quick: unknown) => {
+    assertSender(event);
+    const next = process.platform === 'darwin' && hold === true;
+    if (holdQuit !== next) {
+      holdQuit = next;
+      setAppMenu(menuLabels, menuShortcuts);
+    }
+    if (quick !== true) {
+      globalShortcut.unregister(shortcut);
+      return true;
+    }
+    return (
+      globalShortcut.isRegistered(shortcut) ||
+      globalShortcut.register(shortcut, () => {
+        if (!quickWindow || quickWindow.isDestroyed()) {
+          quickWindow = createWindow('/');
+          quickWindow.setSize(760, 600);
+          quickWindow.center();
+          quickWindow.setAlwaysOnTop(true);
+        } else if (quickWindow.isFocused()) quickWindow.hide();
+        else {
+          quickWindow.show();
+          quickWindow.focus();
+        }
+      })
+    );
+  });
 
   ipcMain.handle(IPC_CHANNELS.getLowGpu, async (event): Promise<boolean> => {
     assertSender(event);
@@ -637,7 +723,8 @@ function run(): void {
   let installingUpdate = false;
   updates.onState((state: UpdateState) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC_CHANNELS.updateState, state);
+      for (const desktop of desktops)
+        if (!desktop.isDestroyed()) desktop.webContents.send(IPC_CHANNELS.updateState, state);
     }
   });
   ipcMain.handle(IPC_CHANNELS.getUpdateState, async (event): Promise<UpdateState> => {
@@ -708,6 +795,11 @@ function run(): void {
   };
   // 右键菜单（context-menu.ts）与应用菜单用同一份文字，所有平台都记下。
   let menuLabels = DEFAULT_APP_MENU_LABELS;
+  let menuShortcuts: ReturnType<typeof parseAppMenuShortcuts>;
+  ipcMain.handle(IPC_CHANNELS.quitHold, (event) => {
+    const owner = assertSender(event);
+    if (holdQuit && owner.isFocused()) app.quit();
+  });
   async function confirmActiveQuit(lifecycle: HostLifecycle): Promise<'stay' | 'quit' | 'resume'> {
     const activity = await lifecycle.quitActivity().catch(() => 'unknown' as const);
     if (activity === 'idle') return 'quit';
@@ -745,6 +837,7 @@ function run(): void {
     shortcuts?: ReturnType<typeof parseAppMenuShortcuts>,
   ) => {
     menuLabels = labels;
+    menuShortcuts = shortcuts;
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
         appMenuTemplate(
@@ -762,6 +855,7 @@ function run(): void {
           },
           process.platform,
           shortcuts,
+          holdQuit ? () => app.quit() : undefined,
         ),
       ),
     );
@@ -898,7 +992,12 @@ function run(): void {
         details.preventDefault();
         return;
       }
-      if (details.isMainFrame || isFilePreviewUrl(details.url)) return;
+      if (
+        details.isMainFrame ||
+        isFilePreviewUrl(details.url) ||
+        (previews.has(details.url) && details.frame?.parent === contents.mainFrame)
+      )
+        return;
       details.preventDefault();
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
@@ -998,6 +1097,18 @@ function run(): void {
       },
     );
     const rendererDir = fileURLToPath(new URL('../renderer/', import.meta.url));
+    protocol.handle('wevir-preview', (request) => {
+      const html = previews.get(request.url);
+      if (html === undefined) return new Response(null, { status: 404 });
+      previews.delete(request.url);
+      return new Response(html, {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy':
+            "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'",
+        },
+      });
+    });
     protocol.handle(APP_SCHEME, (request) => serveRendererFile(request, rendererDir, net.fetch));
     // 上次的主题模式与底色：窗口一出现就是对的深浅色与底色，不等页面加载完再换。
     windowAppearance = loadWindowAppearance(app.getPath('userData'));
@@ -1052,7 +1163,8 @@ function run(): void {
     // 锁屏与睡眠告诉渲染进程，它据此报在场（0.106.0，notifications/presence.ts）。
     const sendScreenLock = (locked: boolean) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(IPC_CHANNELS.screenLock, locked);
+        for (const desktop of desktops)
+          if (!desktop.isDestroyed()) desktop.webContents.send(IPC_CHANNELS.screenLock, locked);
       }
     };
     powerMonitor.on('lock-screen', () => sendScreenLock(true));
@@ -1194,7 +1306,7 @@ function trackWindowState(window: BrowserWindow): void {
   window.on('close', save);
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(route?: string): BrowserWindow {
   const icon = windowIcon();
   const { state, min } = initialWindowState();
   const window = new BrowserWindow({
@@ -1241,7 +1353,9 @@ function createWindow(): BrowserWindow {
     if (state.maximized) window.maximize();
     window.show();
   });
-  trackWindowState(window);
+  desktops.add(window);
+  window.once('closed', () => desktops.delete(window));
+  if (!route) trackWindowState(window);
   // preload 按平台给出初值；进出全屏与页面（重新）加载完成时推送实际状态，例如在全屏里刷新页面。
   const pushWindowChrome = () =>
     window.webContents.send(IPC_CHANNELS.windowChrome, windowChrome(window));
@@ -1253,7 +1367,7 @@ function createWindow(): BrowserWindow {
     applyTitleBarOverlay(window);
   });
   window.webContents.once('did-finish-load', () => mark('rendererLoaded'));
-  void window.loadURL(devServerUrl ?? APP_ENTRY_URL);
+  void window.loadURL((devServerUrl ?? APP_ENTRY_URL) + (route ? `#${route}` : ''));
   return window;
 }
 

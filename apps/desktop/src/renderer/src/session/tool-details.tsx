@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { currentLocale, t } from '@/i18n';
 import { platformApi } from '@/platform/platform';
@@ -11,6 +11,7 @@ import { formatJson } from './format';
 import { formatFileSize } from './shared-files-model';
 import { ToolImageList } from './tool-images';
 import { type ToolPart, toolParameters } from './tool-model';
+import { ToolResult } from './tool-result';
 
 // 工具调用的详情（T5.3 的工具卡片展开后的内容，U2 起在工作组里逐条展开时显示）：参数与完整结果；修改与写文件（§56）是
 // 按文件的预览。
@@ -146,7 +147,7 @@ function ToolOutput({ part }: { part: ToolPart }) {
   return (
     <>
       {output?.text ? (
-        <OutputText id={part.toolCallId} text={output.text} />
+        <OutputText part={part} id={part.toolCallId} text={output.text} />
       ) : images.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t('tool.noOutput')}</p>
       ) : null}
@@ -235,15 +236,15 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function OutputText({ id, text }: { id: string; text: string }) {
+function OutputText({ id, text, part }: { part?: ToolPart; id: string; text: string }) {
   return text.length > 8000 ? (
-    <LargeOutput key={`${id}:${text.length}`} text={text} />
+    <LargeOutput part={part} key={id} text={text} />
   ) : (
-    <Pre text={text} />
+    <Pre part={part} text={text} />
   );
 }
 
-function LargeOutput({ text }: { text: string }) {
+function LargeOutput({ text, part }: { part: ToolPart | undefined; text: string }) {
   const [open, setOpen] = useState(false);
   const info = useMemo(() => {
     let chars = 0;
@@ -254,16 +255,22 @@ function LargeOutput({ text }: { text: string }) {
     }
     return { chars, end, bytes: new TextEncoder().encode(text).byteLength };
   }, [text]);
-  if (info.chars <= 8000) return <Pre text={text} />;
+  if (info.chars <= 8000) return <Pre part={part} text={text} />;
   return (
     <>
-      <Pre text={text} limit={open ? undefined : info.end} />
+      <Pre part={part} text={text} limit={open ? undefined : info.end} />
       <div className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
         {info.chars > 50000 && (
           <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-icon-warning" />
         )}
         {formatFileSize(info.bytes, currentLocale())}
-        <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Button
+          size="xs"
+          variant="ghost"
+          data-output-expand
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           {open ? t('message.collapse') : t('changes.expandAll')}
         </Button>
       </div>
@@ -271,21 +278,54 @@ function LargeOutput({ text }: { text: string }) {
   );
 }
 
-function Pre({ text, limit }: { text: string; limit?: number | undefined }) {
+function Pre({
+  text,
+  limit,
+  part,
+}: {
+  part?: ToolPart | undefined;
+  text: string;
+  limit?: number | undefined;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const follow = useRef(true);
+  const shell = part?.display.kind === 'shell';
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (shell && node && follow.current && text && limit === undefined)
+      node.scrollTop = node.scrollHeight;
+  }, [text, limit, shell]);
+  const value = text.slice(0, limit);
+  const Output =
+    part &&
+    (part.display.kind === 'read' ||
+      part.display.kind === 'search' ||
+      /^(?:load_)?skill$/i.test(part.toolName))
+      ? 'section'
+      : 'pre';
   return (
     <div className="group/pre relative">
-      <pre
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动的正文要能用键盘滚动。
+      <Output
+        aria-label={t('tool.output')}
+        ref={(el: HTMLElement | null) => {
+          ref.current = el;
+        }}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 16;
+        }}
         tabIndex={0}
         className={cn(
           'rounded-md border border-border bg-muted/40 py-1.5 pr-9 pl-2 font-mono text-xs whitespace-pre-wrap break-words outline-none focus-visible:focus-field',
           limit === undefined
-            ? 'max-h-80 overflow-auto'
+            ? shell
+              ? 'max-h-[60dvh] min-h-12 resize-y overflow-auto'
+              : 'max-h-80 overflow-auto'
             : 'max-h-48 overflow-clip [mask-image:linear-gradient(to_top,transparent,black_3rem)]',
         )}
       >
-        {limit === undefined ? text : text.slice(0, limit)}
-      </pre>
+        {part ? <ToolResult part={part} text={value} /> : value}
+      </Output>
       {text !== '' && (
         <CopyButton
           text={text}

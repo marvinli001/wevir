@@ -44,7 +44,7 @@ import { AWAITING_PILL, LiveIndicator, type LiveState } from './live-indicator';
 import { MarkdownView } from './markdown/markdown-view';
 import { SessionLink, useSessionEntry } from './session-link';
 import { ToolDetails } from './tool-details';
-import { ToolThumb } from './tool-images';
+import { ToolImageList, ToolThumb } from './tool-images';
 import {
   currentAction,
   editStats,
@@ -169,7 +169,54 @@ export function WorkGroup({
     listed.current ??= new Set();
     for (const entry of shown) listed.current.add(entry.key);
   });
-  const clipped = !pinned && live !== undefined && shown.length > LIVE_ROWS;
+  const long = shown.length > 50 && !pinned;
+  const [start, setStart] = useState<number>();
+  const from = long ? Math.min(start ?? (live ? shown.length - 30 : 0), shown.length - 30) : 0;
+  const rows = long ? shown.slice(from, from + 30) : shown;
+  const scroll = useRef<HTMLUListElement>(null);
+  const heights = useRef(new Map<string, number>());
+  const offsets = [0];
+  if (long) {
+    let height = 0;
+    for (const entry of shown) {
+      height += heights.current.get(entry.key) ?? 24;
+      offsets.push(height);
+    }
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 渲染窗口或条数变化后要重新观察实际挂载的行。
+  useEffect(() => {
+    const list = scroll.current;
+    if (!list || !long || !open) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const row = target as HTMLElement;
+        if (row.dataset.findLine && row.offsetHeight)
+          heights.current.set(row.dataset.findLine, row.offsetHeight);
+      }
+      if (live && start === undefined) list.scrollTop = list.scrollHeight;
+    });
+    for (const row of list.children) if (row.hasAttribute('data-find-line')) observer.observe(row);
+    return () => observer.disconnect();
+  }, [open, long, from, live, start, shown.length]);
+
+  useEffect(() => {
+    if (!long || !open) return;
+    const find = (event: Event) => {
+      const i = shown.findIndex((entry) => entry.key === (event as CustomEvent).detail);
+      if (i >= 0) setStart(Math.max(0, i - 12));
+    };
+    const parent = scroll.current?.closest('[data-chat-message]');
+    parent?.addEventListener('wevir-find-line', find);
+    return () => parent?.removeEventListener('wevir-find-line', find);
+  }, [open, long, shown]);
+  useEffect(() => {
+    const el = scroll.current;
+    if (el && long && live && start === undefined && shown.length) el.scrollTop = el.scrollHeight;
+  }, [live, long, start, shown.length]);
+  const images = !open
+    ? entries.flatMap((item) => (item.type === 'tool' ? (item.images ?? []) : []))
+    : [];
+  const clipped = !long && !pinned && live !== undefined && shown.length > LIVE_ROWS;
   const list = useTailClip(clipped);
   const previewKey = live ? livePreviewKey(shown) : undefined;
   // 收起的组头在行尾带组里最后一张读到的图片（照 Claude Code）；展开后由那一行带。
@@ -240,15 +287,34 @@ export function WorkGroup({
       </div>
       <Collapse open={open} id={id}>
         <ul
-          ref={list}
+          ref={long ? scroll : list}
+          onScroll={
+            long
+              ? (e) => {
+                  const el = e.currentTarget;
+                  if (live && el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
+                    setStart(undefined);
+                  else setStart(Math.max(0, offsets.findLastIndex((y) => y <= el.scrollTop) - 6));
+                }
+              : undefined
+          }
+          style={
+            long
+              ? {
+                  maxHeight: 'min(40dvh, 360px)',
+                  overflowY: 'auto',
+                }
+              : undefined
+          }
           className={cn(
-            'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3',
+            'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3 [&>li]:shrink-0',
             clipped &&
               'max-h-36 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
           )}
           data-work-list={clipped ? 'clipped' : undefined}
         >
-          {shown.map((entry) =>
+          {long && <li aria-hidden className="shrink-0" style={{ height: offsets[from] }} />}
+          {rows.map((entry) =>
             entry.type === 'hook' ? (
               <li key={entry.key} className={cn('shrink-0', fresh(entry.key) && 'rise-in')}>
                 <HookPart part={entry} />
@@ -264,8 +330,16 @@ export function WorkGroup({
               />
             ),
           )}
+          {long && (
+            <li
+              aria-hidden
+              className="shrink-0"
+              style={{ height: (offsets[shown.length] ?? 0) - (offsets[from + rows.length] ?? 0) }}
+            />
+          )}
         </ul>
       </Collapse>
+      {images.length > 0 && <ToolImageList images={images} compact />}
     </div>
   );
 }
@@ -422,6 +496,7 @@ function WorkLine({
   const thumb = entry.type === 'tool' && !open ? entry.images?.at(-1) : undefined;
   return (
     <li
+      data-find-line={entry.key}
       data-work-line={view.tone}
       data-line-open={open && hasDetail && !preview ? '' : undefined}
       className={cn('shrink-0', entering && 'rise-in')}

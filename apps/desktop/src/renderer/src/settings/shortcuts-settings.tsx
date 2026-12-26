@@ -22,6 +22,10 @@ const GENERAL: ShortcutId[] = [
   'settings',
   'restoreDefaultTheme',
   'search',
+  'find',
+  'commands',
+  'quickFile',
+  'searchCode',
   'back',
   'forward',
   'previousSession',
@@ -38,6 +42,7 @@ const PANES: ShortcutId[] = [
   'openTabs',
   'maximize',
   'splitRight',
+  'reopen',
   'nextTab',
   'previousTab',
   'nextPane',
@@ -51,6 +56,11 @@ const GROUPS = [
 ] as const;
 
 function shortcutLabel(id: ShortcutId): string {
+  if (id === 'commands') return t('desk.commands');
+  if (id === 'quickFile') return t('files.goToFile');
+  if (id === 'searchCode') return t('desk.code');
+  if (id === 'reopen') return t('desk.reopen');
+  if (id === 'find') return t('desk.find');
   return t(id === 'restoreDefaultTheme' ? 'appMenu.restoreDefaultTheme' : `shortcuts.${id}`);
 }
 

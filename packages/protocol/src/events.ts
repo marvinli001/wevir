@@ -317,6 +317,7 @@ export const EventPayloadSchemas = {
    * `maxAttempts` 是最多几次（引擎在等网络恢复、不计次数时都省略）；`reason` 是引擎给的断开原因原文。
    */
   'turn.retrying': z.object({
+    delayMs: z.int().positive().optional(),
     turnId: TurnIdSchema,
     attempt: z.int().min(1).optional(),
     maxAttempts: z.int().min(1).optional(),

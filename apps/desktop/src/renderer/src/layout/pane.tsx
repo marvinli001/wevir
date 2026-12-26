@@ -1,5 +1,14 @@
 import { cn } from 'cn';
-import { Columns2, Ellipsis, Maximize2, Minimize2, Plus, Rows2, X } from 'lucide-react';
+import {
+  Columns2,
+  Ellipsis,
+  Maximize2,
+  Minimize2,
+  PictureInPicture2,
+  Plus,
+  Rows2,
+  X,
+} from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, useMemo, useState } from 'react';
 import { IconButton } from '@/components/icon-button';
 import {
@@ -16,6 +25,7 @@ import { Tab, TabList } from '@/components/ui/tabs';
 import { t } from '@/i18n';
 import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
 import type { DisplayPane } from './arrange';
+import { player } from './mini-player';
 import { usePaneAccess } from './pane-access';
 import { usePanes } from './pane-controller';
 import { PaneHeaderProvider } from './pane-header';
@@ -29,6 +39,7 @@ import { expandedPaneScope, type PaneTab } from './pane-state';
  * （pane-header.tsx）。
  */
 export function Pane({ pane, context }: { pane: DisplayPane; context: PaneContext }) {
+  const floating = player.use();
   const bindings = useKeybindings();
   const panes = usePanes();
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
@@ -88,6 +99,22 @@ export function Pane({ pane, context }: { pane: DisplayPane; context: PaneContex
         )}
         {showTabs && <NewTabMenu groupId={pane.id} />}
         <div className="min-w-2 flex-1 self-stretch" />
+        {(active.kind === 'browser' || active.kind === 'simulator') && (
+          <button
+            type="button"
+            title={t('desk.pip')}
+            className="rounded p-1 hover:bg-muted"
+            onClick={() => {
+              if (floating?.tab.id === active.id) player.set(undefined);
+              else {
+                player.set({ tab: active, context });
+                panes.toggleAux();
+              }
+            }}
+          >
+            <PictureInPicture2 className="size-4" />
+          </button>
+        )}
         <div ref={setActionsSlot} className="flex shrink-0 items-center gap-0.5 empty:hidden" />
         <MoreMenu pane={pane} active={active} />
         <IconButton
@@ -110,7 +137,17 @@ export function Pane({ pane, context }: { pane: DisplayPane; context: PaneContex
       </header>
       <div role="tabpanel" aria-label={title} className="min-h-0 flex-1 overflow-hidden">
         <PaneHeaderProvider value={slots}>
-          <PaneContent key={active.id} tab={active} context={context} />
+          {floating?.tab.id === active.id ? (
+            <button
+              type="button"
+              className="size-full text-sm"
+              onClick={() => player.set(undefined)}
+            >
+              {t('desk.pip')}
+            </button>
+          ) : (
+            <PaneContent key={active.id} tab={active} context={context} />
+          )}
         </PaneHeaderProvider>
       </div>
     </section>

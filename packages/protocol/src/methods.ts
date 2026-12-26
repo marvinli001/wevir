@@ -641,6 +641,7 @@ export type WorkspaceGitResult = z.infer<typeof WorkspaceGitResultSchema>;
 // ── workspace.diff / workspace.diffFile / session.checkpoints（0.20.0） ─────────
 
 export const WorkspaceDiffParamsSchema = z.object({
+  ignoreWhitespace: z.boolean().optional(),
   workspaceId: WorkspaceIdSchema,
   /** 读这个会话的目录（环境会话的 worktree）；`turn` 必须给。会话要属于这个工作区。 */
   sessionId: SessionIdSchema.optional(),
@@ -2279,6 +2280,49 @@ export const MethodSchemas = {
     params: WorkspaceDiffFileParamsSchema,
     result: WorkspaceDiffFileResultSchema,
     permission: 'workspace.read',
+  },
+  'workspace.searchCode': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({
+      query: z.string().min(1).max(256),
+      regex: z.boolean().optional(),
+      word: z.boolean().optional(),
+      sensitive: z.boolean().optional(),
+    }),
+    result: z.object({
+      matches: z.array(
+        z.object({
+          path: z.string(),
+          line: z.int().positive(),
+          text: z.string(),
+          ranges: z.array(z.tuple([z.int(), z.int()])),
+        }),
+      ),
+      truncated: z.boolean(),
+    }),
+    permission: 'workspace.read',
+  },
+  'git.worktrees': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({}),
+    result: z.object({ paths: z.array(z.string()) }),
+    permission: 'workspace.write',
+  },
+  'git.pullRequests': {
+    params: GitStatusParamsSchema.omit({ folder: true }).extend({
+      number: z.int().positive().optional(),
+    }),
+    result: z.object({
+      pulls: z.array(
+        z.object({
+          number: z.int().positive(),
+          title: z.string(),
+          branch: z.string(),
+          url: z.string(),
+          checks: z.array(z.string()),
+          comments: z.array(z.string()),
+        }),
+      ),
+    }),
+    permission: 'git.publish',
   },
   'workspace.files': {
     params: WorkspaceFilesParamsSchema,

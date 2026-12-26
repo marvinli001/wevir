@@ -2049,6 +2049,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         ...(adapter.bindGatewayPrivacy !== undefined && { gateway_privacy: true }),
         workspace_git: true,
         workspace_diff: true,
+        workspace_tools: true,
         workspace_files: true,
         workspace_update: true,
         workspace_folders: true,

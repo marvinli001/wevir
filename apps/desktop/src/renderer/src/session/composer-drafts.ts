@@ -51,6 +51,7 @@ export function draftIssue(draft: ComposerDraft): string | undefined {
   return undefined;
 }
 export interface DraftState {
+  stash?: readonly ComposerDraft[];
   draft: ComposerDraft;
   error?: string | undefined;
 }
@@ -143,12 +144,14 @@ function makeDraft(key: string) {
         const tx = db.transaction('composer');
         const table = tx.objectStore('composer');
         const text = table.get([id, 'text']);
+        const stash = table.get([id, 'stash']);
         const parts = table.get([id, 'parts']);
         const media = table.getAll(IDBKeyRange.bound([id, 'attachment'], [id, 'attachment', []]));
         await new Promise<void>((resolve, reject) => {
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
         });
+        if (alive && stash.result) state.set((s) => ({ ...s, stash: stash.result }));
         const byId = new Map<string, DraftAttachment>(
           (media.result as DraftAttachment[]).map((a) => [a.key, a]),
         );
@@ -192,6 +195,19 @@ function makeDraft(key: string) {
   };
   return {
     ...state,
+    exchange(index?: number) {
+      if (!ready || !alive) return;
+      const { draft, stash = [] } = state.get();
+      const next = [...stash];
+      const restored = index === undefined ? empty : next.splice(index, 1)[0];
+      if (!restored) return;
+      if (hasDraft(draft)) next.unshift(draft);
+      state.set((s) => ({ ...s, draft: restored, stash: next }));
+      void write((table) => {
+        table.put(next, [id, 'stash']);
+        writeDraft(table, draft, restored);
+      });
+    },
     edit,
     history,
     finish,

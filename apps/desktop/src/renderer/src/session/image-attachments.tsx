@@ -1,3 +1,6 @@
+import { ErrorNote } from '@/components/error-note';
+import { SimulatorAnnotator } from '@/simulator/simulator-annotator';
+import { useTranscriptSessionId } from './fold-state';
 // 消息里的图片（0.28.0）：上传、按引用读回、输入框上方的缩略图与消息里的图片、点开的大图。规则在 composer-images.ts。
 // 图片一律用 data URL 显示（CSP 的 img-src 只放行 'self' 与 data:）。
 
@@ -122,12 +125,19 @@ export function useImageData(part: UserImagePart | undefined): { src?: string; f
 export function ImagePreview({
   src,
   name,
+  draftKey,
+  replace,
   onClose,
 }: {
   src: string | undefined;
+  draftKey?: string;
+  replace?: string | undefined;
   name?: string;
   onClose: () => void;
 }) {
+  const session = useTranscriptSessionId();
+  const { client } = useHostConnection();
+  const key = draftKey ?? session;
   return (
     <Dialog open={src !== undefined} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -136,10 +146,24 @@ export function ImagePreview({
       >
         <DialogTitle className="sr-only">{name ?? t('image.preview')}</DialogTitle>
         {src && (
-          <img
+          <EditableImage
+            key={src}
             src={src}
             alt={name ?? t('image.preview')}
-            className="max-h-[85vh] max-w-full rounded-lg object-contain"
+            save={
+              key && client
+                ? async (dataUrl) => {
+                    const { attachDraftImage } = await import('./composer');
+                    await attachDraftImage(
+                      key,
+                      client,
+                      { dataUrl, mimeType: 'image/png', name: 'annotation.png' },
+                      replace,
+                    );
+                    onClose();
+                  }
+                : undefined
+            }
           />
         )}
       </DialogContent>
@@ -240,5 +264,62 @@ function MessageImage({ image, onOpen }: { image: UserImagePart; onOpen: (src: s
         </span>
       )}
     </button>
+  );
+}
+
+function EditableImage({
+  src,
+  alt,
+  save,
+}: {
+  src: string;
+  alt: string;
+  save: ((url: string) => Promise<void>) | undefined;
+}) {
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const [edit, setEdit] = useState(false);
+  const [error, setError] = useState<string>();
+  const scale = size
+    ? Math.min(1, (innerHeight * 0.7) / size.height, Math.min(1150, innerWidth * 0.85) / size.width)
+    : 1;
+  const display = size && { width: size.width * scale, height: size.height * scale };
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {edit && size && display ? (
+        <div style={display}>
+          <SimulatorAnnotator
+            toolbar={toolbar}
+            image={{ ...size, dataUrl: src }}
+            display={display}
+            radius={8}
+            onCancel={() => setEdit(false)}
+            onDone={async (url) => {
+              try {
+                await save?.(url);
+              } catch (reason) {
+                setError(String(reason));
+              }
+            }}
+          />
+        </div>
+      ) : (
+        <img
+          src={src}
+          alt={alt}
+          onLoad={(e) =>
+            setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
+          }
+          className="max-h-[80vh] max-w-full rounded-lg object-contain"
+        />
+      )}
+      {save && !edit && (
+        <button type="button" className="text-xs" onClick={() => setEdit(true)}>
+          {t('simulator.annotate')}
+        </button>
+      )}
+      <div ref={setToolbar} className="relative flex justify-center" />
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   );
 }

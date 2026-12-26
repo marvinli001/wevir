@@ -58,7 +58,7 @@ export function useWorkspaceDiff(
   workspaceId: WorkspaceId,
   sessionId: SessionId,
   source: DiffSource | undefined,
-  options: { refreshKey: unknown; live: boolean; folder?: string },
+  options: { ignoreWhitespace?: boolean; refreshKey: unknown; live: boolean; folder?: string },
 ): DiffState {
   const { client, view } = useHostConnection();
   const supported = useDiffSupported();
@@ -67,7 +67,11 @@ export function useWorkspaceDiff(
     options.folder,
     source,
   ).folder;
-  const key = source === undefined ? undefined : sourceKey(sessionId, source, folder);
+  const ignoreWhitespace = options.ignoreWhitespace;
+  const key =
+    source === undefined
+      ? undefined
+      : sourceKey(sessionId, source, folder) + (ignoreWhitespace ? ':-w' : '');
   const [state, setState] = useState<{
     key?: string;
     result?: WorkspaceDiffResult;
@@ -93,6 +97,7 @@ export function useWorkspaceDiff(
           workspaceId,
           sessionId,
           source,
+          ...(ignoreWhitespace && { ignoreWhitespace }),
           ...(folder !== undefined && { folder }),
         })
         .then((result) => {
@@ -136,7 +141,18 @@ export function useWorkspaceDiff(
       stopTimer?.();
       window.removeEventListener('focus', onFocus);
     };
-  }, [client, supported, workspaceId, sessionId, key, folder, live, refreshKey, manual]);
+  }, [
+    client,
+    supported,
+    workspaceId,
+    sessionId,
+    key,
+    folder,
+    live,
+    refreshKey,
+    manual,
+    ignoreWhitespace,
+  ]);
 
   const refresh = useCallback(() => setManual((value) => value + 1), []);
   const current = state.key === key ? state : {};

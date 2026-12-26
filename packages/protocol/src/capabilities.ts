@@ -175,6 +175,7 @@ export const HOST_FEATURES = {
    * 工作区的文件（0.22.0）：`workspace.files`（按名字找）、`workspace.listDir`（列目录）、`workspace.readFile`（读文本与
    * 图片）。与引擎无关。
    */
+  workspaceTools: 'workspace_tools',
   workspaceFiles: 'workspace_files',
   /** 项目改名（0.49.0）：`workspace.update`（只改显示名）。与引擎无关。 */
   workspaceUpdate: 'workspace_update',
@@ -708,6 +709,7 @@ export const HostFeaturesSchema = z.looseObject({
   workspace_diff: z.boolean().optional(),
   multi_folder_changes: z.boolean().optional(),
   multi_folder_files: z.boolean().optional(),
+  workspace_tools: z.boolean().optional(),
   workspace_files: z.boolean().optional(),
   workspace_update: z.boolean().optional(),
   workspace_folders: z.boolean().optional(),

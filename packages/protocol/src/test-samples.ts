@@ -5294,6 +5294,18 @@ export const methodSamples: MethodSamples = {
       invalid: [{ oldContents: 1 }, { unavailable: '' }],
     },
   },
+  'workspace.searchCode': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{ query: 'test' } }], invalid: [{}] },
+    result: { valid: [{ matches: [], truncated: false }], invalid: [{}] },
+  },
+  'git.worktrees': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{} }], invalid: [{}] },
+    result: { valid: [{ paths: [] }], invalid: [{}] },
+  },
+  'git.pullRequests': {
+    params: { valid: [{ workspaceId: ids.workspace, ...{} }], invalid: [{}] },
+    result: { valid: [{ pulls: [] }], invalid: [{}] },
+  },
   'workspace.files': {
     params: {
       valid: [

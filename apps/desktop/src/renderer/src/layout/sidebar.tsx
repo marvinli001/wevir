@@ -8,6 +8,7 @@ import {
   ChartColumn,
   ChevronDown,
   ChevronRight,
+  CircleAlert as FailedUnread,
   Folder,
   FolderOpen,
   Library,
@@ -35,9 +36,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDismissedWrapUps, useWrapUpDismissed } from '@/data/dismissed-wrap-ups';
 import { isUnread, useSeenSessions } from '@/data/seen-sessions';
 import { useLeaving, usePinnedSessions, useSessionActions } from '@/data/session-actions';
-
 import { type SessionThread, threadSessions } from '@/data/session-threads';
-import { useSessionActivity, useWorkbenchData } from '@/data/workbench-data';
+import { useSessionActivity } from '@/data/workbench-data';
 import {
   chatsOf,
   groupByStatus,
@@ -67,6 +67,7 @@ import { paths } from '@/routes/paths';
 import { searchOpen } from '@/search/search-model';
 import { ActivityText, RunClock } from '@/session/agent-status';
 import { offlineLibraryDialog } from '@/session/offline-library';
+import { SetupProgress } from '@/session/worktree-start';
 import { tuningAvailability } from '@/tuning/tuning-model';
 import { UpdateEntryButton } from '@/updates/update-entry';
 import { usageAvailability } from '@/usage/usage-model';
@@ -84,6 +85,7 @@ import { RoleLabel } from './role-label';
 import { SessionContextMenuItems } from './session-context-menu';
 import { DoneMark, GlyphReveal, motionElapsed } from './session-marks';
 import { sessionMotion } from './session-motion';
+import { ExtraActions, Pressure, ReminderList, useAwake, useHover } from './side-tools';
 
 /** 侧栏的一行：悬停是表面色的淡底，当前项是同样的淡底加一圈 1 px 的选中细边（U5，§63 起不再是整块表面色）。 */
 const ROW =
@@ -200,10 +202,13 @@ export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNod
       ) : (
         <ProjectsSection />
       )}
+      <SetupProgress />
+      <ReminderList />
       <PinDragGhost />
       <ProjectDragGhost />
 
       <div className="shrink-0 p-2">
+        <Pressure />
         <UpdateEntryButton className="mb-0.5" />
         {platformSlots().sidebarFooter?.()}
         {!capabilities().localHost && (
@@ -317,7 +322,7 @@ function ViewButton({
 
 /** 按状态的三组（U19）：待处理、进行中、最近 7 天的已完成；组内按最近活动，行右边不写项目名。 */
 function StatusTree() {
-  const data = useWorkbenchData();
+  const data = useAwake();
   const seen = useSeenSessions();
   // 关掉下一步卡片后“等决定”的会话换组（sessionMarker）。
   useDismissedWrapUps();
@@ -402,7 +407,7 @@ function StatusGroup({ title, id, children }: { title: string; id: string; child
 }
 
 function ProjectTree() {
-  const data = useWorkbenchData();
+  const data = useAwake();
   const { collapsedWorkspaces } = layoutPrefs.use();
   const seen = useSeenSessions();
   // 关掉下一步卡片后收起的线程重新判断要不要展开（threadOpen）。
@@ -900,6 +905,7 @@ const SessionRow = memo(function SessionRow({
   // 在跑的会话不按未读加粗：失焦时右边是灰色呼吸点，跑完了（没在看）才加粗并换成未读点。
   const working = marker === 'running';
   const live = working || marker === 'awaiting_approval' || marker === 'awaiting_input';
+  const hover = useHover(session);
   const settledUnread = unread && !working;
   const actions = useSessionActions(session);
   const dragging = usePinDragId() === session.id;
@@ -917,6 +923,7 @@ const SessionRow = memo(function SessionRow({
           <NavLink
             to={paths.session(workspaceId, session.id)}
             data-session-row=""
+            {...hover.events}
             draggable={false}
             {...(thread && {
               'aria-expanded': thread.open,
@@ -1049,6 +1056,11 @@ const SessionRow = memo(function SessionRow({
                       aria-label={t('session.marker.running')}
                       className="inline-block size-1.5 shrink-0 animate-breathe rounded-full bg-muted-foreground"
                     />
+                  ) : settledUnread && marker === 'error' ? (
+                    <FailedUnread
+                      aria-label={t('session.marker.error')}
+                      className="size-3.5 text-icon-danger"
+                    />
                   ) : settledUnread ? (
                     <StatusDot
                       tone="accent"
@@ -1068,9 +1080,11 @@ const SessionRow = memo(function SessionRow({
           </NavLink>
         </ContextMenuTrigger>
         <ContextMenuContent>
+          <ExtraActions session={session} />
           <SessionContextMenuItems cwd={session.cwd} actions={actions} />
         </ContextMenuContent>
       </ContextMenu>
+      {hover.card}
     </Leaving>
   );
 }, sameRow);

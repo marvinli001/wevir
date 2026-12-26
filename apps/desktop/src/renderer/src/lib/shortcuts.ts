@@ -33,7 +33,12 @@ export const SHORTCUTS = {
   /** 顶栏的终端、浏览器、文件按钮（照 Claude Code 桌面端）：显示那种窗格，没有就新开。 */
   terminal: { code: 'KeyJ', mod: true },
   browser: { code: 'KeyB', mod: true, shift: true },
-  files: { code: 'KeyF', mod: true, shift: true },
+  files: { code: 'KeyE', mod: true, shift: true },
+  searchCode: { code: 'KeyF', mod: true, shift: true },
+  quickFile: { code: 'KeyP', mod: true },
+  commands: { code: 'KeyP', mod: true, shift: true },
+  find: { code: 'KeyF', mod: true },
+  reopen: { code: 'KeyT', mod: true, shift: true },
   splitRight: { code: 'Backslash', mod: true },
   nextTab: { code: 'Tab', ctrl: true },
   previousTab: { code: 'Tab', ctrl: true, shift: true },

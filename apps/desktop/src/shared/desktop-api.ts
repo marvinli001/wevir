@@ -418,6 +418,13 @@ export interface DesktopApi {
    * 把文本写进系统剪贴板（代码块的“复制”等）。渲染进程的权限一律拒绝（T5.1），`navigator.clipboard`
    * 用不了，由主进程代写；只写不读。
    */
+  openWindow?(route: string): Promise<void>;
+  previewHtml?(html: string): Promise<string>;
+  windowPreferences?(hold: boolean, quick: boolean): Promise<boolean>;
+  quitAfterHold?(): Promise<void>;
+  pressure?(
+    pids?: number[],
+  ): Promise<{ load: number; free: number; usage: Record<number, { cpu: number; mb: number }> }>;
   copyText(text: string): Promise<void>;
   /**
    * 让窗口外观跟随界面主题（Electron `nativeTheme.themeSource`）：标题栏、原生控件、窗口底色；也决定
@@ -526,6 +533,11 @@ export const IPC_CHANNELS = {
   inspectInstallSource: 'wevir:inspect-install-source',
   readSkillFile: 'wevir:read-skill-file',
   openExternal: 'wevir:open-external',
+  openWindow: 'wevir:window-open',
+  previewHtml: 'wevir:preview-html',
+  windowPreferences: 'wevir:window-preferences',
+  quitHold: 'wevir:quit-hold',
+  pressure: 'wevir:pressure',
   copyText: 'wevir:copy-text',
   setThemeSource: 'wevir:set-theme-source',
   setWindowAppearance: 'wevir:set-window-appearance',

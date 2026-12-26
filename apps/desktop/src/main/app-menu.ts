@@ -106,6 +106,7 @@ export function appMenuTemplate(
   actions: AppMenuActions,
   platform: NodeJS.Platform = process.platform,
   shortcuts?: AppMenuShortcuts,
+  guardedQuit?: () => void,
 ): MenuItemConstructorOptions[] {
   return [
     ...(platform === 'darwin'
@@ -130,7 +131,9 @@ export function appMenuTemplate(
               { role: 'hideOthers', label: labels.hideOthers },
               { role: 'unhide', label: labels.showAll },
               { type: 'separator' },
-              { role: 'quit', label: labels.quit },
+              guardedQuit
+                ? { label: labels.quit, click: guardedQuit }
+                : { role: 'quit', label: labels.quit },
             ],
           } satisfies MenuItemConstructorOptions,
         ]

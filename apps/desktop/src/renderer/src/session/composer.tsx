@@ -70,6 +70,7 @@ import { insertDictation } from './dictation-model';
 import { composerKeyAction, otherDelivery } from './pending-model';
 import { ghostText, isAcceptKey } from './prompt-suggestion';
 import { appendQuote } from './selection-model';
+import { Stash } from './stash';
 import { useDictation } from './use-dictation';
 
 /** 有回合在进行（含正在取消）：没有字时按钮是“停止”；Host 不支持待发消息时不能再发送。 */
@@ -92,6 +93,7 @@ export async function attachDraftImage(
   draftKey: string,
   client: WevirClient,
   image: { dataUrl: string; mimeType: UserImageMimeType; name?: string },
+  replace?: string,
 ) {
   const store = draftFor(draftKey);
   await store.loaded;
@@ -104,11 +106,21 @@ export async function attachDraftImage(
     image.name,
   );
   const current = store.get().draft;
-  const candidate = { ...current, attachments: [...current.attachments, item] };
+  const candidate = {
+    ...current,
+    attachments: replace
+      ? current.attachments.map((a) => (a.key === replace ? item : a))
+      : [...current.attachments, item],
+  };
   const issue = draftIssue(candidate);
   if (issue) throw new Error(issue);
-  store.edit(() => candidate);
   await uploadAttachment(client, item);
+  store.edit((d) => ({
+    ...d,
+    attachments: replace
+      ? d.attachments.map((a) => (a.key === replace ? item : a))
+      : [...d.attachments, item],
+  }));
 }
 
 export function restoreDraft(
@@ -922,6 +934,7 @@ export const Composer = memo(function Composer({
                   onRun={(command) => runCommand(command)}
                   onClosed={() => window.setTimeout(() => textareaRef.current?.focus(), 0)}
                 />
+                {!disabled && <Stash id={draftKey} />}
                 {leading}
                 {plan?.active && (
                   <PlanChip

@@ -1,0 +1,46 @@
+{
+  "protocolVersion": "0.207.0",
+  "methods": {
+    "workspace.searchCode": {
+      "params": [
+        {
+          "workspaceId": "ws_01JA2B3C4D5E6F7G8H9JKMNPQR",
+          "query": "test"
+        }
+      ],
+      "result": [
+        {
+          "matches": [],
+          "truncated": false
+        }
+      ]
+    },
+    "git.worktrees": {
+      "params": [
+        {
+          "workspaceId": "ws_01JA2B3C4D5E6F7G8H9JKMNPQR"
+        }
+      ],
+      "result": [
+        {
+          "paths": []
+        }
+      ]
+    },
+    "git.pullRequests": {
+      "params": [
+        {
+          "workspaceId": "ws_01JA2B3C4D5E6F7G8H9JKMNPQR"
+        }
+      ],
+      "result": [
+        {
+          "pulls": []
+        }
+      ]
+    }
+  },
+  "notifications": {},
+  "events": [],
+  "errors": []
+}

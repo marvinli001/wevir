@@ -255,6 +255,7 @@ export type ChatPart =
    */
   | {
       type: 'retry';
+      retryAt?: number;
       key: string;
       attempt?: number;
       maxAttempts?: number;
@@ -2195,6 +2196,7 @@ export class TranscriptProjection {
     const last = target.parts.at(-1);
     const part: ChatPartOf<'retry'> = {
       type: 'retry',
+      ...(event.payload.delayMs && { retryAt: Date.parse(event.ts) + event.payload.delayMs }),
       key: last?.type === 'retry' ? last.key : `t:${event.seq}`,
       ...(attempt !== undefined && { attempt }),
       ...(maxAttempts !== undefined && { maxAttempts }),

@@ -206,11 +206,14 @@ export function usageLimitChange(
  * `max_retries` 是这种原因单独的上限。
  */
 export function retryingOf(
-  message: Pick<SDKAPIRetryMessage, 'attempt' | 'max_retries' | 'error' | 'error_status'>,
+  message: Pick<SDKAPIRetryMessage, 'attempt' | 'max_retries' | 'error' | 'error_status'> &
+    Partial<Pick<SDKAPIRetryMessage, 'retry_delay_ms'>>,
 ): Omit<TurnRetryingEvent, 'engineSessionId'> {
   const valid = (value: number) => Number.isInteger(value) && value >= 1;
   return {
     type: 'turn.retrying',
+    ...(message.retry_delay_ms !== undefined &&
+      valid(message.retry_delay_ms) && { delayMs: message.retry_delay_ms }),
     ...(valid(message.attempt) && { attempt: message.attempt }),
     ...(valid(message.max_retries) && { maxAttempts: message.max_retries }),
     reason:

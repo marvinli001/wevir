@@ -57,7 +57,7 @@ const COMMON = [
   `media-src ${HOST_FILES_SRC}`,
   "font-src 'self'",
   "object-src 'none'",
-  `frame-src ${HOST_FILES_SRC}`,
+  `frame-src wevir-preview: ${HOST_FILES_SRC}`,
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",

@@ -723,9 +723,16 @@ describe('回合结果（录音里的真实结果）', () => {
 
   it('api_retry → turn.retrying：次数与原因（错误种类加状态码）', () => {
     expect(
-      retryingOf({ attempt: 2, max_retries: 10, error: 'overloaded', error_status: 529 }),
+      retryingOf({
+        attempt: 2,
+        max_retries: 10,
+        error: 'overloaded',
+        error_status: 529,
+        retry_delay_ms: 1200,
+      }),
     ).toEqual({
       type: 'turn.retrying',
+      delayMs: 1200,
       attempt: 2,
       maxAttempts: 10,
       reason: 'overloaded (HTTP 529)',

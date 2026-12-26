@@ -216,18 +216,30 @@ export class TurnCheckpoints {
   }
 
   /** `workspace.diff` 的 `turn`：回合前后的快照之间；还没有回合后的快照时对现在的工作树（`live`）。 */
-  async diff(sessionId: string, cwd: string, turnId: string): Promise<WorkspaceDiffResult> {
-    return this.#rangeDiff(sessionId, cwd, { first: turnId, last: turnId, end: 'after' }, false);
+  async diff(
+    sessionId: string,
+    cwd: string,
+    turnId: string,
+    ignoreWhitespace = false,
+  ): Promise<WorkspaceDiffResult> {
+    return this.#rangeDiff(
+      sessionId,
+      cwd,
+      { first: turnId, last: turnId, end: 'after' },
+      false,
+      ignoreWhitespace,
+    );
   }
 
   async sessionDiff(
     sessionId: string,
     cwd: string,
     range: CheckpointRange | undefined,
+    ignoreWhitespace = false,
   ): Promise<WorkspaceDiffResult> {
     if (!range)
       return (await repoInfo(cwd)) ? { repo: true, unavailable: 'no_checkpoint' } : { repo: false };
-    return this.#rangeDiff(sessionId, cwd, range, true);
+    return this.#rangeDiff(sessionId, cwd, range, true, ignoreWhitespace);
   }
 
   async #rangeDiff(
@@ -235,10 +247,11 @@ export class TurnCheckpoints {
     cwd: string,
     range: CheckpointRange,
     wholeSession: boolean,
+    ignoreWhitespace: boolean,
   ): Promise<WorkspaceDiffResult> {
     await this.settled(sessionId);
     return shared(
-      `range\0${cwd}\0${sessionId}\0${range.first}\0${range.last}\0${range.end}\0${wholeSession}`,
+      `range\0${cwd}\0${sessionId}\0${range.first}\0${range.last}\0${range.end}\0${wholeSession}\0${ignoreWhitespace}`,
       async () => {
         const repo = await repoInfo(cwd);
         if (!repo) return { repo: false };
@@ -259,6 +272,7 @@ export class TurnCheckpoints {
           const authored =
             after === undefined ? null : await listAuthoredPaths(repo, before, after);
           const diff = await readRange(repo, {
+            ignoreWhitespace,
             from: before,
             ...(after !== undefined && { to: after }),
             ...(authored !== null && { keep: (entry) => !isGitImport(entry, authored) }),

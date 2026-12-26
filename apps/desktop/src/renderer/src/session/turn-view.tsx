@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { OpenSessionFile } from '@/files/file-links';
 import { t } from '@/i18n';
 import { type ChangeKind, changeKind } from './change-kinds';
+import { RepliesTo } from './citation';
 import { CopyButton } from './copy-button';
 import { Elapsed } from './elapsed';
 import { FilePreviewBlock } from './file-preview';
@@ -48,6 +49,7 @@ import {
   turnHeaderText,
   turnTail,
 } from './turn-model';
+import { TurnUsage } from './turn-usage';
 import { DiffStat, WorkspaceRoot } from './work-group';
 import { WrapUpCard } from './wrap-up-card';
 import { turnWrapUp } from './wrap-up-model';
@@ -254,6 +256,7 @@ export const TurnView = memo(
                     data-message-role="assistant"
                     data-chat-message={message.id}
                   >
+                    <RepliesTo id={message.id} />
                     {items.map(({ item, kept }, index) => (
                       <Collapse
                         key={streamItemKey(item)}
@@ -331,6 +334,7 @@ export const TurnView = memo(
                   turnId={turnId}
                   className={cn('text-muted-foreground', answer === '' && '-ml-1')}
                 />
+                <TurnUsage turnId={turnId} start={fold.startedAt} />
                 {answeredAt !== undefined && <RelativeTime ts={answeredAt} />}
               </GlideGroup>
             </Collapse>
