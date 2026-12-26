@@ -556,6 +556,8 @@ interface MutableMessage {
   turnId?: TurnId;
   engine?: TurnEngine;
   parts: ChatPart[];
+  /** 增量块可能被丢弃或合并，位置只作提示，命中时核对 key。 */
+  streamIndices?: Map<string, number>;
   firstSeq: number;
   lastSeq: number;
   sentBy?: ClientIdentity;
@@ -1677,6 +1679,7 @@ export class TranscriptProjection {
     // 消息不会再来，保留中断前已生成的部分（T5.5）。§6.4：未收尾的工具不再转圈。插话把回合分成几条助手消息，每条都收尾。
     const keepPartial = outcome === 'interrupted';
     for (const segment of this.#turn(turnId).segments) {
+      segment.streamIndices = undefined;
       const parts = segment.parts.flatMap((part): ChatPart[] => {
         if (isStreamPart(part) && part.state === 'streaming') {
           return keepPartial && part.text.trim() !== '' ? [{ ...part, state: 'done' }] : [];
@@ -1705,7 +1708,17 @@ export class TranscriptProjection {
     const message = this.#assistant(turnId, event.seq);
     const since = this.#activity(turnId, event.ts);
     const key = streamKey({ streamId, blockIndex });
-    const index = message.parts.findIndex((part) => part.key === key);
+    if (!message.streamIndices) {
+      message.streamIndices = new Map();
+      for (const [index, part] of message.parts.entries()) {
+        if (isStreamPart(part)) message.streamIndices.set(part.key, index);
+      }
+    }
+    let index = message.streamIndices.get(key) ?? -1;
+    if (index >= 0 && message.parts[index]?.key !== key) {
+      index = message.parts.findIndex((part) => part.key === key);
+      if (index >= 0) message.streamIndices.set(key, index);
+    }
     const part = message.parts[index];
     if (part && isStreamPart(part)) {
       message.parts[index] =
@@ -1715,6 +1728,7 @@ export class TranscriptProjection {
       return;
     }
     const stream = { key, text, state: 'streaming', stream: { streamId, blockIndex } } as const;
+    message.streamIndices.set(key, message.parts.length);
     message.parts.push(
       kind === 'reasoning'
         ? { type: kind, ...stream, startedAt: since ?? event.ts, endedAt: event.ts }
@@ -1738,14 +1752,24 @@ export class TranscriptProjection {
     const type = event.type === 'assistant.message' ? 'text' : 'reasoning';
     if (type === 'text') this.#clearBuffering(turnId, event.seq);
     const replacedKeys = new Set(replaces.map(streamKey));
-    // 增量可能在插话之前的那条助手消息里：在这个回合的全部助手消息里找，找不到就放进当前的。
-    const message =
-      this.#segments(turnId, event.seq).findLast((segment) =>
-        segment.parts.some((part) => replacedKeys.has(part.key)),
-      ) ?? this.#assistant(turnId, event.seq);
-    this.#touch(message, event.seq);
+    // 常见的是没有增量，或只替换末尾一块；多块替换仍取最先出现的位置，插话前的增量仍在原消息里收尾。
+    let message = this.#assistant(turnId, event.seq);
+    let at = -1;
+    if (replacedKeys.size > 0) {
+      const segments = this.#turn(turnId).segments;
+      for (let i = segments.length - 1; i >= 0; i--) {
+        const segment = segments[i] as MutableMessage;
+        at =
+          replacedKeys.size === 1
+            ? segment.parts.findLastIndex((part) => replacedKeys.has(part.key))
+            : segment.parts.findIndex((part) => replacedKeys.has(part.key));
+        if (at >= 0) {
+          message = this.#touch(segment, event.seq);
+          break;
+        }
+      }
+    }
     const since = this.#activity(turnId, event.ts);
-    const at = message.parts.findIndex((part) => replacedKeys.has(part.key));
     const blank = text.trim() === '';
     // 替换增量的思考沿用增量的起止时刻；没有增量的从回合上一次有输出算到现在。
     const replaced = message.parts[at];
@@ -1763,13 +1787,13 @@ export class TranscriptProjection {
       return;
     }
     const key = replaced?.key ?? `m:${event.seq}`;
-    const parts = message.parts.filter(
-      (part, index) => index === at || !replacedKeys.has(part.key),
-    );
-    const index = parts.findIndex((part) => part.key === key);
-    if (blank) parts.splice(index, 1);
-    else parts[index] = part(key);
-    message.parts = parts;
+    if (replacedKeys.size > 1) {
+      message.parts = message.parts.filter(
+        (part, index) => index === at || !replacedKeys.has(part.key),
+      );
+    }
+    if (blank) message.parts.splice(at, 1);
+    else message.parts[at] = part(key);
   }
 
   /** 记下回合这一刻有输出，返回上一次有输出的时刻（思考部件的开始，`ReasoningTiming`）。 */
@@ -1807,7 +1831,7 @@ export class TranscriptProjection {
   ): boolean {
     const message = this.#tools.get(toolCallId);
     if (!message) return false;
-    const index = message.parts.findIndex(
+    const index = message.parts.findLastIndex(
       (part) => part.type === 'tool' && part.toolCallId === toolCallId,
     );
     const part = message.parts[index];
