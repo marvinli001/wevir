@@ -10,11 +10,17 @@ describe('SseParser', () => {
     ]);
   });
 
-  it('CRLF、跨 chunk 的行与被切开的多字节字符', () => {
-    const p = new SseParser();
-    const bytes = new TextEncoder().encode('data: 你好\r\n\r\n');
-    const out = [...p.push(bytes.slice(0, 8)), ...p.push(bytes.slice(8))];
-    expect(out).toEqual([{ data: '你好' }]);
+  it('分块边界落在字段、CRLF 或多字节字符中时，保留跨行数据和尾部事件', () => {
+    const bytes = new TextEncoder().encode('event: a\r\ndata: 甲\r\ndata: 乙\r\n\r\ndata: 末尾');
+    for (let size = 1; size <= bytes.length; size++) {
+      const parser = new SseParser();
+      const events = [];
+      for (let i = 0; i < bytes.length; i += size) {
+        events.push(...parser.push(bytes.subarray(i, i + size)));
+      }
+      expect(events).toEqual([{ event: 'a', data: '甲\n乙' }]);
+      expect(parser.end()).toEqual([{ data: '末尾' }]);
+    }
   });
 
   it('同一事件的多行 data 用换行拼接；流结束时没有空行收尾的最后一个事件也交出', () => {
