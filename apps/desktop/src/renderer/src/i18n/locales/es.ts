@@ -852,8 +852,6 @@ export const messages: Messages = {
   'sidebar.threadMore':
     '{count, plural, one {# sesión anidada más} other {# sesiones anidadas más}}',
   'sidebar.threadRunning': '{count} en ejecución',
-  'sidebar.threadExpand': 'Mostrar sesiones anidadas',
-  'sidebar.threadCollapse': 'Ocultar sesiones anidadas',
   'sidebar.loadFailed': 'Error al leer los proyectos: {error}',
   'sidebar.settings': 'Configuración',
 
@@ -1106,7 +1104,6 @@ export const messages: Messages = {
   'model.configureFailed': 'Error al cambiar de modelo: {error}',
 
   'permission.title': 'Modo de permisos',
-  'permission.change': 'Cambiar permisos',
   'permission.label': 'Permisos: {mode}',
   'permission.on_request': 'Solicitar aprobación',
   'permission.auto_review': 'Aprobación automática',

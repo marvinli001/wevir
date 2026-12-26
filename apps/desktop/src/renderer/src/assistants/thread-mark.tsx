@@ -3,9 +3,7 @@
 
 import type { WevirClient } from '@wevir/client-sdk';
 import type { Channel, ChannelId } from '@wevir/protocol';
-import { cn } from 'cn';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import { Hint } from '@/components/hint';
 import { t } from '@/i18n';
 import { AssistantAvatar } from './assistant-avatar';
 import { useAssistantList } from './use-assistants';
@@ -31,27 +29,14 @@ export function ThreadAssistants({
 }
 
 /** 会话行尾的助理头像；助理删了或还没读到时不画。 */
-export function ThreadAssistantMark({
-  channelId,
-  className,
-}: {
-  channelId: ChannelId;
-  className?: string;
-}) {
+export function ThreadAssistantMark({ channelId }: { channelId: ChannelId }) {
   const channel = useContext(ThreadAssistantsContext)?.get(channelId);
   const avatar = channel?.assistant?.avatar;
   if (channel === undefined || avatar === undefined) return null;
   const label = t('session.assistant', { name: channel.title });
   return (
-    <Hint label={label}>
-      <span
-        role="img"
-        aria-label={label}
-        data-thread-assistant={channelId}
-        className={cn('flex shrink-0', className)}
-      >
-        <AssistantAvatar avatar={avatar} size={16} />
-      </span>
-    </Hint>
+    <span role="img" aria-label={label} data-thread-assistant={channelId} className="flex shrink-0">
+      <AssistantAvatar avatar={avatar} size={16} />
+    </span>
   );
 }

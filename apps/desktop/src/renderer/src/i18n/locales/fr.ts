@@ -851,8 +851,6 @@ export const messages: Messages = {
   'sidebar.threadMore':
     '{count, plural, one {# autre session imbriquée} other {# autres sessions imbriquées}}',
   'sidebar.threadRunning': '{count} en cours',
-  'sidebar.threadExpand': 'Afficher les sessions imbriquées',
-  'sidebar.threadCollapse': 'Masquer les sessions imbriquées',
   'sidebar.loadFailed': 'Échec du chargement des projets : {error}',
   'sidebar.settings': 'Paramètres',
 
@@ -1106,7 +1104,6 @@ export const messages: Messages = {
   'model.configureFailed': 'Échec du changement de modèle : {error}',
 
   'permission.title': 'Mode d’autorisation',
-  'permission.change': 'Modifier les autorisations',
   'permission.label': 'Autorisations : {mode}',
   'permission.on_request': 'Demander l’approbation',
   'permission.auto_review': 'Approbation automatique',

@@ -852,8 +852,6 @@ export const messages: Messages = {
   'sidebar.threadCount': 'Вложенные сессии ({count})',
   'sidebar.threadMore': 'Ещё вложенные сессии ({count})',
   'sidebar.threadRunning': 'выполняется: {count}',
-  'sidebar.threadExpand': 'Развернуть вложенные сессии',
-  'sidebar.threadCollapse': 'Свернуть вложенные сессии',
   'sidebar.loadFailed': 'Не удалось загрузить проекты: {error}',
   'sidebar.settings': 'Настройки',
 
@@ -1109,7 +1107,6 @@ export const messages: Messages = {
   'model.configureFailed': 'Не удалось сменить модель: {error}',
 
   'permission.title': 'Режим разрешений',
-  'permission.change': 'Изменить разрешения',
   'permission.label': 'Разрешения: {mode}',
   'permission.on_request': 'Запрашивать подтверждение',
   'permission.auto_review': 'Автоподтверждение',

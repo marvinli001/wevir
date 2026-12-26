@@ -26,9 +26,8 @@ import { automationsAvailability } from '@/automations/automations-model';
 import { AnimatedRows } from '@/components/animated-rows';
 import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
-import { Hint } from '@/components/hint';
 import { IconButton } from '@/components/icon-button';
-import { ArchiveIcon, PinIcon } from '@/components/session-icons';
+import { PinIcon } from '@/components/session-icons';
 import { StatusDot, type StatusTone } from '@/components/status-dot';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { DialogTrigger } from '@/components/ui/dialog';
@@ -43,7 +42,6 @@ import {
   chatsOf,
   groupByStatus,
   inOrder,
-  isChats,
   projectsOf,
   type SessionMarker,
   type StatusRow,
@@ -93,9 +91,6 @@ const ROW =
   'transition-[color,background-color,box-shadow] duration-150 ease-smooth hover:bg-sidebar-accent/70 focus-visible:focus-ring';
 const ROW_ACTIVE =
   'bg-sidebar-accent/70 text-sidebar-accent-foreground ring-1 ring-selected-border ring-inset hover:bg-sidebar-accent/70';
-/** 行右边悬停出现的置顶与归档（U34）：28 px、6 px 圆角，说明文字色，悬停时前景色加一层淡底。 */
-const ROW_ACTION =
-  'size-7 rounded-md text-muted-foreground hover:bg-sidebar-foreground/8 hover:text-foreground dark:hover:bg-sidebar-foreground/10';
 
 /** 每个项目与按状态分组的“已完成”先列这么多个，“显示更多”每次再多列这么多个，“收起”回到这么多个。 */
 const SESSIONS_SHOWN = 5;
@@ -444,7 +439,7 @@ function ProjectTree() {
               workspaceId={workspace.id}
               session={session}
               unread={isUnread(seen, session)}
-              project={projectLabel(workspace, session)}
+              project={workspaceLabel(workspace)}
             />
           )}
         />
@@ -517,16 +512,6 @@ function ChatsGroup({
   );
 }
 
-/** 行右边写的项目名与悬停提示的路径：对话写“对话”，路径是它自己的文件夹。 */
-function projectLabel(
-  workspace: WorkspaceEntry['workspace'],
-  session: Session,
-): { displayName: string; rootPath: string } {
-  return isChats(workspace)
-    ? { displayName: workspaceLabel(workspace), rootPath: session.cwd }
-    : workspace;
-}
-
 /** 置顶的会话，按置顶的先后（后置顶的在前）；不在列表里的（归档、移除）跳过。 */
 function pinnedOf(
   workspaces: readonly WorkspaceEntry[],
@@ -577,7 +562,6 @@ function ProjectItem({
             className={cn(ROW, 'pr-10 text-sidebar-foreground')}
             aria-expanded={expanded}
             aria-controls={listId}
-            title={workspace.rootPath}
             onClick={() => toggleWorkspace(workspace.id)}
             onPointerDown={(event) =>
               beginProjectDrag(event, { id: workspace.id, title: workspace.displayName })
@@ -850,8 +834,8 @@ interface SessionRowProps {
   workspaceId: string;
   session: Session;
   unread: boolean;
-  /** 按项目分组时置顶组的行右边写项目名，悬停提示是“项目名 · 路径”。 */
-  project?: { displayName: string; rootPath: string };
+  /** 按项目分组时置顶组的行右边写项目名。 */
+  project?: string;
   /** 它开出的会话归在它下面（session-threads.ts）：几个、展开着没有。标题后面有展开、收起的箭头。 */
   thread?: { count: number; open: boolean };
   /** 子会话行（`BRANCH`）：状态格移到行左边、那条线的右边，标题紧跟行首。 */
@@ -860,15 +844,13 @@ interface SessionRowProps {
 
 /**
  * 列表每次更新只换掉有新事件的那个会话对象，其余的会话对象不变：行按内容比较，流式回答时左栏其他行不跟着重渲染。
- * `project` 由列表每次现算（“对话”的那份是新对象），比较它的两个字段。
  */
 function sameRow(a: SessionRowProps, b: SessionRowProps): boolean {
   return (
     a.workspaceId === b.workspaceId &&
     a.session === b.session &&
     a.unread === b.unread &&
-    a.project?.displayName === b.project?.displayName &&
-    a.project?.rootPath === b.project?.rootPath &&
+    a.project === b.project &&
     a.thread?.count === b.thread?.count &&
     a.thread?.open === b.thread?.open &&
     a.branch === b.branch
@@ -919,10 +901,7 @@ const SessionRow = memo(function SessionRow({
   const working = marker === 'running';
   const live = working || marker === 'awaiting_approval' || marker === 'awaiting_input';
   const settledUnread = unread && !working;
-  // 右键菜单与悬停的按钮用同一套动作（data/session-actions.ts）。
   const actions = useSessionActions(session);
-  const { pinned } = actions;
-  const pinLabel = t(pinned ? 'session.unpin' : 'session.pin');
   const dragging = usePinDragId() === session.id;
   return (
     <Leaving sessionId={session.id}>
@@ -930,10 +909,7 @@ const SessionRow = memo(function SessionRow({
         <ContextMenuTrigger
           render={
             <div
-              className={cn(
-                'group/session relative transition-opacity duration-150',
-                dragging && 'opacity-40',
-              )}
+              className={cn('relative transition-opacity duration-150', dragging && 'opacity-40')}
               onPointerDown={(event) => beginPinDrag(event, session)}
             />
           }
@@ -941,7 +917,6 @@ const SessionRow = memo(function SessionRow({
           <NavLink
             to={paths.session(workspaceId, session.id)}
             data-session-row=""
-            title={project && `${project.displayName} · ${project.rootPath}`}
             draggable={false}
             {...(thread && {
               'aria-expanded': thread.open,
@@ -955,7 +930,7 @@ const SessionRow = memo(function SessionRow({
             className={({ isActive }) =>
               cn(
                 ROW,
-                'text-soft-foreground select-none group-focus-within/session:pr-16 group-hover/session:pr-16',
+                'text-soft-foreground select-none',
                 // 运行中多一行当前动作（代理状态）：行跟着变高。
                 live && 'h-auto min-h-9 py-1',
                 isActive && ROW_ACTIVE,
@@ -1013,20 +988,17 @@ const SessionRow = memo(function SessionRow({
                     !thread && 'flex-1',
                   )}
                 >
-                  {/* 标题被截断时悬停看全名。 */}
-                  <Hint label={session.title || t('session.untitled')} whenClipped>
-                    <span
-                      className={cn(
-                        'min-w-0 truncate',
-                        settledUnread && 'font-semibold text-foreground',
-                      )}
-                    >
-                      <GlyphReveal
-                        text={session.title || t('session.untitled')}
-                        at={motion.titleAt}
-                      />
-                    </span>
-                  </Hint>
+                  <span
+                    className={cn(
+                      'min-w-0 truncate',
+                      settledUnread && 'font-semibold text-foreground',
+                    )}
+                  >
+                    <GlyphReveal
+                      text={session.title || t('session.untitled')}
+                      at={motion.titleAt}
+                    />
+                  </span>
                   {live && <SessionActivityLine session={session} />}
                 </span>
                 {thread && (
@@ -1034,7 +1006,6 @@ const SessionRow = memo(function SessionRow({
                   <span
                     aria-hidden
                     data-thread-toggle={session.id}
-                    title={t(thread.open ? 'sidebar.threadCollapse' : 'sidebar.threadExpand')}
                     onClick={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
@@ -1050,20 +1021,11 @@ const SessionRow = memo(function SessionRow({
                   </span>
                 )}
                 {thread && <span className="flex-1" />}
-                {session.openedBy?.role !== undefined && (
-                  <RoleLabel
-                    role={session.openedBy.role}
-                    className="group-focus-within/session:hidden group-hover/session:hidden"
-                  />
-                )}
+                {session.openedBy?.role !== undefined && <RoleLabel role={session.openedBy.role} />}
                 {session.channel !== undefined && (
-                  <ThreadAssistantMark
-                    channelId={session.channel.channelId}
-                    className="group-focus-within/session:hidden group-hover/session:hidden"
-                  />
+                  <ThreadAssistantMark channelId={session.channel.channelId} />
                 )}
-                {/* 悬停时让出位置给置顶与归档（U34）。 */}
-                <span className="flex shrink-0 items-center group-focus-within/session:hidden group-hover/session:hidden">
+                <span className="flex shrink-0 items-center">
                   {badge ? (
                     <span
                       className={cn(
@@ -1096,7 +1058,7 @@ const SessionRow = memo(function SessionRow({
                   ) : (
                     project && (
                       <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">
-                        {project.displayName}
+                        {project}
                       </span>
                     )
                   )}
@@ -1104,31 +1066,6 @@ const SessionRow = memo(function SessionRow({
               </>
             )}
           </NavLink>
-          <div
-            data-row-actions=""
-            className="absolute inset-y-0 right-1 flex items-center gap-px opacity-0 transition-opacity duration-150 group-focus-within/session:opacity-100 group-hover/session:opacity-100"
-          >
-            <IconButton
-              label={pinLabel}
-              size="icon-sm"
-              className={ROW_ACTION}
-              onClick={actions.togglePin}
-              data-action="pin-session"
-            >
-              <PinIcon filled={pinned} className="size-4" />
-            </IconButton>
-            {actions.archive && (
-              <IconButton
-                label={t('session.archive')}
-                size="icon-sm"
-                className={ROW_ACTION}
-                onClick={actions.archive}
-                data-action="archive-session"
-              >
-                <ArchiveIcon className="size-4" />
-              </IconButton>
-            )}
-          </div>
         </ContextMenuTrigger>
         <ContextMenuContent>
           <SessionContextMenuItems cwd={session.cwd} actions={actions} />
@@ -1140,8 +1077,7 @@ const SessionRow = memo(function SessionRow({
 
 /**
  * 归档的会话离开列表（session-actions.ts 的 `leaving`）：行高收到 0、同时淡出，收完才从列表里拿掉，下面的行跟着滑上来。
- * 平时不裁剪，免得切掉焦点环。格子里的一项默认不窄于内容，`min-w-0` 让行跟着侧栏的宽度截断标题，不然长标题把行撑出侧栏，
- * 悬停时右边的置顶与归档被裁掉。
+ * 平时不裁剪，免得切掉焦点环。格子里的一项默认不窄于内容，`min-w-0` 让行跟着侧栏的宽度截断标题。
  */
 function Leaving({ sessionId, children }: { sessionId: string; children: ReactNode }) {
   const leaving = useLeaving(sessionId);

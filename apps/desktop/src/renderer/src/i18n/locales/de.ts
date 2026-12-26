@@ -849,8 +849,6 @@ export const messages: Messages = {
   'sidebar.threadMore':
     '{count, plural, one {# weitere verschachtelte Sitzung} other {# weitere verschachtelte Sitzungen}}',
   'sidebar.threadRunning': '{count} laufend',
-  'sidebar.threadExpand': 'Verschachtelte Sitzungen einblenden',
-  'sidebar.threadCollapse': 'Verschachtelte Sitzungen ausblenden',
   'sidebar.loadFailed': 'Projekte konnten nicht geladen werden: {error}',
   'sidebar.settings': 'Einstellungen',
 
@@ -1104,7 +1102,6 @@ export const messages: Messages = {
   'model.configureFailed': 'Modellwechsel fehlgeschlagen: {error}',
 
   'permission.title': 'Berechtigungsmodus',
-  'permission.change': 'Berechtigung ändern',
   'permission.label': 'Berechtigung: {mode}',
   'permission.on_request': 'Freigabe anfordern',
   'permission.auto_review': 'Automatisch freigeben',

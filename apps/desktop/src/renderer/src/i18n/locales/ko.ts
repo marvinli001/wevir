@@ -830,8 +830,6 @@ export const messages: Messages = {
   'sidebar.threadCount': '중첩된 세션 {count}개',
   'sidebar.threadMore': '중첩된 세션 {count}개 더 보기',
   'sidebar.threadRunning': '{count}개 실행 중',
-  'sidebar.threadExpand': '중첩된 세션 펼치기',
-  'sidebar.threadCollapse': '중첩된 세션 접기',
   'sidebar.loadFailed': '프로젝트 읽기 실패: {error}',
   'sidebar.settings': '설정',
 
@@ -1083,7 +1081,6 @@ export const messages: Messages = {
   'model.configureFailed': '모델 전환 실패: {error}',
 
   'permission.title': '권한 모드',
-  'permission.change': '권한 변경',
   'permission.label': '권한: {mode}',
   'permission.on_request': '승인 요청',
   'permission.auto_review': '자동 승인',

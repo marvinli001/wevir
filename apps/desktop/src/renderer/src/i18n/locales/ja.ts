@@ -834,8 +834,6 @@ export const messages: Messages = {
   'sidebar.threadCount': 'ネストされたセッション {count} 件',
   'sidebar.threadMore': 'その他のネストされたセッション {count} 件',
   'sidebar.threadRunning': '{count} 件実行中',
-  'sidebar.threadExpand': 'ネストされたセッションを展開',
-  'sidebar.threadCollapse': 'ネストされたセッションを折りたたむ',
   'sidebar.loadFailed': 'プロジェクトの読み込みに失敗しました: {error}',
   'sidebar.settings': '設定',
 
@@ -1087,7 +1085,6 @@ export const messages: Messages = {
   'model.configureFailed': 'モデルの切り替えに失敗しました: {error}',
 
   'permission.title': '権限モード',
-  'permission.change': '権限を変更',
   'permission.label': '権限: {mode}',
   'permission.on_request': '承認を求める',
   'permission.auto_review': '自動承認',

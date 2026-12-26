@@ -841,8 +841,6 @@ export const zhCN = {
   'sidebar.threadCount': '{count} 个子会话',
   'sidebar.threadMore': '{count} 个其他子会话',
   'sidebar.threadRunning': '{count} 个进行中',
-  'sidebar.threadExpand': '展开子会话',
-  'sidebar.threadCollapse': '收起子会话',
   'sidebar.loadFailed': '读取项目失败：{error}',
   'sidebar.settings': '设置',
 
@@ -1093,7 +1091,6 @@ export const zhCN = {
   'model.configureFailed': '切换模型失败：{error}',
 
   'permission.title': '权限模式',
-  'permission.change': '更改权限',
   'permission.label': '权限：{mode}',
   'permission.on_request': '请求批准',
   'permission.auto_review': '自动批准',

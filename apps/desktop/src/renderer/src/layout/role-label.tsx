@@ -12,7 +12,6 @@ export function RoleLabel({
 }: { role: string; className?: string } & Omit<React.ComponentProps<'span'>, 'children'>) {
   return (
     <span
-      title={t('session.role', { role })}
       data-role={role}
       className={cn(
         'max-w-24 shrink-0 truncate rounded-sm bg-muted px-1.5 text-xs leading-5 text-muted-foreground',

@@ -842,8 +842,6 @@ export const messages: Messages = {
   'sidebar.threadMore':
     '{count, plural, one {# more nested session} other {# more nested sessions}}',
   'sidebar.threadRunning': '{count} running',
-  'sidebar.threadExpand': 'Expand nested sessions',
-  'sidebar.threadCollapse': 'Collapse nested sessions',
   'sidebar.loadFailed': 'Failed to load projects: {error}',
   'sidebar.settings': 'Settings',
 
@@ -1095,7 +1093,6 @@ export const messages: Messages = {
   'model.configureFailed': 'Failed to switch model: {error}',
 
   'permission.title': 'Permission mode',
-  'permission.change': 'Change permissions',
   'permission.label': 'Permissions: {mode}',
   'permission.on_request': 'Ask for approval',
   'permission.auto_review': 'Auto-approve',

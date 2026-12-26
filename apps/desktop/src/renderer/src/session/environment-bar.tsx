@@ -66,18 +66,16 @@ export function EnvironmentBar({
   return (
     <>
       <DropdownMenu>
-        <Hint label={workspace?.rootPath}>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="sm" />}
-            data-testid="environment-project"
-            className={cn(ITEM, 'max-w-60')}
-          >
-            <Folder aria-hidden />
-            <span className={cn('truncate', !workspace && !chats && 'text-muted-foreground')}>
-              {workspace?.displayName ?? t(chats ? 'home.noProject' : 'home.chooseProject')}
-            </span>
-          </DropdownMenuTrigger>
-        </Hint>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="sm" />}
+          data-testid="environment-project"
+          className={cn(ITEM, 'max-w-60')}
+        >
+          <Folder aria-hidden />
+          <span className={cn('truncate', !workspace && !chats && 'text-muted-foreground')}>
+            {workspace?.displayName ?? t(chats ? 'home.noProject' : 'home.chooseProject')}
+          </span>
+        </DropdownMenuTrigger>
         <ProjectMenuContent
           currentId={workspace?.id}
           workspaces={projectsOf(workspaces)}

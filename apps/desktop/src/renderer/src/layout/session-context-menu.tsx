@@ -31,8 +31,7 @@ const SUB_CONTENT = 'min-w-40';
 
 /**
  * 会话行右键菜单的内容（Codex 桌面端的版式：组之间一道分隔线，分组与取舍在 context-menu-model.ts）：重命名、置顶、标记为未读 |
- * 分支 | 复制 ▸（会话 ID、工作目录） | 打开方式 ▸（外部编辑器、在访达中显示） | 归档、永久删除。动作都来自 `useSessionActions`，
- * 与行上悬停的按钮是同一套。只在菜单打开时渲染，所以本机编辑器的查找推迟到第一次打开。
+ * 分支 | 复制 ▸（会话 ID、工作目录） | 打开方式 ▸（外部编辑器、在访达中显示） | 归档、永久删除。动作都来自 `useSessionActions`。只在菜单打开时渲染，所以本机编辑器的查找推迟到第一次打开。
  */
 export function SessionContextMenuItems({
   cwd,

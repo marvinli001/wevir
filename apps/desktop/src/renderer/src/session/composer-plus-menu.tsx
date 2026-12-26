@@ -15,7 +15,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { t } from '@/i18n';
 import type { ComposerCommand } from './composer-commands';
 
@@ -62,21 +61,14 @@ export function ComposerPlusMenu({
   const listed = commands.filter((command) => command.plus);
   return (
     <DropdownMenu onOpenChange={(open) => !open && onClosed()}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              disabled={disabled}
-              aria-label={t('composer.add')}
-              data-testid="composer-plus"
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-soft-foreground outline-none transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:focus-ring disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground"
-            />
-          }
-        >
-          <Plus aria-hidden className="size-4" />
-        </TooltipTrigger>
-        <TooltipContent>{t('composer.add')}</TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        aria-label={t('composer.add')}
+        data-testid="composer-plus"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full text-soft-foreground outline-none transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:focus-ring disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground"
+      >
+        <Plus aria-hidden className="size-4" />
+      </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('composer.add')}</DropdownMenuLabel>

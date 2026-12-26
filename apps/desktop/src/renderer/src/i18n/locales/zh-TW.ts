@@ -827,8 +827,6 @@ export const messages: Messages = {
   'sidebar.threadCount': '{count} 個子工作階段',
   'sidebar.threadMore': '{count} 個其他子工作階段',
   'sidebar.threadRunning': '{count} 個執行中',
-  'sidebar.threadExpand': '展開子工作階段',
-  'sidebar.threadCollapse': '收合子工作階段',
   'sidebar.loadFailed': '讀取專案失敗：{error}',
   'sidebar.settings': '設定',
 
@@ -1079,7 +1077,6 @@ export const messages: Messages = {
   'model.configureFailed': '切換模型失敗：{error}',
 
   'permission.title': '權限模式',
-  'permission.change': '變更權限',
   'permission.label': '權限：{mode}',
   'permission.on_request': '要求核准',
   'permission.auto_review': '自動核准',
