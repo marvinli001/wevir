@@ -137,22 +137,11 @@ export class SessionContexts {
         ...(note.freshness !== undefined && { freshness: note.freshness.state }),
       },
     }));
-    const records = this.#options.episodesEnabled()
+    const selected = this.#options.episodesEnabled()
       ? this.#options.storage.episodes
-          .list(target.workspaceId)
-          .map((row) => this.#options.episodes.get(row.id as Episode['id']))
-          .filter((episode) => !episode.excluded)
+          .contextIds(target.workspaceId, 5)
+          .map((id) => this.#options.episodes.get(id as Episode['id']))
       : [];
-    const recent = [...records]
-      .sort(
-        (a, b) =>
-          Number(b.open.length > 0) - Number(a.open.length > 0) ||
-          b.updatedAt.localeCompare(a.updatedAt),
-      )
-      .slice(0, 5);
-    const selected = [...records.filter((episode) => episode.pinned), ...recent].filter(
-      (episode, index, all) => all.findIndex((other) => other.id === episode.id) === index,
-    );
     const episodes: PackBlock[] = selected.map((episode) => {
       const suffix = ` · ep:${episode.id}`;
       const summary = `${episode.title || episode.sessionId} · ${episode.outcome.lastTurn ?? episode.outcome.checks} · ${episode.open[0]?.text ?? ''}`;
