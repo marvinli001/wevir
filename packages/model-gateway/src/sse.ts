@@ -11,25 +11,25 @@ export interface SseMessage {
 
 export class SseParser {
   #buffer = '';
-  #scanOffset = 0;
   #data: string[] = [];
   #event: string | undefined;
   readonly #decoder = new TextDecoder();
 
   /** 喂一段字节，返回其中完整的事件。 */
   push(chunk: Uint8Array | string): SseMessage[] {
-    this.#buffer +=
-      typeof chunk === 'string' ? chunk : this.#decoder.decode(chunk, { stream: true });
+    const text = typeof chunk === 'string' ? chunk : this.#decoder.decode(chunk, { stream: true });
     const out: SseMessage[] = [];
+    // 只在新块里找换行。在拼接后的长行上调用 indexOf 即使传偏移也会反复展平整行。
+    let start = 0;
     for (;;) {
-      const newline = this.#buffer.indexOf('\n', this.#scanOffset);
+      const newline = text.indexOf('\n', start);
       if (newline < 0) {
-        this.#scanOffset = this.#buffer.length;
+        this.#buffer += text.slice(start);
         break;
       }
-      this.#scanOffset = 0;
-      let line = this.#buffer.slice(0, newline);
-      this.#buffer = this.#buffer.slice(newline + 1);
+      let line = this.#buffer + text.slice(start, newline);
+      this.#buffer = '';
+      start = newline + 1;
       if (line.endsWith('\r')) line = line.slice(0, -1);
       this.#line(line, out);
     }
@@ -41,7 +41,6 @@ export class SseParser {
     const out: SseMessage[] = [];
     const rest = this.#buffer + this.#decoder.decode();
     this.#buffer = '';
-    this.#scanOffset = 0;
     if (rest !== '') this.#line(rest.endsWith('\r') ? rest.slice(0, -1) : rest, out);
     this.#line('', out);
     return out;
