@@ -195,18 +195,9 @@ export class EpisodeService {
   }
 
   async catchUp(workspaceId: string): Promise<void> {
-    const { storage } = this.#options;
-    const sessions = storage.sessions
-      .list({ workspaceId, archived: 'include', includeChildren: true })
-      .filter(
-        (session) =>
-          session.activeTurn === undefined &&
-          this.#eligible(session.id as SessionId) &&
-          (storage.episodes.forSession(session.id)?.throughSeq ?? -1) <
-            storage.events.lastSeq(session.id),
-      )
-      .slice(0, 5);
-    for (const session of sessions) await this.refresh(session.id as SessionId);
+    if (this.#disposed || !this.#options.enabled()) return;
+    const ids = this.#options.storage.episodes.catchUpCandidates(workspaceId, 5);
+    for (const id of ids) await this.refresh(id as SessionId);
   }
 
   removeWorkspace(workspaceId: WorkspaceId): void {

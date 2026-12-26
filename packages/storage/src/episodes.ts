@@ -22,6 +22,8 @@ export interface EpisodeRepository {
   get(id: string): EpisodeRecord | undefined;
   forSession(sessionId: string): EpisodeRecord | undefined;
   list(workspaceId: string): EpisodeRecord[];
+  catchUpCandidates(workspaceId: string, limit: number): string[];
+  contextIds(workspaceId: string, recentLimit: number): string[];
   put(record: EpisodeRecord): void;
   removeWorkspace(workspaceId: string): void;
 }
@@ -52,6 +54,23 @@ export function createEpisodeRepository(db: SqliteDatabase): EpisodeRepository {
   const list = db.prepare(
     'SELECT * FROM episodes WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC',
   );
+  // 与 events.lastSeq 一样以事件为准，不依赖 sessions.last_seq 缓存。
+  const candidates = db.prepare(`SELECT s.id FROM sessions s
+    JOIN workspaces w ON w.id = s.workspace_id
+    LEFT JOIN episodes e ON e.session_id = s.id
+    WHERE s.workspace_id = ? AND w.removed_at IS NULL AND s.side IS NULL AND s.active_turn IS NULL
+      AND COALESCE(json_extract(s.origin, '$.kind'), '') NOT IN ('second_opinion', 'automation', 'synced')
+      AND (e.id IS NULL OR EXISTS (
+        SELECT 1 FROM events WHERE session_id = s.id AND seq > e.through_seq
+      ))
+    ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`);
+  const visible = 'FROM episodes WHERE workspace_id = ? AND deleted_at IS NULL AND excluded = 0';
+  const pinned = db.prepare(
+    `SELECT id ${visible} AND pinned = 1 ORDER BY updated_at DESC, id DESC`,
+  );
+  const recent = db.prepare(`SELECT id ${visible}
+    ORDER BY COALESCE(json_array_length(overrides_json, '$.open'), json_array_length(digest_json, '$.open')) > 0 DESC,
+      updated_at DESC, id DESC LIMIT ?`);
   const put = db.prepare(`INSERT INTO episodes
     (id, workspace_id, session_id, root_session_id, schema_version, through_seq, digest_json,
      overrides_json, pinned, excluded, revision, deleted_at, created_at, updated_at)
@@ -73,6 +92,14 @@ export function createEpisodeRepository(db: SqliteDatabase): EpisodeRepository {
     },
     list(workspaceId) {
       return (list.all(workspaceId) as SqlRow[]).map(record);
+    },
+    catchUpCandidates(workspaceId, limit) {
+      return candidates.all(workspaceId, limit).map((row) => text(row, 'id'));
+    },
+    contextIds(workspaceId, recentLimit) {
+      // 置顶项也占最近记录的名额，先选满再按置顶优先去重。
+      const rows = [...pinned.all(workspaceId), ...recent.all(workspaceId, recentLimit)];
+      return [...new Set(rows.map((row) => text(row, 'id')))];
     },
     put(value) {
       put.run({
