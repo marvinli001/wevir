@@ -99,6 +99,21 @@ export function todoProgress(items: readonly TodoItem[], settled = false): TodoP
   };
 }
 
+export const TODO_FOLD_THRESHOLD = 5;
+
+/** 长清单收起时保留当前项和上下文；全部完成时显示末尾。 */
+export function visibleTodos({ items, finishedWell }: TurnTodos, open: boolean) {
+  if (open || items.length <= TODO_FOLD_THRESHOLD) return items;
+  const { current } = todoProgress(items, finishedWell);
+  const focus = current
+    ? items.indexOf(current)
+    : finishedWell
+      ? -1
+      : items.findIndex((item) => todoStatus(item) !== 'completed');
+  const start = focus < 0 ? items.length - 3 : Math.max(0, Math.min(focus - 1, items.length - 3));
+  return items.slice(start, start + 3);
+}
+
 /**
  * 一项在卡片上的样子：回合自己做完收了尾（`finishedWell`）时没标完的显示成做完（`settled`，比真正标完的淡一点）；回合是被停、
  * 出错或中断的，还是“进行中”的不再转圈（`stalled`），没开始的照旧，不替模型改成完成。

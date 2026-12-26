@@ -27,6 +27,7 @@ import {
   handoffAfterLastTurn,
   isActiveTurn,
   isReportOnly,
+  jumpProgress,
   lastTurnId,
   messageIndexForSeq,
   turnHeaderText,
@@ -92,6 +93,29 @@ function session() {
   };
   return { list, add, turn, say, run, finish, project: () => projectTranscript(list) };
 }
+
+it('离底显示当前回合的动作和有效清单进度，等待状态优先', () => {
+  const s = session();
+  s.turn();
+  s.run(TURN, 'cmd', { kind: 'shell', command: 'pnpm test' }, {}, null);
+  s.add('todo.updated', {
+    turnId: TURN,
+    toolCallId: 'todo',
+    items: [
+      { content: 'a', status: 'done' },
+      { content: 'b', status: 'active' },
+      { content: 'c', status: 'cancelled' },
+    ],
+  });
+  const { messages } = s.project();
+  expect(jumpProgress(messages, TURN, 'running')).toMatchObject({
+    label: '正在运行',
+    ratio: '1/2',
+  });
+  expect(jumpProgress(messages, TURN, 'awaiting')?.label).toBe('等待审批');
+  expect(jumpProgress(messages, TURN, 'input')?.label).toBe('等待回答');
+  expect(jumpProgress(messages, TURN2, 'running')).toBeUndefined();
+});
 
 function approval(toolCallId: string): ApprovalRequest {
   return {

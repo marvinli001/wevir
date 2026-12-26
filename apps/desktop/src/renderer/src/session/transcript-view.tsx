@@ -15,6 +15,7 @@ import { useScrollFade } from '@/components/scroll-fade';
 import { Button } from '@/components/ui/button';
 import { turnOrb } from '@/fx/orb-state';
 import { t } from '@/i18n';
+import { RunClock } from './agent-status';
 import { CHAPTER_NAV_MIN } from './chapter-model';
 import { ChapterNav } from './chapter-nav';
 import { FoldScopeProvider, setFolds } from './fold-state';
@@ -45,6 +46,7 @@ import {
   groupTurns,
   isActiveTurn,
   isReportOnly,
+  jumpProgress,
   messageIndexForSeq,
   turnStart,
 } from './turn-model';
@@ -338,6 +340,15 @@ export function TranscriptView({
     : running
       ? t('transcript.jumpRunning')
       : t('transcript.jumpToLatest');
+  const progress =
+    (showJump || hasLater) &&
+    transcript.activeTurnId &&
+    isActiveTurn(transcript.activeTurnId, transcript)
+      ? jumpProgress(messages, transcript.activeTurnId, liveState(transcript))
+      : undefined;
+  const jumpDescription = progress
+    ? [jumpLabel, progress.label, progress.ratio].filter(Boolean).join(' · ')
+    : jumpLabel;
   const showChapters = transcript.chapters.length >= CHAPTER_NAV_MIN;
   return (
     <div className="@container/transcript relative min-h-0 flex-1">
@@ -456,24 +467,26 @@ export function TranscriptView({
         aria-hidden={!(showJump || hasLater) || undefined}
         className="pointer-events-none absolute inset-x-0 bottom-3 flex translate-y-1 scale-90 justify-center opacity-0 transition-[opacity,translate,scale] duration-110 ease-smooth data-shown:translate-y-0 data-shown:scale-100 data-shown:opacity-100 data-shown:duration-(--spring-reveal-duration) data-shown:ease-spring-reveal"
       >
-        <Hint label={jumpLabel}>
+        <Hint label={jumpDescription}>
           <Button
             variant="outline"
             size="icon"
             type="button"
-            aria-label={jumpLabel}
+            aria-label={jumpDescription}
             tabIndex={showJump || hasLater ? undefined : -1}
             onClick={() => jumpToLatest('smooth')}
             data-action="jump-to-latest"
             className={cn(
               'gap-1.5 rounded-full shadow-md transition-[width] duration-200 ease-expand',
-              unseenBelow
-                ? unseenBelow > 99
-                  ? 'w-18'
-                  : 'w-16'
-                : running
-                  ? 'w-12'
-                  : 'w-(--arc-control-height-md)',
+              progress
+                ? 'w-auto max-w-5/6 px-3'
+                : unseenBelow
+                  ? unseenBelow > 99
+                    ? 'w-18'
+                    : 'w-16'
+                  : running
+                    ? 'w-12'
+                    : 'w-(--arc-control-height-md)',
               (showJump || hasLater) && 'pointer-events-auto',
             )}
           >
@@ -488,6 +501,21 @@ export function TranscriptView({
                 className="size-1.5 shrink-0 animate-pulse rounded-full bg-current/70"
               />
             ) : null}
+            {progress && (
+              <>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  {progress.label}
+                </span>
+                {progress.ratio ? (
+                  <span className="shrink-0 text-xs tabular-nums">{progress.ratio}</span>
+                ) : (
+                  <RunClock
+                    since={progress.startedAt}
+                    className="shrink-0 text-xs text-muted-foreground"
+                  />
+                )}
+              </>
+            )}
           </Button>
         </Hint>
       </div>

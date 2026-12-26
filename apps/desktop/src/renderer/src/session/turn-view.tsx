@@ -35,7 +35,7 @@ import {
 import { PendingNoticeLine } from './pending-area';
 import { visibleParts } from './subagent-model';
 import { TurnTodoCard } from './todo-card';
-import { turnTodos } from './todo-model';
+import { TODO_FOLD_THRESHOLD, turnTodos } from './todo-model';
 import { editStats, groupWork, type LineStats, relativeToRoot } from './tool-model';
 import { OpenTurnChanges } from './turn-changes';
 import {
@@ -119,6 +119,8 @@ export const TurnView = memo(
     });
     const lead = messages[0]?.role === 'user' && !messages[0].steered ? 1 : 0;
     const processKeys: string[] = [];
+    if (fold.showHeader && todos && todos.items.length > TODO_FOLD_THRESHOLD)
+      processKeys.push(`todos:${turnId}`);
     const grouped = messages.map((message) => {
       if (message.role !== 'assistant') return [];
       const visible = visibleParts(message.parts, hasSubagents);

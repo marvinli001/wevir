@@ -1,7 +1,14 @@
 import type { ChatMessage, ChatPart, ChatPartOf } from '@wevir/client-sdk';
 import type { TodoItem, TurnId } from '@wevir/protocol';
 import { describe, expect, it } from 'vitest';
-import { latestTodos, todoProgress, todoRowState, todoStatus, turnRecap } from './todo-model';
+import {
+  latestTodos,
+  todoProgress,
+  todoRowState,
+  todoStatus,
+  turnRecap,
+  visibleTodos,
+} from './todo-model';
 
 const T1 = 'trn_1' as TurnId;
 const T2 = 'trn_2' as TurnId;
@@ -108,6 +115,18 @@ describe('latestTodos', () => {
 });
 
 describe('进度与收起', () => {
+  it('超过五项保留当前项附近三项，展开、任务推进与结束切换不丢项', () => {
+    const list = items('done', 'done', 'done', 'active', 'pending', 'pending', 'pending');
+    const todos = { items: list, turnId: T1, active: true, finishedWell: false };
+    expect(visibleTodos({ ...todos, items: list.slice(0, 5) }, false)).toHaveLength(5);
+    expect(visibleTodos(todos, false)).toEqual(list.slice(2, 5));
+    expect(visibleTodos(todos, true)).toBe(list);
+    expect(visibleTodos({ ...todos, active: false, finishedWell: true }, false)).toEqual(
+      list.slice(-3),
+    );
+    const pending = items(...Array(6).fill('pending'));
+    expect(visibleTodos({ ...todos, items: pending }, false)).toEqual(pending.slice(0, 3));
+  });
   it('进度与进行中的那项', () => {
     expect(todoProgress(items('completed', 'in_progress', 'pending'))).toEqual({
       done: 1,

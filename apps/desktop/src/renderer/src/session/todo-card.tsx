@@ -1,14 +1,24 @@
 import type { Transcript } from '@wevir/client-sdk';
 import type { TodoItem } from '@wevir/protocol';
 import { cn } from 'cn';
-import { CircleCheck, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react';
+import { useId } from 'react';
 import { Hint } from '@/components/hint';
 import { t } from '@/i18n';
-import { type TodoStatus, type TurnTodos, todoRowState, turnRecap } from './todo-model';
+import { useFold } from './fold-state';
+import {
+  TODO_FOLD_THRESHOLD,
+  type TodoStatus,
+  type TurnTodos,
+  todoProgress,
+  todoRowState,
+  turnRecap,
+  visibleTodos,
+} from './todo-model';
 
 /**
  * 回合的实时清单（U20，desktop-tokens.md §25；截图 05–07）：2026-11-02 起照 Claude Code 画在消息流里回合末尾（当前动作那一行
- * 之前），不再停在输入框上方。2026-11-05 起也照 Claude Code 去掉标题行与折叠，只列各项；回合结束后没标完的项不再转圈，回合自己做完收了尾的，没标完的按做完显示。
+ * 之前），不再停在输入框上方。短清单只列各项，长清单可折叠；回合结束后没标完的项不再转圈，回合自己做完收了尾的，没标完的按做完显示。
  * `running` 是进行中的子会话数，写在进行中那一项下面。
  */
 export function TurnTodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
@@ -16,14 +26,39 @@ export function TurnTodoCard({ todos, running }: { todos: TurnTodos; running: nu
 }
 
 function TodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
+  const [open, setOpen] = useFold(`todos:${todos.turnId}`, false);
+  const id = useId();
+  const progress = todoProgress(todos.items, todos.finishedWell);
   return (
     <section
       aria-label={t('todo.title')}
       data-testid="todo-card"
       className="mt-3 overflow-hidden rounded-xl border border-border bg-card px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
     >
-      <ul>
-        {todos.items.map((item, index) => (
+      {todos.items.length > TODO_FOLD_THRESHOLD && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="mb-1 flex min-h-6 w-full items-center gap-2 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5 shrink-0 transition-transform duration-200 ease-expand',
+              open && 'rotate-90',
+            )}
+          />
+          {t('todo.title')}
+          <span className="tabular-nums">
+            {progress.done}/{progress.total}
+          </span>
+          <span className="ml-auto">{t(open ? 'message.collapse' : 'message.expand')}</span>
+        </button>
+      )}
+      <ul id={id}>
+        {visibleTodos(todos, open).map((item, index) => (
           <TodoRow
             // biome-ignore lint/suspicious/noArrayIndexKey: 清单整体替换，没有稳定 ID。
             key={index}

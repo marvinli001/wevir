@@ -14,7 +14,9 @@ import type { ProviderProfile, SessionState, TurnId, TurnOutcome } from '@wevir/
 import { sourceOf } from '@/data/sources';
 import { t } from '@/i18n';
 import { formatDuration } from './format';
+import type { LiveState } from './live-indicator';
 import { visibleParts } from './subagent-model';
+import { todoProgress, turnTodos } from './todo-model';
 import {
   changedPaths,
   editStats,
@@ -23,6 +25,7 @@ import {
   type LineStats,
   type StreamItem,
   toolLifecycle,
+  toolLine,
 } from './tool-model';
 
 /** 消息流的一块：一个回合的全部消息（用户消息、助手消息、插话），或一条不属于回合的系统消息。 */
@@ -243,6 +246,34 @@ export function isActiveTurn(
       transcript.state === 'awaiting_approval' ||
       transcript.state === 'cancelling')
   );
+}
+
+export function jumpProgress(messages: readonly ChatMessage[], turnId: TurnId, live: LiveState) {
+  const last = messages.findLastIndex((m) => m.role === 'assistant' && m.turnId === turnId);
+  const assistant = messages[last];
+  if (assistant?.role !== 'assistant') return;
+  // 离底窗口可能已裁掉正在运行的回合，只读完整投影中这一轮的消息。
+  const turn = messages.slice(turnStart(messages, last), last + 1);
+  const todos = turnTodos(turn, turnId, true);
+  const progress = todos && todoProgress(todos.items);
+  const tail = assistant.parts.findLast((part) => part.type !== 'todo');
+  const tool = assistant.parts.findLast(
+    (part) => part.type === 'tool' && part.status === 'running',
+  );
+  let label = t('work.thinking');
+  if (live === 'awaiting') label = t('work.awaiting');
+  else if (live === 'input') label = t('work.awaitingInput');
+  else if (live === 'stopping') label = t('work.stopping');
+  else if (tool?.type === 'tool') label = toolLine(tool, true).label;
+  else if (tail?.type === 'text' && tail.state === 'streaming') label = t('agentStatus.writing');
+  else if (tail?.type === 'plan' && tail.state === 'streaming') label = t('plan.writing');
+  else if (tail?.type === 'compaction' && tail.status === 'running')
+    label = t('compaction.running');
+  return {
+    label,
+    startedAt: assistant.startedAt,
+    ratio: progress && `${progress.done}/${progress.total}`,
+  };
 }
 
 export interface TurnFold {
