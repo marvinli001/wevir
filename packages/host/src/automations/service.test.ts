@@ -27,6 +27,7 @@ interface Harness {
   sessions: Map<string, Session>;
   listeners: Map<string, Set<(event: WevirEvent) => void>>;
   log: Map<string, WevirEvent[]>;
+  recoveryReads: SessionId[];
   emit(sessionId: string, event: Partial<WevirEvent> & { type: string; payload: unknown }): void;
   finishTurn(
     sessionId: string,
@@ -54,6 +55,7 @@ async function harness(
   const sessions = new Map<string, Session>();
   const listeners = new Map<string, Set<(event: WevirEvent) => void>>();
   const log = new Map<string, WevirEvent[]>();
+  const recoveryReads: SessionId[] = [];
   const created: Harness['created'] = [];
   const sent: Harness['sent'] = [];
   const origins = new Map<string, unknown>();
@@ -138,7 +140,10 @@ async function harness(
         listeners.set(id, set);
         return { unsubscribe: () => set.delete(listener) };
       },
-      readTypes: (id, types) => (log.get(id) ?? []).filter((event) => types.includes(event.type)),
+      readTypes: (id, types) => {
+        recoveryReads.push(id);
+        return (log.get(id) ?? []).filter((event) => types.includes(event.type));
+      },
       readSince: (id, since) => (log.get(id) ?? []).filter((event) => event.seq > since),
     },
     sessions: {
@@ -181,6 +186,7 @@ async function harness(
     sessions,
     listeners,
     log,
+    recoveryReads,
     emit,
     dir,
     checks,
@@ -458,6 +464,33 @@ describe('运行', () => {
     const run = restarted.service.get(id).runs[0] as AutomationRun;
     expect(run.status).toBe('cancelled');
     expect(run.error).toMatch(/Interrupted/);
+  });
+
+  it('重启时只读一次复用会话的额度记录，按原回合补到对应运行', async () => {
+    const h = await harness();
+    const { id } = await h.service.create({ ...daily, newSessionEachRun: false }, { kind: 'user' });
+    for (const turnId of ['trn_1', 'trn_2']) {
+      await h.service.runNow(id);
+      h.finishTurn('ses_1', turnId, 'completed');
+    }
+    await h.service.flush();
+
+    const restarted = await harness({ dir: h.dir });
+    restarted.addSession('ses_1');
+    const resumeAt = new Date(START + HOUR).toISOString();
+    restarted.emit('ses_1', {
+      type: 'routing.decided',
+      payload: { turnId: 'trn_retry', originTurnId: 'trn_1' },
+    } as never);
+    restarted.emit('ses_1', {
+      type: 'session.auto_continue',
+      payload: { turnId: 'trn_retry', resumeAt },
+    });
+    await restarted.service.load();
+    expect(restarted.recoveryReads).toEqual(['ses_1']);
+    const [latest, first] = restarted.service.get(id).runs;
+    expect(latest?.error).toBeUndefined();
+    expect(first?.error).toContain(resumeAt);
   });
 });
 
