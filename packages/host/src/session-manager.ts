@@ -219,7 +219,7 @@ import {
   sameRules,
   withCustomInstructions,
 } from './rule-files.js';
-import { redactSecrets } from './secret-patterns.js';
+import { REDACTED, redactSecrets } from './secret-patterns.js';
 import type { SessionContexts } from './session-context.js';
 import { deleteSessionData, measureUsage, worktreeRoots } from './session-delete.js';
 import { MoveError, type PreparedMove, prepareToLocal, prepareToWorktree } from './session-move.js';
@@ -7371,7 +7371,7 @@ ${JSON.stringify({ reviewId, action })}`;
       );
       await this.#answerQuestion(runtime, questionId, answers, {
         reason: 'timeout',
-        answers: toAnswerRecord(answers),
+        answers: toAnswerRecord(question, answers),
       });
     });
   }
@@ -7418,7 +7418,7 @@ ${JSON.stringify({ reviewId, action })}`;
       const answers = checkAnswers(question, params.answers);
       const resolution: QuestionResolution = {
         reason: 'user',
-        answers: toAnswerRecord(answers),
+        answers: toAnswerRecord(question, answers),
         answeredBy,
       };
       if (question.async === true) {
@@ -8759,8 +8759,17 @@ function questionResolved(
   return { type: 'question.resolved', source: 'host', payload: { questionId, status, resolution } };
 }
 
-function toAnswerRecord(answers: Record<string, string[]>): QuestionResolution['answers'] {
-  return Object.fromEntries(Object.entries(answers).map(([id, list]) => [id, { answers: list }]));
+function toAnswerRecord(
+  question: QuestionRequest,
+  answers: Record<string, string[]>,
+): QuestionResolution['answers'] {
+  const secrets = new Set(question.questions.filter((item) => item.secret).map((item) => item.id));
+  return Object.fromEntries(
+    Object.entries(answers).map(([id, list]) => [
+      id,
+      { answers: secrets.has(id) && list.length > 0 ? [REDACTED] : list },
+    ]),
+  );
 }
 
 /** 标签末尾的“(Recommended)”“（推荐）”一类标记：Claude 与 Codex 的提问工具都让模型这样标出推荐的选项。 */
@@ -8808,6 +8817,10 @@ function checkAnswers(
     if (!item) {
       issues.push({ path: ['answers', id], message: `question ${id} is not in this request` });
       continue;
+    }
+    // 异步回答会作为普通用户消息持久化，没有直达引擎的私密回复通道。
+    if (question.async && item.secret && answer.answers.length > 0) {
+      issues.push({ path: ['answers', id, 'answers'], message: 'async answers cannot be secret' });
     }
     if (!item.multiSelect && answer.answers.length > 1) {
       issues.push({ path: ['answers', id, 'answers'], message: 'single-select question' });

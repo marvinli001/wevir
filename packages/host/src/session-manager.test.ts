@@ -3977,8 +3977,20 @@ describe('SessionManager：权限模式（0.11.0）', () => {
 });
 
 describe('SessionManager：向用户提问（0.10.0）', () => {
-  async function ask(h: Harness, id: SessionId) {
-    await send(h, id, 'ask me');
+  function secretScope(h: Harness) {
+    const subscribe = h.adapter.subscribe.bind(h.adapter);
+    vi.spyOn(h.adapter, 'subscribe').mockImplementationOnce(async function* (engineSessionId) {
+      for await (const event of subscribe(engineSessionId)) {
+        if (event.type === 'question.requested') {
+          for (const item of event.questions) if (item.id === 'scope') item.secret = true;
+        }
+        yield event;
+      }
+    });
+  }
+
+  async function ask(h: Harness, id: SessionId, prompt = 'ask me') {
+    await send(h, id, prompt);
     for (let i = 0; i < 200; i += 1) {
       const pending = snapshot(h, id).pendingQuestions ?? [];
       if (pending[0]) return pending[0];
@@ -4031,6 +4043,55 @@ describe('SessionManager：向用户提问（0.10.0）', () => {
     await expect(
       h.manager.respondToQuestion({ questionId: 'qst_missing' as never, answers: {} }, cli),
     ).rejects.toMatchObject({ code: 'QUESTION_NOT_FOUND' });
+  });
+
+  it('敏感回答原文只交给引擎，重开存储与重复作答都只返回遮盖后的结局', async () => {
+    const h = setup();
+    secretScope(h);
+    const id = await create(h);
+    const question = await ask(h, id);
+    const respond = h.adapter.respondToQuestion.bind(h.adapter);
+    const received = vi
+      .spyOn(h.adapter, 'respondToQuestion')
+      .mockImplementation((sid, rid, answers) =>
+        // Echo 会把回答写进助手消息，这里只验证引擎收到的参数。
+        respond(sid, rid, { ...answers, scope: [] }),
+      );
+    const result = await h.manager.respondToQuestion(
+      {
+        questionId: question.id,
+        answers: { scope: { answers: ['private-input'] }, targets: { answers: ['Linux'] } },
+      },
+      desktop,
+    );
+    await waitForState(h, id, 'idle');
+    expect(received.mock.calls[0]?.[2]).toEqual({ scope: ['private-input'], targets: ['Linux'] });
+    expect(result.resolution.answers).toEqual({
+      scope: { answers: ['[REDACTED]'] },
+      targets: { answers: ['Linux'] },
+    });
+    expect(
+      await h.manager.respondToQuestion({ questionId: question.id, answers: {} }, cli),
+    ).toEqual(result);
+    const { h: reopened } = restart(h);
+    expect(ofType(reopened, id, 'question.resolved')[0]?.payload).toEqual(result);
+    expect(JSON.stringify(all(reopened, id))).not.toContain('private-input');
+  });
+
+  it('异步提问不能把敏感回答变成一条持久化消息，仍可跳过', async () => {
+    const h = setup();
+    secretScope(h);
+    const id = await create(h);
+    const { id: questionId } = await ask(h, id, 'askasync');
+    await expect(
+      h.manager.respondToQuestion(
+        { questionId, answers: { scope: { answers: ['private-input'] } } },
+        desktop,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+    const result = await h.manager.respondToQuestion({ questionId, answers: {} }, desktop);
+    expect(result.resolution.answers).toEqual({ scope: { answers: [] } });
+    expect(JSON.stringify(all(h, id))).not.toContain('private-input');
   });
 
   it('取消回合时未答的问题以 cancelled（turn_cancelled）结束', async () => {
