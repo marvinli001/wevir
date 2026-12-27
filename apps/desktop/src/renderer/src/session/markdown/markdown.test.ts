@@ -50,6 +50,18 @@ describe('renderMarkdownHtml', () => {
     expect(html).not.toContain('style=');
   });
 
+  it('聊天、文件与流式渲染都把表格和横向滚动区放在同一个块内，复制控件不进表格', () => {
+    const text = '| a | b |\n|---|---|\n| 1 | 2 |\n';
+    const blocks = createStreamingMarkdownRenderer().render(text);
+    expect(blocks).toHaveLength(1);
+    for (const html of [renderMarkdownHtml(text), renderDocumentHtml(text), blocks[0]?.__html]) {
+      expect(html).toMatch(
+        /^<div class="md-table"><div class="md-scroll"><table>[\s\S]*<\/table>\s*<\/div><\/div>$/,
+      );
+      expect(html).not.toContain('<button');
+    }
+  });
+
   it('聊天支持两种公式分隔符，行内代码与代码块保持源码', () => {
     const html = renderMarkdownHtml(
       [

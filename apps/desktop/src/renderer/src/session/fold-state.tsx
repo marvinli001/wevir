@@ -8,7 +8,9 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from 'react';
 
@@ -51,6 +53,9 @@ interface FoldScope {
 
 const FoldContext = createContext<FoldScope | undefined>(undefined);
 
+/** 整段退出时内部保留上一帧的开合状态，避免多层同时收缩。存储仍立即更新。 */
+export const FreezeFolds = createContext(false);
+
 export function FoldScopeProvider({
   sessionId,
   onToggle,
@@ -74,7 +79,13 @@ export function useFold(key: string, defaultOpen: boolean): [boolean, (open: boo
   const sessionId = useContext(FoldContext)?.sessionId ?? '';
   const stored = useSyncExternalStore(subscribe, () => sessions.get(sessionId)?.get(key));
   const setOpen = useCallback((open: boolean) => setFolds([key], open), [setFolds, key]);
-  return [stored ?? defaultOpen, setOpen];
+  const frozen = useContext(FreezeFolds);
+  const open = stored ?? defaultOpen;
+  const last = useRef(open);
+  useLayoutEffect(() => {
+    if (!frozen) last.current = open;
+  }, [frozen, open]);
+  return [frozen ? last.current : open, setOpen];
 }
 
 export function useAllOpen(keys: readonly string[]): boolean {

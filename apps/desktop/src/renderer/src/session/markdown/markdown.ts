@@ -11,7 +11,7 @@
 // 链接是文件链接，点开在文件窗格里。文件窗格另用 markdown-document.ts，显示会话目录里的图片。
 
 import DOMPurify from 'dompurify';
-import { Marked, type RendererObject, type Token } from 'marked';
+import { Marked, Renderer, type RendererObject, type Token } from 'marked';
 import { parseFileHref } from '@/files/file-path';
 import { t } from '@/i18n';
 import { sessionHrefId } from '@/session/session-link-model';
@@ -126,6 +126,10 @@ function mermaidBlockHtml(text: string): string {
 }
 
 export const renderer: RendererObject<string, string> = {
+  table(token) {
+    const table = Renderer.prototype.table.call(this, token);
+    return `<div class="md-table"><div class="md-scroll">${table}</div></div>`;
+  },
   code({ text, lang }) {
     if (codeLanguage(lang) === 'mermaid') return mermaidBlockHtml(text);
     return codeBlockHtml(text, lang);

@@ -23,7 +23,7 @@ import { RepliesTo } from './citation';
 import { CopyButton } from './copy-button';
 import { Elapsed } from './elapsed';
 import { FilePreviewBlock } from './file-preview';
-import { useAllOpen, useFold, useFoldSetter } from './fold-state';
+import { FreezeFolds, useAllOpen, useFold, useFoldSetter } from './fold-state';
 import { AWAITING_PILL, LiveIndicator, type LiveState, TurnOrb } from './live-indicator';
 import { BranchButton, useMessageActions } from './message-actions';
 import {
@@ -264,13 +264,15 @@ export const TurnView = memo(
                         fromOpen={justFolded}
                         flow
                       >
-                        <StreamItemView
-                          item={item}
-                          tail={index === items.length - 1}
-                          turnActive={turnActive}
-                          {...(message === last && live && { live })}
-                          {...(fold.startedAt !== undefined && { startedAt: fold.startedAt })}
-                        />
+                        <FreezeFolds value={folded && !kept}>
+                          <StreamItemView
+                            item={item}
+                            tail={index === items.length - 1}
+                            turnActive={turnActive}
+                            {...(message === last && live && { live })}
+                            {...(fold.startedAt !== undefined && { startedAt: fold.startedAt })}
+                          />
+                        </FreezeFolds>
                       </Collapse>
                     ))}
                   </div>
@@ -280,7 +282,9 @@ export const TurnView = memo(
           </div>
           {todos && (
             <Collapse open={!folded} fromOpen={justFolded} flow>
-              <TurnTodoCard todos={todos} running={runningSubagents} />
+              <FreezeFolds value={folded}>
+                <TurnTodoCard todos={todos} running={runningSubagents} />
+              </FreezeFolds>
             </Collapse>
           )}
           {steers.map((message) => (
@@ -388,13 +392,10 @@ function TurnHeader({
   const detailsOpen = useAllOpen(processKeys);
   const allOpen = open && detailsOpen;
   const toggleAll = (button: HTMLElement) => {
-    const turn = button.closest<HTMLElement>('[data-turn]');
     const scroll = button.closest<HTMLElement>('[data-message-scroll]');
     const top = button.getBoundingClientRect().top;
-    if (turn && processKeys.length >= 2) turn.dataset.collapseSnap = '';
     setFolds([turnKey, ...processKeys], !allOpen);
     requestAnimationFrame(() => {
-      if (turn) delete turn.dataset.collapseSnap;
       if (scroll && button.isConnected)
         scroll.scrollTop += button.getBoundingClientRect().top - top;
     });

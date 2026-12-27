@@ -10,7 +10,7 @@
     overflow-wrap: anywhere;
   }
 
-  .markdown :where(p, ul, ol, blockquote, pre, table, .md-code, h1, h2, h3, h4, h5, h6, hr) {
+  .markdown :where(p, ul, ol, blockquote, pre, .md-table, .md-code, h1, h2, h3, h4, h5, h6, hr) {
     margin-block: 0.75em;
   }
 
@@ -195,6 +195,24 @@
     padding: 0.1em 0.35em;
   }
 
+  .markdown .md-table {
+    position: relative;
+  }
+
+  .markdown .md-table-copy {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    z-index: var(--layer-sticky);
+    display: flex;
+    color: var(--foreground);
+    user-select: none;
+  }
+
+  .markdown .md-table:not(:hover, :focus-within) .md-table-copy button:not([aria-expanded="true"]) {
+    color: var(--muted-foreground);
+  }
+
   .markdown table {
     display: table;
     width: 100%;
@@ -218,6 +236,10 @@
     font-weight: 600;
   }
 
+  .markdown th:last-child {
+    padding-right: 2rem;
+  }
+
   .markdown :where(th, td)[align="center"] {
     text-align: center;
   }
@@ -226,7 +248,7 @@
     text-align: right;
   }
 
-  /* 代码块、Mermaid 与块级公式共用的横向滚动容器。 */
+  /* 表格、代码块、Mermaid 与块级公式共用的横向滚动容器。 */
   .markdown .md-scroll {
     max-width: 100%;
     overflow-x: auto;

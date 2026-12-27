@@ -79,6 +79,21 @@ function renderPng(table: HTMLTableElement) {
 }
 function TableCopy({ table }: { table: HTMLTableElement }) {
   const [status, setStatus] = useState('');
+  // 不需要横向滚动时让表头继续相对消息流或文件窗格吸顶。
+  useEffect(() => {
+    const viewport = table.parentElement;
+    if (!viewport) return;
+    const observer = new ResizeObserver(() => {
+      viewport.classList.toggle('md-scroll', table.offsetWidth > viewport.clientWidth);
+    });
+    observer.observe(table);
+    observer.observe(viewport);
+    return () => {
+      observer.disconnect();
+      viewport.classList.add('md-scroll');
+    };
+  }, [table]);
+
   async function copy(format: string) {
     const rows = Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.innerText));
     const plain = serializeTable(rows, format);
@@ -102,11 +117,11 @@ function TableCopy({ table }: { table: HTMLTableElement }) {
     <Popover onOpenChange={() => setStatus('')}>
       <PopoverTrigger
         aria-label={t('markdown.copyCode')}
-        className="ml-auto block rounded p-1 hover:bg-muted"
+        className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-background/95 transition-colors hover:bg-background focus-visible:focus-ring"
       >
         <Copy className="size-3.5" />
       </PopoverTrigger>
-      <PopoverContent className="flex w-auto flex-col p-1 text-xs">
+      <PopoverContent align="end" className="flex w-auto flex-col p-1 text-xs">
         {['Markdown', 'CSV', 'TSV', 'HTML', 'Chat', 'PNG'].map((f) => (
           <button
             key={f}
@@ -183,26 +198,32 @@ export function MarkdownExtras({
   root: RefObject<HTMLDivElement | null>;
   version: unknown;
 }) {
-  const [items, setItems] = useState<{ slot: HTMLElement; node: Element }[]>([]);
+  const [items, setItems] = useState<{ slot: HTMLElement; node: Element }[]>();
   useEffect(() => {
-    if (!version || !root.current) return;
+    if (!version || !root.current) {
+      setItems(undefined);
+      return;
+    }
     const items = Array.from(
       root.current.querySelectorAll(
         platformApi().previewHtml ? 'table, pre code.language-html' : 'table',
       ),
       (node) => {
         const slot = document.createElement('div');
-        if (node instanceof HTMLTableElement) node.after(slot);
-        else node.closest('[data-code-block]')?.querySelector('.md-code-header')?.append(slot);
+        if (node instanceof HTMLTableElement) {
+          slot.className = 'md-table-copy';
+          slot.dataset.noQuote = '';
+          node.closest('.md-table')?.append(slot);
+        } else node.closest('[data-code-block]')?.querySelector('.md-code-header')?.append(slot);
         return { slot, node };
       },
     );
-    if (items.length) setItems(items);
+    setItems(items.length ? items : undefined);
     return () => {
       for (const { slot } of items) slot.remove();
     };
   }, [root, version]);
-  return items.map(({ node, slot }) =>
+  return items?.map(({ node, slot }) =>
     createPortal(
       node instanceof HTMLTableElement ? <TableCopy table={node} /> : <HtmlPreview code={node} />,
       slot,
