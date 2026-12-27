@@ -8,7 +8,12 @@ import { rm } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { CAPTURE_TIMEOUT_MS, captureBlocker, captureCheckpoint } from './checkpoints.js';
 import { GitError, type RepoInfo, repoInfo, runGit, safeConfig } from './git-diff.js';
-import { type CreatedWorktree, createWorktree, restoreSnapshot } from './git-worktree.js';
+import {
+  type CreatedWorktree,
+  createWorktree,
+  hasGitOperation,
+  restoreSnapshot,
+} from './git-worktree.js';
 
 export const MOVE_REF_PREFIX = 'refs/wevir/move';
 /** 一次移动里每条 git 命令的时限。 */
@@ -66,6 +71,9 @@ async function topOf(dir: string, label: string): Promise<RepoInfo> {
   const top = inner.toplevel === inner.cwd ? inner : await repoInfo(inner.toplevel);
   if (top === undefined) throw new MoveError('params', `${label} is not in a git repository`);
   if (top.head === undefined) throw new MoveError('params', `${label} has no commits yet`);
+  if (await hasGitOperation(top.cwd, top.config).catch(() => true)) {
+    throw new MoveError('state', `cannot rule out a Git operation in progress in ${label}`);
+  }
   return top;
 }
 

@@ -414,6 +414,55 @@ describe('session.archive 的 worktree 快照', () => {
     return { dir, workspace, session, sessionId: session.id as SessionId, worktree };
   }
 
+  it('空拣选暂停时即使状态干净也保留目录，恢复后仍能执行 cherry-pick --skip', async () => {
+    const h = await setup();
+    const { dir, sessionId, worktree } = await worktreeSession(h);
+    const root = worktree.path;
+    for (const cwd of [dir, root]) {
+      writeFileSync(join(cwd, 'a.txt'), 'changed\n');
+      git(cwd, 'commit', '-qam', cwd === dir ? 'main change' : 'same change');
+    }
+    expect(() => git(root, 'cherry-pick', 'main')).toThrow();
+    expect(git(root, 'status', '--porcelain')).toBe('');
+    expect(git(root, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD')).toBe(
+      git(dir, 'rev-parse', 'HEAD'),
+    );
+    expect((await h.archive(sessionId)).worktrees?.[0]).toMatchObject({
+      status: 'kept',
+      reason: 'git_operation_in_progress',
+    });
+    expect(git(dir, 'for-each-ref', 'refs/wevir/worktree-archive/')).toBe('');
+    await expect(h.methods['session.delete']({ sessionId }, context)).rejects.toMatchObject({
+      code: 'RESOURCE_IN_USE',
+    });
+    await h.methods['session.archive']({ sessionId, archived: false }, context);
+    git(root, 'cherry-pick', '--skip');
+    expect((await h.archive(sessionId)).worktrees?.[0]?.status).toBe('archived');
+  });
+
+  it('工作树内子模块的变基状态也不能被快照覆盖', async () => {
+    const h = await setup();
+    const { sessionId, worktree } = await worktreeSession(h);
+    const source = await h.project('source');
+    const root = worktree.path;
+    git(
+      root,
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '-q',
+      source.dir,
+      'nested/lib',
+    );
+    git(root, 'commit', '-qm', 'add lib');
+    const gitDir = git(join(root, 'nested/lib'), 'rev-parse', '--absolute-git-dir').trim();
+    mkdirSync(join(gitDir, 'rebase-merge'));
+    expect(git(root, 'status', '--porcelain')).toBe('');
+    expect((await h.archive(sessionId)).worktrees?.[0]?.status).toBe('kept');
+    expect(existsSync(join(gitDir, 'rebase-merge'))).toBe(true);
+  });
+
   it('归档时打快照、删目录、留分支；取消归档时在原路径重开，改动与未跟踪文件放回，被忽略的不在', async () => {
     const h = await setup();
     const { dir, workspace, sessionId, worktree } = await worktreeSession(h);

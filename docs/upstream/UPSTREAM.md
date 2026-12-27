@@ -483,6 +483,7 @@ iOS 模拟器的 helper（2026-10-24）移植自 facebook/idb，MIT，`Copyright
 | `packages/adapter-antigravity/src/antigravity-adapter.ts` | T3 Code `apps/server/src/provider/AntigravityProvider.ts`（`rememberThinkingLevels`） | `dde7b49df1639f54178498c957967540ef361811`（#51384） | MIT | 改写（2026-12-20）：会话里选过非默认模型后，把它报的思考档位记进模型列表，不必再逐个探测 |
 | `packages/adapter-copilot/src/tool-display.ts` | T3 Code `packages/provider-acp-registry/src/server/copilotAcp.ts`（搜索工具表） | `78289b253a1248d57201ef14d4927acb95bb7f76`（#38512） | MIT | 改写（2026-12-20）：`rg` 也归为文件搜索 |
 | `packages/adapter-copilot/src/copilot-adapter.ts`、`engine.ts`、`tool-display.ts` | T3 Code `packages/provider-acp-registry/src/server/copilotAcp.ts`（`tool.execution_start` 身份表） | `73e62fcecc5e07de840e2b03a8efd9c45cbe52cf`（#38349） | MIT | 改写（2026-12-20）：订阅 `tool.execution_start`，MCP 调用按 server/tool 展示，glob/grep 归为文件搜索 |
+| `packages/host/src/git-worktree.ts` | T3 Code `apps/server/src/storageCleanup.ts` | `ce5fb0428fe97b7a1579f384f356981081cc2e67`（#65736） | MIT | 改写：在归档、移动与删除前检查工作树的 Git 操作，按索引递归检查已检出的子模块 |
 
 ### 4.1 其他第三方来源的文件
 

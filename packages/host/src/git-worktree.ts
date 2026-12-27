@@ -1,11 +1,17 @@
+// SPDX-License-Identifier: MIT
+// Git 操作保护参考 pingdotgg/t3code apps/server/src/storageCleanup.ts
+// ce5fb0428fe97b7a1579f384f356981081cc2e67，Copyright (c) 2026 T3 Tools Inc.
+// 修改：按工作树的私有 git 目录和索引中的子模块检查，供归档、删除与移动共用。
+//
 // 环境会话的 worktree（0.15.0，U22.1，domain-model §3.10）：在工作区所在的 git 仓库里新开一个 worktree 与分支，会话用其中对应
 // 工作区的目录。不在不受信任的仓库里执行仓库配置里的命令（钩子照样会跑：post-checkout 是仓库自己的，git 不提供关掉的开关，
 // 用 core.hooksPath 指向空目录绕开）。
 
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
+import { readdir, realpath } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
-import { gitBinary, runGit, safeConfig } from './git-diff.js';
+import { gitBinary, isSafeRelativePath, runGit, safeConfig } from './git-diff.js';
 import { removeTree, removeTreeSync } from './remove-tree.js';
 
 const TIMEOUT_MS = 30_000;
@@ -110,14 +116,61 @@ export async function removeWorktree(created: CreatedWorktree, dir: string): Pro
 // ── 删除会话时的 worktree（0.43.0，domain-model §3.20）──────────────────────────
 // 这些命令跑在 Host 开的 worktree 与它的原仓库里，照 git-diff.ts 屏蔽仓库配置里会执行命令的设置（过滤器、钩子、fsmonitor）。
 
+// 空拣选或自动暂存时 status 也可能干净，文件快照无法恢复 Git 的操作状态。
+const OPERATION_MARKERS = new Set([
+  'rebase-merge',
+  'rebase-apply',
+  'MERGE_HEAD',
+  'MERGE_AUTOSTASH',
+  'CHERRY_PICK_HEAD',
+  'REVERT_HEAD',
+  'sequencer',
+  'BISECT_LOG',
+  'index.lock',
+]);
+
+export async function hasGitOperation(root: string, config: readonly string[]): Promise<boolean> {
+  const { stdout } = await runGit(root, [
+    ...config,
+    'rev-parse',
+    '--absolute-git-dir',
+    '--show-ref-format',
+  ]);
+  const [gitDir, format] = stdout.toString('utf8').trimEnd().split(/\r?\n/);
+  if (!gitDir) return true;
+  const entries = await readdir(gitDir);
+  if (entries.some((name) => OPERATION_MARKERS.has(name))) return true;
+  if (format === 'reftable') {
+    for (const ref of ['CHERRY_PICK_HEAD', 'REVERT_HEAD', 'MERGE_AUTOSTASH']) {
+      const result = await runGit(root, [...config, 'show-ref', '--exists', ref], {
+        okCodes: [0, 2],
+      });
+      if (result.code === 0) return true;
+    }
+  }
+  if (!entries.includes('modules') && !existsSync(join(root, '.gitmodules'))) return false;
+  const index = await runGit(root, [...config, 'ls-files', '--stage', '-z']);
+  for (const entry of index.stdout.toString('utf8').split('\0')) {
+    if (!entry.startsWith('160000 ')) continue;
+    const path = entry.slice(entry.indexOf('\t') + 1);
+    if (!isSafeRelativePath(path)) return true;
+    const child = join(root, path);
+    if (!existsSync(join(child, '.git'))) continue;
+    if ((await realpath(child)) !== child) return true;
+    if (await hasGitOperation(child, await safeConfig(child))) return true;
+  }
+  return false;
+}
+
 /**
- * worktree 有没有没提交的改动：跟踪文件的修改或没被忽略的未跟踪文件（`git status --porcelain` 不空）。目录不在时 `missing`；
+ * worktree 有没有进行中的操作、跟踪文件的修改或没被忽略的未跟踪文件。目录不在时 `missing`；
  * git 读不了（原仓库没了、不是 worktree）时也算有改动，要 `force` 才删。
  */
 export async function worktreeState(root: string): Promise<'clean' | 'dirty' | 'missing'> {
   if (!existsSync(root)) return 'missing';
   try {
     const config = await safeConfig(root);
+    if (await hasGitOperation(root, config)) return 'dirty';
     const status = await runGit(
       root,
       [

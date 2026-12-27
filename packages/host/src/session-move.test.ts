@@ -120,6 +120,17 @@ async function setup(options: { relocatable?: boolean } = {}) {
 }
 
 describe('session.move', () => {
+  it('原处或目标有未结束的 Git 操作时拒绝移动', async () => {
+    const h = await setup();
+    git(h.dir, 'bisect', 'start');
+    await expect(h.move('worktree')).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    git(h.dir, 'bisect', 'reset');
+    await h.move('worktree');
+    mkdirSync(join(h.dir, '.git', 'sequencer'));
+    await expect(h.move('local')).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    expect(existsSync(join(h.dir, '.git', 'sequencer'))).toBe(true);
+  });
+
   it('移进 worktree：改动与未跟踪文件跟着走，原处回到 HEAD（被忽略的留着）；换不了目录的引擎新开引擎会话、交摘要', async () => {
     const h = await setup();
     await h.send('hello');

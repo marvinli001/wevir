@@ -1401,7 +1401,8 @@ export const SessionArchiveParamsSchema = z.object({
 
 /**
  * 归档、恢复 worktree 的原因（0.81.0，开放字符串）：`sparse_checkout`、`too_many_untracked`、`untracked_too_large`（打不了快照，
- * 目录留着）、`not_a_repository`、`no_commits`、`repository_missing`（原仓库不在）、`snapshot_missing`、`branch_checked_out`（分支在别的
+ * 目录留着）、`git_operation_in_progress`（含子模块）、`not_a_repository`、`no_commits`、`repository_missing`（原仓库不在）、
+ * `snapshot_missing`、`branch_checked_out`（分支在别的
  * worktree 检出）、`branch_moved`（分支之后有了新提交，只检出分支，快照留在 `ref` 上）、`path_exists`（目录已经在）、`git_error`。
  */
 export const WorktreeArchiveReasonSchema = z.string().min(1);

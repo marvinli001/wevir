@@ -10,7 +10,7 @@ import { basename, join } from 'node:path';
 import type { SessionWorktreeArchive, WorktreeArchiveReason } from '@wevir/protocol';
 import { CAPTURE_TIMEOUT_MS, captureBlocker, captureCheckpoint } from './checkpoints.js';
 import { GitError, repoInfo, runGit, safeConfig } from './git-diff.js';
-import { restoreSnapshot } from './git-worktree.js';
+import { hasGitOperation, restoreSnapshot } from './git-worktree.js';
 import { removeTree } from './remove-tree.js';
 
 export const WORKTREE_ARCHIVE_REF_PREFIX = 'refs/wevir/worktree-archive';
@@ -192,6 +192,7 @@ async function archiveOne(
   if (commonDir === undefined) return keep('repository_missing');
   const signal = AbortSignal.timeout(WORKTREE_ARCHIVE_TIMEOUT_MS);
   try {
+    if (await hasGitOperation(repo.cwd, repo.config)) return keep('git_operation_in_progress');
     const blocker = await captureBlocker(repo, AbortSignal.timeout(CAPTURE_TIMEOUT_MS));
     if (blocker !== undefined) return keep(blocker as WorktreeArchiveReason);
     const ref = archiveRef(sessionId, worktree.root, fallback);
