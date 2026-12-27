@@ -12,7 +12,7 @@
  *     <目录> 下每个子目录是一个平台（`darwin-arm64`、`darwin-x64`、`win32-x64`、`linux-x64`、`linux-arm64`，与 src/main/updates/feed.ts 的
  *     `<平台>-<架构>` 一致），里面是 electron-builder 的产物与签过名的清单（`<清单>.sig`，update-signing.ts sign）。
  *     上传到每条线路的 `desktop/<平台>-<架构>/`（GitHub 线路是 tag `desktop-updates` 的 Release，见 githubAssetName）：
- *       1. 安装包与 blockmap 传到所有线路；全球线路最先传，经 CDN 逐个下载核对，与本地一致才往下走（waitForCdn），
+ *       1. 安装包与 blockmap 传到所有线路；全球线路最先传，经 CDN 并行下载核对，与本地一致才往下走（waitForCdn），
  *          再等 CDN_SETTLE_MS 让其他地区的存储副本跟上，这段时间里传其余线路（uploadInstallers）；S3 线路一次同时传
  *          几个文件，每次尝试按文件大小限时，挂住就杀掉重传（uploadTimeoutMs）；
  *       2. 都成功后核对每条线路上同通道的现有清单，版本不比这次低就整个停下（只许更高的版本覆盖）；
@@ -799,7 +799,7 @@ export interface CdnCheck {
 }
 
 /**
- * 逐个清缓存、经 CDN 下载并核对，直到内容与本地一致；超过 `timeoutMs` 还对不上就抛错（这次发布停在写清单之前）。
+ * 每个文件先清缓存，再经 CDN 下载并核对，直到内容与本地一致；超过 `timeoutMs` 还对不上就抛错（这次发布停在写清单之前）。
  * 每次先清再取，CDN 就会重新回源，而不是一直给出第一次回源时缓存下来的半截或旧内容。
  */
 export async function waitForCdn(
@@ -808,7 +808,7 @@ export async function waitForCdn(
   timeoutMs = CDN_CHECK_TIMEOUT_MS,
 ): Promise<void> {
   const deadline = check.now() + timeoutMs;
-  for (const { url, expected } of files) {
+  await forEachLimit(files, 3, async ({ url, expected }) => {
     for (let attempt = 1; ; attempt++) {
       await check.purge(url);
       let problem: string;
@@ -833,7 +833,7 @@ export async function waitForCdn(
       check.log(`[global] ${url}: ${problem}; retrying`);
       await check.sleep(CDN_RETRY_MS);
     }
-  }
+  });
 }
 
 function bunnyCheck(apiKey: string): CdnCheck {

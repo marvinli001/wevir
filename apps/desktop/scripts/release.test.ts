@@ -248,6 +248,23 @@ describe('waitForCdn', () => {
     expect(cdn.elapsed()).toBe(0);
   });
 
+  it('最多并行核对三个文件，每个文件都先清缓存', async () => {
+    const { check, purged, lines } = fakeCdn({});
+    let active = 0;
+    let peak = 0;
+    check.fetchDigest = async (url) => {
+      expect(purged).toContain(url);
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return good;
+    };
+    const files = ['a', 'b', 'c', 'd'].map((url) => ({ url, expected: good }));
+    await waitForCdn(files, check);
+    expect(peak).toBe(3);
+    expect(lines).toHaveLength(files.length);
+  });
+
   it('半截、内容不同或请求失败时清缓存重取，直到一致', async () => {
     const cdn = fakeCdn({
       a: [{ size: 7, sha512: 'x' }, { size: 10, sha512: 'old' }, new Error('HTTP 404'), good],
