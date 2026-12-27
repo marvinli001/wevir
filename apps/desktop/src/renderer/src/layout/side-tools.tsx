@@ -3,9 +3,11 @@ import { Bell, Columns2, ExternalLink, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router';
+import { COMPACT_ICON, COMPACT_ITEM } from '@/components/compact-menu';
 import { ErrorNote } from '@/components/error-note';
 import {
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
@@ -100,39 +102,46 @@ export function ReminderList() {
 export function ExtraActions({ session: s }: { session: Session }) {
   const panes = usePanes();
   const { sessionId } = useParams();
+  const { openWindow } = platformApi();
+  const otherSession = s.id !== sessionId;
+  if (!otherSession && !openWindow) return null;
   return (
     <>
-      {panes && s.id !== sessionId && (
+      {panes && otherSession && (
         <ContextMenuItem
+          className={COMPACT_ITEM}
           onClick={() =>
             panes.open({ kind: 'session', params: { sessionId: s.id, label: s.title } })
           }
         >
-          <Columns2 />
+          <Columns2 className={COMPACT_ICON} />
           {t('desk.split')}
         </ContextMenuItem>
       )}
-      {platformApi().openWindow && (
+      {openWindow && (
         <ContextMenuItem
-          onClick={() => void platformApi().openWindow?.(paths.session(s.workspaceId, s.id))}
+          className={COMPACT_ITEM}
+          onClick={() => void openWindow(paths.session(s.workspaceId, s.id))}
         >
-          <ExternalLink />
+          <ExternalLink className={COMPACT_ICON} />
           {t('desk.pop')}
         </ContextMenuItem>
       )}
-      {sessionId !== s.id && (
+      {otherSession && (
         <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <Bell />
+          <ContextMenuSubTrigger className={COMPACT_ITEM}>
+            <Bell className={COMPACT_ICON} />
             {t('desk.snooze')}
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
+          <ContextMenuSubContent className="min-w-40">
             <ContextMenuItem
+              className={COMPACT_ITEM}
               onClick={() => reminders.set((old) => ({ ...old, [s.id]: Date.now() + 3600000 }))}
             >
               1 h
             </ContextMenuItem>
             <ContextMenuItem
+              className={COMPACT_ITEM}
               onClick={() => {
                 const due = new Date();
                 due.setDate(due.getDate() + 1);
@@ -145,6 +154,7 @@ export function ExtraActions({ session: s }: { session: Session }) {
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}
+      <ContextMenuSeparator />
     </>
   );
 }

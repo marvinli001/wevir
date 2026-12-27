@@ -1,4 +1,9 @@
-import { type ProviderModel, type ProviderProfile, resolveProviderModels } from '@wevir/protocol';
+import {
+  type AccountState,
+  type ProviderModel,
+  type ProviderProfile,
+  resolveProviderModels,
+} from '@wevir/protocol';
 import { cn } from 'cn';
 import {
   Check,
@@ -294,6 +299,76 @@ export function ModelPicker({
   );
 }
 
+export function modelGroups(
+  providers: readonly ProviderProfile[],
+  accounts: readonly AccountState[] | undefined,
+  needle = '',
+) {
+  return providers
+    .map((provider) => {
+      const source = sourceOf(provider);
+      // 同一来源的多个账号（0.63.0）：组头写账号的角标与邮箱；没设标签的添加的账号组名带序号（“Claude 2”）。
+      const account = accountOfProvider(provider, accounts);
+      const label = !source
+        ? provider.displayName
+        : account?.label !== undefined
+          ? t(source.name)
+          : sourceTitle(provider, accounts, t(source.name));
+      const email = hasSiblingAccounts(provider, accounts) ? account?.email : undefined;
+      const models = modelsOf(provider).filter(
+        (model) =>
+          needle === '' ||
+          modelName(model, model.id).toLowerCase().includes(needle) ||
+          model.id.toLowerCase().includes(needle) ||
+          label.toLowerCase().includes(needle) ||
+          (account?.label?.toLowerCase().includes(needle) ?? false) ||
+          (email?.toLowerCase().includes(needle) ?? false),
+      );
+      return { provider, source, label, badge: account?.label, email, models };
+    })
+    .filter((group) => group.models.length > 0);
+}
+
+export function ModelGroupHeader({
+  group: { provider, source, label, badge, email },
+  locked,
+  exhausted,
+}: {
+  group: ReturnType<typeof modelGroups>[number];
+  locked?: boolean;
+  exhausted?: boolean | undefined;
+}) {
+  return (
+    <h3 className="flex items-center gap-1.5 px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
+      <ProviderLogo
+        logo={source?.logo ?? providerLogo(provider)}
+        fallback={label}
+        className={cn('size-3.5', locked && 'opacity-50')}
+      />
+      <span className={cn('min-w-0 truncate', email !== undefined && 'shrink-0')}>{label}</span>
+      <AccountBadge label={badge} size="sm" />
+      {email !== undefined && (
+        <span className="min-w-0 truncate text-muted-foreground/80" data-account-email>
+          {email}
+        </span>
+      )}
+      {exhausted && (
+        <span className="ml-auto shrink-0 text-2xs leading-4" data-exhausted>
+          {t('model.picker.exhausted')}
+        </span>
+      )}
+      <span
+        className={cn(
+          'shrink-0 rounded-sm border border-border px-1 text-2xs leading-4 tracking-wide',
+          !exhausted && 'ml-auto',
+        )}
+      >
+        {t(source ? 'model.picker.subscription' : 'model.picker.api')}
+      </span>
+    </h3>
+  );
+}
+
 /**
  * 模型列表（0.19.0 起混合全部来源）：顶上是搜索；按 Provider 分组，订阅来源在前、组头写软件名与“订阅”，每行左边是软件标志；
  * API 的组头是服务的标志与“API”，每行按型号识别厂商。已有会话里不能接力过去的来源（`locked`）置灰。额度用完的卡片（0.143.0）也用它：
@@ -317,29 +392,7 @@ export function ModelList({
   const [query, setQuery] = useState('');
   const accounts = useAccounts();
   const needle = query.trim().toLowerCase();
-  const groups = providers
-    .map((provider) => {
-      const source = sourceOf(provider);
-      // 同一来源的多个账号（0.63.0）：组头写账号的角标与邮箱；没设标签的添加的账号组名带序号（“Claude 2”）。
-      const account = accountOfProvider(provider, accounts);
-      const label = !source
-        ? provider.displayName
-        : account?.label !== undefined
-          ? t(source.name)
-          : sourceTitle(provider, accounts, t(source.name));
-      const email = hasSiblingAccounts(provider, accounts) ? account?.email : undefined;
-      const models = modelsOf(provider).filter(
-        (model) =>
-          needle === '' ||
-          modelName(model, model.id).toLowerCase().includes(needle) ||
-          model.id.toLowerCase().includes(needle) ||
-          label.toLowerCase().includes(needle) ||
-          (account?.label?.toLowerCase().includes(needle) ?? false) ||
-          (email?.toLowerCase().includes(needle) ?? false),
-      );
-      return { provider, source, label, badge: account?.label, email, models };
-    })
-    .filter((group) => group.models.length > 0);
+  const groups = modelGroups(providers, accounts, needle);
 
   return (
     <div className="flex max-h-[26rem] flex-col animate-in duration-150 fade-in slide-in-from-right-2">
@@ -373,7 +426,8 @@ export function ModelList({
             {t('model.picker.empty')}
           </p>
         )}
-        {groups.map(({ provider, source, label, badge, email, models }) => {
+        {groups.map((group) => {
+          const { provider, source, models } = group;
           const locked = isLocked(provider);
           return (
             <section
@@ -382,35 +436,11 @@ export function ModelList({
               data-provider-group={provider.id}
               data-source={source?.kind ?? 'api'}
             >
-              <h3 className="flex items-center gap-1.5 px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
-                <ProviderLogo
-                  logo={source?.logo ?? providerLogo(provider)}
-                  fallback={label}
-                  className={cn('size-3.5', locked && 'opacity-50')}
-                />
-                <span className={cn('min-w-0 truncate', email !== undefined && 'shrink-0')}>
-                  {label}
-                </span>
-                <AccountBadge label={badge} size="sm" />
-                {email !== undefined && (
-                  <span className="min-w-0 truncate text-muted-foreground/80" data-account-email>
-                    {email}
-                  </span>
-                )}
-                {exhausted?.has(provider.id) === true && (
-                  <span className="ml-auto shrink-0 text-2xs leading-4" data-exhausted>
-                    {t('model.picker.exhausted')}
-                  </span>
-                )}
-                <span
-                  className={cn(
-                    'shrink-0 rounded-sm border border-border px-1 text-2xs leading-4 tracking-wide',
-                    exhausted?.has(provider.id) !== true && 'ml-auto',
-                  )}
-                >
-                  {t(source ? 'model.picker.subscription' : 'model.picker.api')}
-                </span>
-              </h3>
+              <ModelGroupHeader
+                group={group}
+                locked={locked}
+                exhausted={exhausted?.has(provider.id)}
+              />
               <ul>
                 {models.map((model) => {
                   const selected = provider.id === value.providerId && model.id === value.modelId;

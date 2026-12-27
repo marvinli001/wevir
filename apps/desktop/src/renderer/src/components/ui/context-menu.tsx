@@ -30,7 +30,12 @@ function ContextMenuContent({
 }: ContextMenuPrimitive.Popup.Props & { children?: React.ReactNode }) {
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner className={menu.positioner}>
+      <ContextMenuPrimitive.Positioner
+        className={menu.positioner}
+        side="inline-end"
+        collisionPadding={8}
+        collisionAvoidance={{ side: 'flip', align: 'shift' }}
+      >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
           className={withClasses(cn(menu.popup, styles.menu), className)}

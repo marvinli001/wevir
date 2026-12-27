@@ -3,7 +3,7 @@
 @layer components {
   .menu {
     min-width: min(13rem, var(--available-width));
-    max-height: min(300px, var(--available-height));
+    max-height: var(--available-height);
     padding: 5px;
     width: max-content;
   }

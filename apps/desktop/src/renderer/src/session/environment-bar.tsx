@@ -103,7 +103,7 @@ export function EnvironmentBar({
         </span>
       )}
       {workspace && worktree.supported && !worktree.unavailable && (
-        <WorktreeStart id={workspace.id} local={() => worktree.choose(false)} />
+        <WorktreeStart className={ITEM} id={workspace.id} local={() => worktree.choose(false)} />
       )}
       <span className="flex-1" />
       <EnvironmentSettings rootPath={workspace?.rootPath} />

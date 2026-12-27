@@ -2,26 +2,39 @@ import type { WevirClient } from '@wevir/client-sdk';
 import type { Session, TerminalId, WorkspaceId } from '@wevir/protocol';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import parallelModels from '@/assets/parallel-models.svg';
 import { ErrorNote } from '@/components/error-note';
+import { ProviderLogo } from '@/components/provider-logo';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { isPickable } from '@/data/sources';
+import { isPickable, pickerOrder } from '@/data/sources';
 import { useAccounts, useWorkbenchProviders, useWorkbenchStore } from '@/data/workbench-data';
 import { describe, useCan, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { createStore } from '@/lib/store';
 import { platformApi } from '@/platform/platform';
 import { paths } from '@/routes/paths';
+import { modelLogo } from '@/settings/model-logo';
 import { currentComposerScope } from './composer-drafts';
-import { type ModelChoice, modelsOf } from './model-picker';
+import { type ModelChoice, ModelGroupHeader, modelGroups, modelsOf } from './model-picker';
 
 export const alternatives = createStore<{ id: WorkspaceId; models: ModelChoice[] } | undefined>(
   undefined,
 );
-export function WorktreeStart({ id, local }: { id: WorkspaceId; local: () => void }) {
+export function WorktreeStart({
+  id,
+  local,
+  className,
+}: {
+  id: WorkspaceId;
+  local: () => void;
+  className: string;
+}) {
   const { client } = useHostConnection();
   const accounts = useAccounts();
-  const providers = useWorkbenchProviders();
+  const providers = useWorkbenchProviders() ?? [];
+  const listed = pickerOrder(providers.filter((provider) => isPickable(provider, accounts)));
   const selected = alternatives.use();
   const models = selected?.id === id ? selected.models : [];
   const [trees, setTrees] = useState<string[]>([]);
@@ -49,11 +62,32 @@ export function WorktreeStart({ id, local }: { id: WorkspaceId; local: () => voi
         );
       }}
     >
-      <PopoverTrigger className="shrink-0 rounded px-2 py-1 text-xs hover:bg-muted">
-        {t('desk.fan')}
-        {models.length ? ` +${models.length}` : ''}
+      <PopoverTrigger render={<Button variant="ghost" size="sm" />} className={className}>
+        {models.length === 0 ? (
+          <img src={parallelModels} alt="" className="size-3.5 shrink-0" />
+        ) : (
+          models.map(({ providerId, modelId }) => {
+            const provider = providers.find((p) => p.id === providerId);
+            const model = provider && modelsOf(provider).find((m) => m.id === modelId);
+            return (
+              <ProviderLogo
+                key={JSON.stringify([providerId, modelId])}
+                logo={modelLogo(provider, model ?? { id: modelId })}
+                fallback={model?.displayName ?? modelId}
+                className="size-3.5"
+              />
+            );
+          })
+        )}
+        <span className="truncate">{t('desk.fan')}</span>
+        {models.length > 0 && <span className="tabular-nums">+{models.length}</span>}
       </PopoverTrigger>
-      <PopoverContent className="max-h-[50vh] w-72 overflow-auto p-2 text-xs">
+      <PopoverContent
+        side="top"
+        sideOffset={6}
+        align="start"
+        className="block max-h-[min(50vh,var(--available-height))] w-72 overflow-y-auto p-1.5 text-xs"
+      >
         {trees.length > 0 && <p className="p-1 font-medium">{t('env.worktree')}</p>}
         {trees.map((path) => (
           <button
@@ -67,20 +101,22 @@ export function WorktreeStart({ id, local }: { id: WorkspaceId; local: () => voi
           </button>
         ))}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <p className="p-1 font-medium">
-          {t('desk.fan')} · {t('worktree.new')}
-        </p>
-        {providers
-          ?.filter((p) => isPickable(p, accounts))
-          .map((p) => (
-            <div key={p.id}>
-              <p className="p-1 text-muted-foreground">{p.displayName}</p>
-              {modelsOf(p).map((m) => {
+        <p className="px-2 py-1 font-medium">{t('worktree.new')}</p>
+        {modelGroups(listed, accounts).map((group) => {
+          const { provider } = group;
+          return (
+            <section key={provider.id} className="pb-1 last:pb-0">
+              <ModelGroupHeader group={group} />
+              {group.models.map((model) => {
                 const same = (item: ModelChoice) =>
-                  item.providerId === p.id && item.modelId === m.id;
+                  item.providerId === provider.id && item.modelId === model.id;
                 const checked = models.some(same);
+                const name = model.displayName ?? model.id;
                 return (
-                  <label className="flex gap-2 rounded p-1 hover:bg-muted" key={m.id}>
+                  <label
+                    className="flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted"
+                    key={model.id}
+                  >
                     <Checkbox
                       checked={checked}
                       disabled={!checked && models.length >= 2}
@@ -89,16 +125,22 @@ export function WorktreeStart({ id, local }: { id: WorkspaceId; local: () => voi
                           id,
                           models: checked
                             ? models.filter((c) => !same(c))
-                            : [...models, { providerId: p.id, modelId: m.id }],
+                            : [...models, { providerId: provider.id, modelId: model.id }],
                         })
                       }
                     />
-                    {m.id}
+                    <ProviderLogo
+                      logo={modelLogo(provider, model)}
+                      fallback={name}
+                      className="size-3.5"
+                    />
+                    <span className="truncate">{name}</span>
                   </label>
                 );
               })}
-            </div>
-          ))}
+            </section>
+          );
+        })}
       </PopoverContent>
     </Popover>
   );
