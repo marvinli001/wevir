@@ -35,6 +35,8 @@ import {
   reportText,
 } from './app-tools.js';
 import { EventStore } from './event-store.js';
+import { startHost } from './host-process.js';
+import { createLogger } from './logger.js';
 import { PluginRegistry } from './plugins.js';
 import { ProcessManager } from './processes.js';
 import { RetroService } from './retro/service.js';
@@ -698,6 +700,56 @@ describe('应用级工具', () => {
   const textOf = (payload: { content: ReadonlyArray<{ type: string; text?: string }> }) =>
     payload.content.map((part) => part.text ?? '').join('');
 
+  it('父会话忙时重启，合并补送已结束的回报，跳过 wait 收到的结果，再重启不重复', async () => {
+    const h = await setup();
+    const parent = await h.create();
+    await h.send(parent, 'ask me');
+    const delegate = async (message: string) => {
+      const child = (await h.call(parent, 'wevir_session_create', { message }))
+        .sessionId as SessionId;
+      await h.settle(child);
+      return child;
+    };
+    const seen = await delegate('read by wait');
+    await h.call(parent, 'wevir_session_wait', { sessionId: seen });
+    const one = await delegate('first result');
+    // 最后一条在 turn.finished 提交后、异步回调执行前退出。
+    vi.spyOn(h.tools, 'onTurnFinished').mockImplementation(() => {});
+    const two = await delegate('second result');
+    expect(reports(h, parent)).toHaveLength(0);
+    expect(h.storage.sessionReports.list().map((row) => row.childId)).toEqual([one, two]);
+    await h.manager.dispose();
+    const engineId = h.storage.sessions.get(parent)?.engineSessionId as string;
+    await h.adapter.close(engineId);
+    const reopen = async () => {
+      const host = await startHost({
+        home: join(h.root, 'data'),
+        adapter: h.adapter,
+        engine: 'echo',
+        logger: createLogger({ level: 'error', mirror: () => {} }),
+      });
+      cleanups.push(() => host.shutdown());
+      return host;
+    };
+    const first = await reopen();
+    await vi.waitFor(() => {
+      expect(reports(h, parent)).toHaveLength(1);
+      expect(h.storage.sessions.get(parent)?.state).toBe('idle');
+    });
+    const body = reports(h, parent).map(textOf).join('').split('Linked sessions:')[0] ?? '';
+    expect(body).toContain(`Session ${one}`);
+    expect(body).toContain(`Session ${two}`);
+    expect(body.indexOf(one)).toBeLessThan(body.indexOf(two));
+    expect(body).not.toContain(seen);
+    expect(h.storage.sessionReports.list()).toEqual([]);
+    const keepTranscripts = vi.spyOn(h.adapter, 'dispose').mockResolvedValue();
+    await first.shutdown();
+    keepTranscripts.mockRestore();
+    const second = await reopen();
+    await second.shutdown();
+    expect(reports(h, parent)).toHaveLength(1);
+  }, 30_000);
+
   it('几个子会话在请求方忙时做完：请求方空闲后合成一条回报只续上一次，带有关会话的状态', async () => {
     const h = await setup(20);
     const parent = await h.create();
@@ -1110,6 +1162,7 @@ describe('应用级工具', () => {
     expect(h.state(caller)).toBe('running');
     await h.call(caller, 'wevir_session_interrupt', { sessionId: child });
     await h.settle(child);
+    expect(h.storage.sessionReports.list()).toEqual([]);
     await vi.waitFor(() =>
       expect(new Set(reports().map((p) => p.id)).size).toBe(
         reports().filter((p) => p.status === 'cancelled').length,

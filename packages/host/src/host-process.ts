@@ -2353,6 +2353,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       releaseRuntimeFileSync: () => runtimeFile.releaseSync(),
     };
     manager.continueAfterRestart();
+    appTools?.recoverReports();
     sync.start();
     requestShutdown = options.onShutdownRequest ?? ((trigger) => void host.shutdown(trigger));
     logger.info('host ready', {

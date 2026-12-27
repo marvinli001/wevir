@@ -317,7 +317,7 @@ export class AppTools {
   readonly #identity: ClientIdentity;
   /** 等待中的 `wevir_session_wait`：被等的会话 → 在等它的会话。 */
   readonly #waiters = new Map<SessionId, Map<SessionId, number>>();
-  /** 已经由 `wevir_session_wait` 交给请求方的回合（`<会话>:<回合>`），不再回报。 */
+  /** 已经由 `wevir_session_wait` 交给请求方的回合，不再回报。 */
   readonly #delivered = new Set<string>();
   /** 攒着、还没交给父会话的回报笔记：父会话 → 笔记，按到达的先后（`#tryWake` 一次交出去）。 */
   readonly #notes = new Map<SessionId, ReportNote[]>();
@@ -576,6 +576,21 @@ export class AppTools {
     });
   }
 
+  /** 启动对账后先收齐同一父会话的笔记，再按正常的忙闲与唤醒规则交付。 */
+  recoverReports(): void {
+    for (const row of this.#options.storage.sessionReports.list()) {
+      const parent = row.parentId as SessionId;
+      const child = row.childId as SessionId;
+      const turnId = row.turnId as TurnId;
+      const events = this.#options.events.readTypes(child, ['assistant.message', 'engine.error'], {
+        turnId,
+      });
+      const note = this.#reportNote(child, turnId, row.outcome as TurnOutcome, true, events);
+      this.#addNote(parent, note);
+    }
+    for (const parent of this.#notes.keys()) this.#tryWake(parent);
+  }
+
   /** 要回报的回合是谁请求的（`reportBack` 的消息开始的回合）；不要回报时 `undefined`。 */
   #requesterOf(
     sessionId: SessionId,
@@ -599,8 +614,6 @@ export class AppTools {
    */
   #noteTurn(info: { sessionId: SessionId; turnId: TurnId; outcome: TurnOutcome }): void {
     for (const targets of this.#outstanding.values()) targets.delete(info.sessionId);
-    const key = `${info.sessionId}:${info.turnId}`;
-    if (this.#delivered.delete(key)) return;
     const events = this.#options.events.readTypes(info.sessionId, [
       'user.message',
       'turn.started',
@@ -612,30 +625,39 @@ export class AppTools {
     const route = this.#reportRoute(info.sessionId, info.turnId, events);
     if (route === undefined) return;
     const { parent, wake } = route;
+    if (this.#delivered.delete(`${parent}:${info.sessionId}:${info.turnId}`)) return;
     if (this.#waiters.get(info.sessionId)?.has(parent)) return;
     if (this.#options.storage.sessions.get(parent)?.archivedAt !== undefined) return;
-    const session = this.#options.events.snapshot(info.sessionId)?.session;
-    const answer = lastAnswer(events, info.turnId);
-    const error = info.outcome === 'failed' ? turnError(events, info.turnId) : undefined;
-    const text = reportText(
-      info.sessionId,
-      session?.title ?? '',
-      info.outcome,
-      answer === undefined ? undefined : clipText(answer, NOTE_ANSWER_MAX_CHARS),
-      error,
-      wake,
-    );
-    const note: ReportNote = { key, child: info.sessionId, text, wake };
+    const note = this.#reportNote(info.sessionId, info.turnId, info.outcome, wake, events);
     if (wake) {
       this.#addNote(parent, note);
       return;
     }
     void this.#options.sessions
-      .injectNote(parent, `${text}\n\n${READ_MORE}`)
+      .injectNote(parent, `${note.text}\n\n${READ_MORE}`)
       .then((injected) => {
         if (!injected) this.#addNote(parent, note);
       })
       .catch(() => this.#addNote(parent, note));
+  }
+
+  #reportNote(
+    child: SessionId,
+    turnId: TurnId,
+    outcome: TurnOutcome,
+    wake: boolean,
+    events: readonly WevirEvent[],
+  ): ReportNote {
+    const answer = lastAnswer(events, turnId);
+    const text = reportText(
+      child,
+      this.#options.storage.sessions.get(child)?.title ?? '',
+      outcome,
+      answer === undefined ? undefined : clipText(answer, NOTE_ANSWER_MAX_CHARS),
+      outcome === 'failed' ? turnError(events, turnId) : undefined,
+      wake,
+    );
+    return { key: `${child}:${turnId}`, child, text, wake };
   }
 
   /**
@@ -676,7 +698,6 @@ export class AppTools {
     const notes = this.#notes.get(parent) ?? [];
     notes.push(note);
     this.#notes.set(parent, notes);
-    this.#tryWake(parent);
   }
 
   /** 一个会话的回合结束：它自己（作为父会话）与开出它、等它回报的会话都看看能不能续上了。 */
@@ -713,6 +734,11 @@ export class AppTools {
   #tryWake(parent: SessionId): void {
     const notes = this.#notes.get(parent);
     if (notes === undefined || !notes.some((note) => note.wake)) return;
+    const acceptReports = () =>
+      this.#options.storage.sessionReports.remove(
+        parent,
+        notes.filter((note) => note.wake).map((note) => note.key),
+      );
     const channels = this.#options.channels;
     if (channels?.isCoordinator(parent) === true) {
       const linked = this.#linked(parent);
@@ -720,6 +746,7 @@ export class AppTools {
       const delivered = channels.deliverEvent(parent, {
         kind: 'report',
         text: combinedReport(notes, linked),
+        acceptReports,
       });
       if (delivered !== undefined) {
         this.#notes.delete(parent);
@@ -759,7 +786,7 @@ export class AppTools {
           delivery: 'queue',
         },
         this.#identity,
-        { from },
+        { from, acceptReports },
       )
       .catch((error: unknown) =>
         this.#options.onWarning?.('应用级工具的回报没能发给请求方', {
@@ -2771,10 +2798,11 @@ export class AppTools {
    * 回合撤不回）。
    */
   #consumed(key: string, caller: SessionId): void {
+    this.#options.storage.sessionReports.remove(caller, [key]);
     const notes = this.#notes.get(caller);
     const index = notes?.findIndex((note) => note.key === key) ?? -1;
     if (notes === undefined || index === -1) {
-      this.#delivered.add(key);
+      this.#delivered.add(`${caller}:${key}`);
       return;
     }
     notes.splice(index, 1);

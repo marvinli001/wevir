@@ -538,6 +538,8 @@ export interface SessionManagerOptions {
 export interface SendOptions {
   /** 别的会话发来的（应用级工具）：记进 `user.message` / 待发消息的 `from`。 */
   from?: MessageFrom;
+  /** 在消息或待发消息写入的同一事务确认回报，重启后不再重复投递。 */
+  acceptReports?: () => void;
 }
 
 /** `#decide` 的结果：`approval.respond` 的结果、`approval.resolved` 的 `seq`，以及引擎收不下、要另发的拒绝附言（0.144.0）。 */
@@ -615,6 +617,7 @@ interface FinishedSessionTurn {
 interface TurnRuntime {
   phase?: 'thinking' | 'writing';
   readonly turnId: TurnId;
+  readonly reportTo?: SessionId;
   /** 引擎的 attemptId → StreamId。 */
   readonly streams: Map<string, StreamId>;
   /** 已开始、未结束的工具调用，回合结束时补 `unknown`（domain-model §6.4）。 */
@@ -2124,7 +2127,7 @@ export class SessionManager {
     }
     const snapshot = this.#snapshot(runtime);
     if (params.delivery !== undefined && ACTIVE_STATES.includes(snapshot.session.state)) {
-      return this.#addPending(runtime, accepted, sentBy, fingerprint, from);
+      return this.#addPending(runtime, accepted, sentBy, fingerprint, options);
     }
     assertSendable(snapshot);
     return this.#serial(runtime, async () => {
@@ -2132,14 +2135,14 @@ export class SessionManager {
       if (replayed) return replayed;
       const snapshot = this.#snapshot(runtime);
       if (params.delivery !== undefined && ACTIVE_STATES.includes(snapshot.session.state)) {
-        return this.#addPending(runtime, accepted, sentBy, fingerprint, from);
+        return this.#addPending(runtime, accepted, sentBy, fingerprint, options);
       }
       assertSendable(snapshot);
       return this.#startTurn(runtime, {
         content,
         sentBy,
         ...(clientMessageId !== undefined && { clientMessageId, fingerprint }),
-        ...(from !== undefined && { from }),
+        ...options,
         ...(collaborationMode !== undefined && { collaborationMode }),
       });
     });
@@ -2464,6 +2467,7 @@ export class SessionManager {
       pending?: PendingMessage;
       authorization?: Extract<AppendInput, { type: 'engine.notice' }>;
       from?: MessageFrom;
+      acceptReports?: () => void;
       /** `session.setGoal`（0.35.0）：这条消息是新的目标，交给引擎的 `startGoal`。 */
       goal?: { objective: string; tokenBudget?: number };
       /** 计划模式（0.36.0）。 */
@@ -2533,8 +2537,17 @@ export class SessionManager {
     inputs.push(stateChanged('idle', 'running', 'turn_started'));
     const receipt =
       pending === undefined && fingerprint !== undefined ? clientMessageId : undefined;
+    const origin = snapshot.session.origin;
+    const reportTo =
+      from?.kind === 'message' && from.reportBack
+        ? from.sessionId
+        : origin?.kind === 'suggested_task' &&
+            !this.#events.readTypes(runtime.id, ['user.message']).length
+          ? origin.sessionId
+          : undefined;
     const [message] = this.#write(runtime, inputs, {
       inTransaction: (events) => {
+        input.acceptReports?.();
         const event = events[0];
         if (receipt === undefined || fingerprint === undefined || !event) return;
         this.#storage.sendReceipts.insert({
@@ -2557,6 +2570,7 @@ export class SessionManager {
       tools: new Map(),
       finished: deferred(),
       addedWhileCancelling: new Set(),
+      ...(reportTo !== undefined && { reportTo }),
       ...(from?.repair !== undefined && { repair: true as const }),
       beforeSend: true,
     };
@@ -2728,7 +2742,7 @@ export class SessionManager {
     params: MethodParams<'session.send'>,
     sentBy: ClientIdentity,
     fingerprint: string,
-    from?: MessageFrom,
+    { from, acceptReports }: SendOptions = {},
   ): Promise<MethodResult<'session.send'>> {
     const { state } = this.#snapshot(runtime).session;
     const wantsSteer = params.delivery === 'steer';
@@ -2771,6 +2785,7 @@ export class SessionManager {
       [{ type: 'pending.added', source: 'host', payload: { pending } }],
       {
         inTransaction: (events) => {
+          acceptReports?.();
           const added = events[0];
           if (clientMessageId === undefined || !added) return;
           this.#storage.sendReceipts.insert({
@@ -8506,6 +8521,22 @@ ${JSON.stringify({ reviewId, action })}`;
   ) {
     // 不用 #assertOpen：shutdown() 期间取消回合、处理引擎事件仍要写。
     if (this.#disposed) throw new HostError('HOST_SHUTTING_DOWN', 'host is shutting down');
+    const reportTo = runtime.turn?.reportTo;
+    const finished = reportTo && inputs.find((input) => input.type === 'turn.finished');
+    if (reportTo && finished) {
+      const previous = options?.inTransaction;
+      options = {
+        inTransaction: (events) => {
+          previous?.(events);
+          this.#storage.sessionReports.add(
+            reportTo,
+            runtime.id,
+            finished.payload.turnId,
+            finished.payload.outcome,
+          );
+        },
+      };
+    }
     const events = this.#events.appendMany(runtime.id, inputs, options);
     for (const event of events) {
       if (

@@ -2145,6 +2145,7 @@ describe('发给协调者的事', () => {
     expect(text).toContain('<event kind="report"');
     expect(text).toContain('Counter');
     expect(directMessages(h, sessionId)).toEqual([]);
+    expect(h.storage.sessionReports.list()).toEqual([]);
   });
 
   it('撤回还没交出去的事：不再唤醒；不是协调者的会话不收', async () => {

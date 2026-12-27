@@ -31,6 +31,7 @@ import {
   createSessionContextRepository,
   type SessionContextRepository,
 } from './session-contexts.js';
+import { createSessionReportRepository } from './session-reports.js';
 import { createSessionRepository, type SessionRepository } from './sessions.js';
 import { createSyncRepository, type SyncRepository } from './sync.js';
 import { transaction } from './transaction.js';
@@ -57,6 +58,7 @@ export interface Storage {
   readonly environments: EnvironmentRepository;
   readonly providers: ProviderProfileRepository;
   readonly sessions: SessionRepository;
+  readonly sessionReports: ReturnType<typeof createSessionReportRepository>;
   readonly sync: SyncRepository;
   readonly events: EventRepository;
   readonly workGroupSummaries: ReturnType<typeof createWorkGroupSummaryRepository>;
@@ -118,6 +120,7 @@ export function openStorage(options: { dataDir: string }): Storage {
       environments: createEnvironmentRepository(db),
       providers: createProviderProfileRepository(db),
       sessions: createSessionRepository(db),
+      sessionReports: createSessionReportRepository(db),
       sync: createSyncRepository(db),
       events: createEventRepository(db),
       workGroupSummaries: createWorkGroupSummaryRepository(db),

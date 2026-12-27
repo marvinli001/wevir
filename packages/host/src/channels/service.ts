@@ -146,7 +146,7 @@ export interface ChannelSessions {
   send(
     params: MethodParams<'session.send'>,
     sentBy: ClientIdentity,
-    options?: { from?: MessageFrom },
+    options?: { from?: MessageFrom; acceptReports?: () => void },
   ): Promise<{ turnId?: TurnId; seq: number }>;
   close(sessionId: SessionId): Promise<void>;
   /** 停下会话的回合（`channel.stop`，0.135.0）。 */
@@ -252,6 +252,7 @@ interface GroupRound {
 /** 交给协调者的一次唤醒（自己时间线的，或一个群的）。 */
 interface PreparedWake {
   content: UserContentPart[];
+  acceptReports?: () => void;
   /** 信封里的帖子（换班的交接材料不重复它们）。 */
   posts: readonly ChannelPost[];
   replyTo?: ChannelPostId;
@@ -276,7 +277,7 @@ interface PendingWake {
   brain?: true;
   schedules: { title: string; prompt: string; brief?: boolean }[];
   /** 发给协调者会话的事（`reason=event`），`id` 用来撤回还没交出去的。 */
-  events: (WakeEvent & { id: string })[];
+  events: (WakeEvent & { id: string; acceptReports?: () => void })[];
   threadUpdates: Map<SessionId, ThreadUpdate>;
   digestDueAt?: number;
   /** 改了的设置：下次唤醒时附上新的身份与规矩。 */
@@ -817,6 +818,7 @@ export class ChannelService {
     const now = iso(this.#now());
     this.#storage.channels.softDelete(id, now);
     const pending = this.#pending.get(id);
+    for (const event of pending?.events ?? []) event.acceptReports?.();
     clearTimeout(pending?.timer);
     this.#pending.delete(id);
     this.#active.delete(id);
@@ -1102,7 +1104,10 @@ export class ChannelService {
    * 发给协调者会话、不是帖子的事（后台进程的通知、它开出的会话的回报与“在等用户”）：`sessionId` 是某个频道的协调者（哪一班都算，
    * 旧一班的交给当前一班）时排进这个频道的唤醒，回答照常成帖，返回撤回用的 ID；不是协调者时 `undefined`，由调用方照旧发给会话。
    */
-  deliverEvent(sessionId: SessionId, event: Pick<WakeEvent, 'kind' | 'text'>): string | undefined {
+  deliverEvent(
+    sessionId: SessionId,
+    event: Pick<WakeEvent, 'kind' | 'text'> & { acceptReports?: () => void },
+  ): string | undefined {
     const entry = this.#entryOf(sessionId);
     if (entry?.role !== 'coordinator') return undefined;
     const record = this.#storage.channels.get(entry.channelId);
@@ -1173,6 +1178,7 @@ export class ChannelService {
       // 群里等着这个助理的留下。
       const pending = this.#pending.get(id);
       if (pending !== undefined) {
+        for (const event of pending.events) event.acceptReports?.();
         clearTimeout(pending.timer);
         this.#pending.delete(id);
         if (pending.groups.size > 0) {
@@ -1799,7 +1805,10 @@ export class ChannelService {
       const sent = await this.#options.sessions.send(
         { sessionId, content },
         this.#options.identity,
-        { from: { sessionId, kind: 'report', channel: { channelId, kind: 'wake' } } },
+        {
+          from: { sessionId, kind: 'report', channel: { channelId, kind: 'wake' } },
+          ...(wake.acceptReports && { acceptReports: wake.acceptReports }),
+        },
       );
       if (sent.turnId === undefined) throw new Error('the coordinator did not start a turn');
       this.#active.set(channelId, {
@@ -1912,6 +1921,9 @@ export class ChannelService {
         : pending.posts.findLast((post) => post.author.kind === 'assistant')?.id);
     return {
       content: wakeEnvelope(input),
+      acceptReports: () => {
+        for (const event of pending.events) event.acceptReports?.();
+      },
       posts: pending.posts,
       ...(replyTo !== undefined && { replyTo }),
       budgeted: !freeWake(pending.reasons),
