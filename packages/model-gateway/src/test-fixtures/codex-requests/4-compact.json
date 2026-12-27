@@ -1,6 +1,6 @@
 {
   "recordedBy": "一次性录制脚本（不在仓库中）",
-  "codex": "rust-v0.179.0 (def35dc), codex-app-server, Responses mock",
+  "codex": "rust-v0.180.0 (cc8ab2e), codex-app-server, Responses mock",
   "description": "thread/compact/start 的压缩请求",
   "path": "/v1/responses",
   "headers": [
@@ -58,7 +58,7 @@
         "content": [
           {
             "type": "input_text",
-            "text": "<environment_context>\n  <cwd><WORKSPACE></cwd>\n  <shell>zsh</shell>\n  <current_date>2026-12-21</current_date>\n  <timezone><TIMEZONE></timezone>\n  <filesystem><workspace_roots><root><WORKSPACE></root></workspace_roots><permission_profile type=\"managed\"><file_system type=\"restricted\"><entry access=\"read\"><special>:root</special></entry><entry access=\"write\"><path><WORKSPACE></path></entry><entry access=\"write\"><special>:slash_tmp</special></entry><entry access=\"write\"><special>:tmpdir</special></entry><entry access=\"read\"><path><WORKSPACE>/.git</path></entry><entry access=\"read\"><path><WORKSPACE>/.agents</path></entry><entry access=\"read\"><path><WORKSPACE>/.codex</path></entry><entry access=\"read\"><path><WORKSPACE>/.aws</path></entry></file_system></permission_profile></filesystem>\n</environment_context>"
+            "text": "<environment_context>\n  <cwd><WORKSPACE></cwd>\n  <shell>zsh</shell>\n  <current_date>2026-12-27</current_date>\n  <timezone><TIMEZONE></timezone>\n  <filesystem><workspace_roots><root><WORKSPACE></root></workspace_roots><permission_profile type=\"managed\"><file_system type=\"restricted\"><entry access=\"read\"><special>:root</special></entry><entry access=\"write\"><path><WORKSPACE></path></entry><entry access=\"write\"><special>:slash_tmp</special></entry><entry access=\"write\"><special>:tmpdir</special></entry><entry access=\"read\"><path><WORKSPACE>/.git</path></entry><entry access=\"read\"><path><WORKSPACE>/.agents</path></entry><entry access=\"read\"><path><WORKSPACE>/.codex</path></entry><entry access=\"read\"><path><WORKSPACE>/.aws</path></entry></file_system></permission_profile></filesystem>\n</environment_context>"
           }
         ]
       },
@@ -109,7 +109,7 @@
         "type": "function_call_output",
         "id": "fco_<ID-12>",
         "call_id": "call_2",
-        "output": "Chunk ID: 04d34b\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 3\nOutput:\nnotes.md\n"
+        "output": "Chunk ID: 5153f8\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 3\nOutput:\nnotes.md\n"
       },
       {
         "type": "reasoning",
@@ -196,14 +196,14 @@
     ],
     "prompt_cache_key": "<ID-5>",
     "client_metadata": {
-      "turn_id": "<ID-16>",
+      "x-codex-installation-id": "<ID-7>",
       "root_turn_id": "<ID-16>",
       "x-codex-window-id": "<ID-5>:0",
-      "x-codex-installation-id": "<ID-7>",
-      "session_id": "<ID-5>",
       "originator": "wevir_spike",
+      "session_id": "<ID-5>",
       "thread_id": "<ID-5>",
-      "x-codex-turn-metadata": "{\"installation_id\":\"<ID-7>\",\"session_id\":\"<ID-5>\",\"thread_id\":\"<ID-5>\",\"agent_name\":\"/root\",\"turn_id\":\"<ID-16>\",\"window_id\":\"<ID-5>:0\",\"window_number\":0,\"context_window_id\":\"<ID-8>\",\"request_kind\":\"compaction\",\"history_initialization\":\"new\",\"root_turn_id\":\"<ID-16>\",\"sandbox\":\"seatbelt\",\"sandbox_mode\":\"workspace-write\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1797853675628,\"analytics_enabled\":false,\"compaction\":{\"trigger\":\"manual\",\"reason\":\"user_requested\",\"implementation\":\"responses\",\"phase\":\"standalone_turn\",\"strategy\":\"memento\"}}"
+      "x-codex-turn-metadata": "{\"installation_id\":\"<ID-7>\",\"session_id\":\"<ID-5>\",\"thread_id\":\"<ID-5>\",\"agent_name\":\"/root\",\"turn_id\":\"<ID-16>\",\"window_id\":\"<ID-5>:0\",\"window_number\":0,\"context_window_id\":\"<ID-8>\",\"request_kind\":\"compaction\",\"history_initialization\":\"new\",\"root_turn_id\":\"<ID-16>\",\"sandbox\":\"seatbelt\",\"sandbox_mode\":\"workspace-write\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1798341417309,\"analytics_enabled\":false,\"compaction\":{\"trigger\":\"manual\",\"reason\":\"user_requested\",\"implementation\":\"responses\",\"phase\":\"standalone_turn\",\"strategy\":\"memento\"}}",
+      "turn_id": "<ID-16>"
     }
   }
 }

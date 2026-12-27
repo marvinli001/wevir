@@ -33,11 +33,12 @@ import type { BasePromptVars } from './prompts.js';
 import { type SuggestTasksServer, suggestTasksToml } from './suggest-tasks.js';
 
 // 生成 CODEX_HOME/config.toml 与模型目录（ADR-0005 决策 5，docs/architecture/codex-event-mapping.md §3）。
-// 配置键以 rust-v0.179.0 为准；启动前确保最新，进程带 --strict-config，写错就启动失败。
+// 配置键以 rust-v0.180.0 为准；启动前确保最新，进程带 --strict-config，写错就启动失败。
 
 /**
  * 加固项（ADR-0005 决策 5 与补记 1，codex-notes §6）。顶层键必须写在任何表之前，所以分成两段。
- * - `features.plugins = false`：唯一产生外连的开关（启动时同步插件市场：github.com、api.github.com、chatgpt.com）；
+ * - `features.plugins = false`：禁止启动时同步插件市场（github.com、api.github.com、chatgpt.com）；
+ * - `features.statsig_gates = false`：随包带客户端键时默认会取远端配置，关 analytics 只影响曝光上报。
  * - `features.apps = false`：ChatGPT 登录时 Codex 会连 ChatGPT 的应用（connectors）MCP（`<chatgpt_base_url>/ps/mcp`），
  *   把连接器的工具给模型；Wevir 不支持（R6 实测，codex-event-mapping.md §8.2）。没有 ChatGPT 登录时它本来就不起；
  * - `web_search = "disabled"`：Codex 的托管搜索由 OpenAI 的服务端执行，经网关的第三方模型用不了；custom provider 的
@@ -55,7 +56,7 @@ import { type SuggestTasksServer, suggestTasksToml } from './suggest-tasks.js';
  *   标题的临时 thread 另外关掉它，支线是临时的 thread，本来就没有）。默认就是开，写出来防默认值变化；
  * - `features.image_generation = true`：生图（0.118.0，image_gen 扩展的 `image_gen.imagegen`，codex-event-mapping.md §6.18）。
  *   Codex 只在 Provider 是 OpenAI 自己的（ChatGPT 登录）时给模型这个工具，经网关的 Provider 拿不到。默认就是开，写出来防默认值变化；
- * - `features.memories = false`、`approvals_reviewer = "user"`：两者默认就是这样，写出来防默认值变化（它们会用写死的 OpenAI
+ * - `features.memories = false`、`approvals_reviewer = "user"`：保持记忆关闭与用户审批，防默认值变化（它们会用写死的 OpenAI
  *   模型名）；
  * - `thread_unload_delay_secs = 1800`：关掉的会话（`thread/unsubscribe`，没有订阅者）空闲满这么久 app-server 才卸载 thread。
  *   rust-v0.165.0 默认就是 1800，rust-v0.166.0 改成了 60，写死免得升级后变化：Wevir 关会话（关闭、接力、移动）后常常
@@ -87,6 +88,7 @@ export const HARDENING_TABLES: readonly string[] = [
   '',
   '[features]',
   'plugins = false',
+  'statsig_gates = false',
   'apps = false',
   'deferred_tool_world_state = false',
   'omit_skill_descriptions = false',

@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-unreachable",
     "description": "连不上上游：网关回 502（wevir gateway: 连不上上游）"
   },
@@ -23,9 +23,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897885,
-      "completedAt": 1797897885,
-      "durationMs": 27
+      "startedAt": 1798341421,
+      "completedAt": 1798341421,
+      "durationMs": 28
     }
   }
 }

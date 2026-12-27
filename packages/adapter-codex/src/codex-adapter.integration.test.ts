@@ -1,9 +1,15 @@
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AgentEvent, isAdapterError, isTurnTerminal } from '@wevir/runtime-adapter';
+import {
+  type AgentEvent,
+  contextPart,
+  isAdapterError,
+  isTurnTerminal,
+} from '@wevir/runtime-adapter';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { CodexAdapter } from './codex-adapter.js';
 import { CodexRuntime } from './codex-runtime.js';
+import { systemToolCatalogs } from './context-calibration.js';
 import { CODEX_VERSION } from './paths.js';
 import { codexBinaryOrSkip, newAdapter, TempDirs } from './test-fixtures/harness.js';
 import {
@@ -96,6 +102,40 @@ describe.skipIf(binary === undefined)(
       expect(init.codexHome).toBe(a.paths.codexHome);
       const toml = readFileSync(a.paths.configFile, 'utf8');
       expect(toml).toContain(`base_url = "${a.gateway?.baseURL('mock')}"`);
+    });
+
+    it('关闭搜索与原生搜索两种请求覆盖当前版本的系统工具校准表', async () => {
+      const measured: Record<string, [number, number]> = {};
+      for (const toolSearch of ['off', 'native'] as const) {
+        const { adapter: a, workspace } = adapter({
+          providers: [mockProvider(mock, { compat: { toolSearch } })],
+        });
+        const { engineSessionId: id } = await a.createSession({
+          cwd: workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+        });
+        const result = await turn(a, id, 'hello', collect(a, id));
+        expect(result.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+        for (const tool of mock.requests.at(-1)?.body.tools ?? []) {
+          if (tool.name?.startsWith('mcp__')) continue;
+          for (const entry of tool.tools ?? [tool]) {
+            const { name, type } = entry as { name?: string; type: string };
+            const key = tool.tools ? `${tool.name}__${name}` : (name ?? type);
+            const { bytes, weight } = contextPart('System tools', JSON.stringify(entry));
+            measured[key] = [bytes, weight];
+          }
+        }
+      }
+      // Windows 的 exec_command 另带 PowerShell 与等待时间说明，校准表取自 Unix。
+      const catalog = systemToolCatalogs[CODEX_VERSION];
+      expect(catalog).toBeDefined();
+      expect(measured).toEqual({
+        ...catalog,
+        ...(process.platform === 'win32' && {
+          exec_command: [expect.any(Number), expect.any(Number)],
+        }),
+      });
     });
 
     it('会话：thread/start 的模型与版本；用量的上下文大小取模型目录；选不上的 Provider 与模型报 invalid_input', async () => {

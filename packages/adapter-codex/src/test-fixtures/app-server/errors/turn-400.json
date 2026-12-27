@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-400",
     "description": "上游 400：other，原文是上游的错误体"
   },
@@ -19,9 +19,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897884,
-      "completedAt": 1797897884,
-      "durationMs": 28
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
+      "durationMs": 43
     }
   }
 }

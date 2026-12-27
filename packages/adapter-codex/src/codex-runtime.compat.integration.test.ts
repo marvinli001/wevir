@@ -1,4 +1,4 @@
-// WEVIR_CODEX_LEGACY_BIN 指向保留的 0.167.1；WEVIR_CODEX_BIN 为当前锁定版本。
+// WEVIR_CODEX_LEGACY_BIN 指向保留的 0.179.0；WEVIR_CODEX_BIN 为当前锁定版本。
 import { execFileSync } from 'node:child_process';
 import { startModelGateway } from '@wevir/model-gateway';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,6 @@ import {
   codexBinaryOrSkip,
   collectEvents,
   collectingLogger,
-  legacyConfig,
   NO_RETRIES,
   runTurn,
   TempDirs,
@@ -25,12 +24,12 @@ const dirs = new TempDirs();
 afterAll(() => dirs.cleanup());
 
 describe.skipIf(binary === undefined || !legacy)(
-  'Codex 0.167.1 → 当前版本 → 旧二进制',
+  'Codex 0.179.0 → 当前版本 → 旧二进制',
   { timeout: 90_000 },
   () => {
     it('两个服务商的旧 thread 与暂停目标无需迁移，升级后再回退仍能续聊', async () => {
       expect(execFileSync(legacy as string, ['--version'], { encoding: 'utf8' }).trim()).toBe(
-        'codex-app-server 0.167.1',
+        'codex-app-server 0.179.0',
       );
       const { home, workspace } = dirs.make('compat');
       const mock = await startMockModel();
@@ -49,7 +48,7 @@ describe.skipIf(binary === undefined || !legacy)(
           catalogFile: paths.catalogFile,
           providerExtra: NO_RETRIES,
         });
-        writeCodexConfig(paths, legacyConfig(toml), catalog);
+        writeCodexConfig(paths, toml, catalog);
         const notifications: Array<{ method: string; params: unknown }> = [];
         const process = new CodexProcess({
           clientInfo: { name: 'wevir', version: 'compatibility-test' },

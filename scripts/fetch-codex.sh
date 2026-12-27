@@ -19,9 +19,9 @@
 # ripgrep 取自 BurntSushi/ripgrep 的 GitHub Release，版本与 sha256 抄自 Codex 锁定提交的
 # scripts/codex_package/rg（DotSlash 清单）；MIT / Unlicense 双许可，许可证全文在 apps/desktop/licenses/ripgrep/。
 #
-# 版本与 docs/upstream/upstream.lock 的 codex 行一致（rust-v0.179.0 = def35dc），也要与 adapter-codex 的
-# CODEX_VERSION 一致。sha256 取自 GitHub Release API 的资产 digest（2026-12-21）：
-#   curl -s https://api.github.com/repos/openai/codex/releases/tags/rust-v0.179.0 | jq '.assets[] | {name, digest}'
+# 版本与 docs/upstream/upstream.lock 的 codex 行一致（rust-v0.180.0 = cc8ab2e），也要与 adapter-codex 的
+# CODEX_VERSION 一致。sha256 取自 GitHub Release API 的资产 digest（2026-12-27）：
+#   curl -s https://api.github.com/repos/openai/codex/releases/tags/rust-v0.180.0 | jq '.assets[] | {name, digest}'
 # 升级时版本号与下面 14 个校验和一起改（docs/upstream/UPSTREAM.md 的 Codex 升级检查清单）；ripgrep 的版本与 6 个校验和
 # 跟着 Codex 锁定提交的 scripts/codex_package/rg 走。
 #
@@ -36,7 +36,7 @@
 
 set -euo pipefail
 
-version="rust-v0.179.0"
+version="rust-v0.180.0"
 rg_version="16.0.0"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mirror="${WEVIR_GITHUB_MIRROR:-https://github.com}"
@@ -70,37 +70,37 @@ bwrap_sha=""
 # Windows 的发布包是 zip。
 case "$target" in
   aarch64-apple-darwin)
-    sha="c7e92880aeee66abf06d4f53c00a4ef601601625d4801d3c54d11fbdedf1ed4a"
-    host_sha="46ae079ac2362fe08aa1d9b54fc14e72c90f7986a7933665a67f1b1f963b7839"
+    sha="a3e24bf28f46ec8f3db82a2a3aa64d1325da4134091a47f7b1c09fe12be28e5e"
+    host_sha="b8dc20675bfee798e749282fdafda71fb7a8c0344c827e17ae51b522b97ce602"
     rg_target="aarch64-apple-darwin"
     rg_sha="5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1" ;;
   x86_64-apple-darwin)
-    sha="da2c4fdbc36bab888f383f4586f526af75d33826a716db0f0224831a923cfa6d"
-    host_sha="3efffce96a5bfdea532ded936b0d626e82b999a6f51a9dd13e6cc7d8a5b6763d"
+    sha="3feef37932dac756babee8fd44d63cbf497d3d79de472a18e2c4d6b722c74f99"
+    host_sha="f9e52f39d3da0b3c915eeb908d3e9303f2a4212d2df35ce7cdc9a3e075a0e6b6"
     rg_target="x86_64-apple-darwin"
     rg_sha="aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa" ;;
   x86_64-unknown-linux-musl)
-    sha="c1a06842aa3831c2f30ad5bb7412e343aebad5681c77a3396fdee2ee01d9245d"
-    host_sha="38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a"
-    bwrap_sha="447fe1c0f86ea4de760c14f1eb05c7c0b085b844e70fc4d6c19bdaef7dfbaab5"
+    sha="b753c409f23441075a02d01a30903f6f81297e85af0a2e53c6caed366800ce2b"
+    host_sha="2de8c46ca180946201e04e0ccbdadc595c859b95a4530310ae07b9e6a9636c98"
+    bwrap_sha="505798bc98cc19272b7b6cac10d298d16ca21f642514cb6fbfbdfd0f18b9e5a8"
     rg_target="x86_64-unknown-linux-musl"
     rg_sha="54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0" ;;
   aarch64-unknown-linux-musl)
-    sha="14985dc943510244af525d94217615dbf343669d87d2f234155c1b692a6adf57"
-    host_sha="7dd644f82480a0b45ea7e0591b2a5153d3052d8493d952ef2dbd4d8562b20d35"
-    bwrap_sha="923d0679ed49a2a8fc75d9566b7b5a6227c810fb9d35cb2ff7624adf0f07539f"
+    sha="4656fb9d58c4d1c575bca6562511eb20dbe752424a740b11a524fd2de6f90f38"
+    host_sha="e8bf862489d767f387807ddfd3b1c2c5fd51ecfba38d9fc432a35c83b92590e8"
+    bwrap_sha="0073979f7e22ab2bb449634f522b5391c0be719f88d0948cdc6c14c309f0230c"
     rg_target="aarch64-unknown-linux-musl"
     rg_sha="374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110" ;;
   x86_64-pc-windows-msvc)
     exe=".exe"
-    sha="06a734acf244b48e2c16fd4cb9d19362822a00a3c3cd5ebcf95d971dd947befb"
-    host_sha="f0b40bf1cbd6eafc365d30b427a673222f68b4454e1311942cfb1a51241988aa"
+    sha="f184b8212ab60f6e9c392e1c4f821cf1303cc5de807bfa46b6aaddad9f78e9ba"
+    host_sha="554f39c7b43a615e215697fbe63497cd1ed3f2428c640ba35208df56831f4f37"
     rg_target="x86_64-pc-windows-msvc"
     rg_sha="f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931" ;;
   aarch64-pc-windows-msvc)
     exe=".exe"
-    sha="d1388dcc2a7afb7f03f32ce89dd6d8b5d587a598b1dd5c7f70ac314899553c00"
-    host_sha="5b00c0dda3cf52b1b08ff05df9f64f8197021d39cf7703e6b18e24804eef9698"
+    sha="0e9406bd44ed43609ee84dc5e277dd5721125738bdec18323ba66ea690f1999a"
+    host_sha="79c85baa3bd23b5df9f677d81a3058f102bb258a9050079529ea1aa6a9fd03bb"
     rg_target="aarch64-pc-windows-msvc"
     rg_sha="3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a" ;;
   *) echo "fetch-codex: 不支持的目标 $target" >&2; exit 1 ;;

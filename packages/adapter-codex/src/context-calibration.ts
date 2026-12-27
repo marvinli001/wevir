@@ -1,6 +1,6 @@
-// Tool definitions captured from codex rust-v0.179.0 with a local model (UTF-8 bytes, estimated tokens).
+// Tool definitions captured from codex rust-v0.180.0 with a local model (UTF-8 bytes, estimated tokens).
 export const systemToolCatalogs: Record<string, Record<string, readonly [number, number]>> = {
-  'rust-v0.179.0': {
+  'rust-v0.180.0': {
     exec_command: [1529, 382.25],
     write_stdin: [784, 196],
     list_mcp_resources: [628, 157],
@@ -16,8 +16,8 @@ export const systemToolCatalogs: Record<string, Record<string, readonly [number,
     multi_agent_v1__send_input: [1594, 398.5],
     multi_agent_v1__spawn_agent: [5631, 1407.75],
     multi_agent_v1__wait_agent: [736, 184],
-    goals__get_goal: [281, 70.25],
     goals__create_goal: [760, 190],
+    goals__get_goal: [281, 70.25],
     goals__update_goal: [2172, 543],
     tool_search: [804, 201],
   },

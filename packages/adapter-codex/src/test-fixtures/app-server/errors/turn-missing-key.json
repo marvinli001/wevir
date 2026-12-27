@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-missing-key",
     "description": "Provider 没有 Key：网关回 401（wevir gateway: Provider … 没有 API Key）"
   },
@@ -23,9 +23,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897885,
-      "completedAt": 1797897885,
-      "durationMs": 25
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
+      "durationMs": 26
     }
   }
 }

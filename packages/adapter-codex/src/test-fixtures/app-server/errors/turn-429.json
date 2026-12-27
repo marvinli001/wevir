@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-429",
     "description": "上游 429：重试用完，responseTooManyFailedAttempts（429）"
   },
@@ -23,9 +23,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897884,
-      "completedAt": 1797897884,
-      "durationMs": 28
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
+      "durationMs": 29
     }
   }
 }

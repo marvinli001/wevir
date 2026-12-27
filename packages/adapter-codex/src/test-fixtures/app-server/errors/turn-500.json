@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-500",
     "description": "上游 500：internalServerError，Codex 换成自己的说明"
   },
@@ -19,9 +19,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897884,
-      "completedAt": 1797897884,
-      "durationMs": 27
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
+      "durationMs": 28
     }
   }
 }

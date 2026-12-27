@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CodexEventMapper, ENGINE_RAW_PROTOCOL, PLAN_TOOL_CALL_PREFIX } from './mapping.js';
 import type { ApprovalRequestMethod, CommandExecutionItem } from './protocol.js';
 
-// 回放真实 codex-app-server（rust-v0.179.0）录下的通知序列（src/test-fixtures/app-server/，录制方法见
+// 回放真实 codex-app-server（rust-v0.180.0）录下的通知序列（src/test-fixtures/app-server/，录制方法见
 // record-app-server.test.ts），检查映射成的 AgentEvent（docs/architecture/codex-event-mapping.md §6）。
 
 interface Notification {
@@ -660,6 +660,29 @@ describe('映射的边界情况', () => {
     expect(fail('serverOverloaded', true)).not.toHaveProperty('usageLimit');
     expect(fail('rateLimitExceeded', false)).not.toHaveProperty('usageLimit');
     expect(fail(exhausted(429), false)).not.toHaveProperty('usageLimit');
+  });
+
+  it('长任务没有完成通知就被中断时清除 MCP 进度，忽略迟到的状态', () => {
+    const mapper = new CodexEventMapper(id);
+    const item = {
+      id: 'task',
+      type: 'mcpToolCall',
+      server: 'docs',
+      tool: 'lookup',
+      status: 'inProgress',
+      arguments: {},
+      error: null,
+      result: null,
+    };
+    mapper.map('item/started', { threadId: id, turnId, item });
+    const status = { threadId: id, turnId, itemId: item.id, message: 'scanning' };
+    expect(mapper.map('item/mcpToolCall/progress', status)).toMatchObject([{ output: 'scanning' }]);
+    const events = mapper.map('turn/completed', {
+      threadId: id,
+      turn: { id: turnId, status: 'interrupted', error: null },
+    });
+    expect(of(events, 'tool.finished')).toMatchObject([{ toolCallId: item.id, output: '' }]);
+    expect(mapper.map('item/mcpToolCall/progress', status)).toEqual([]);
   });
 
   it('中断时只有空白的增量以 abandoned 结束，不补发消息', () => {

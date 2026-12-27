@@ -214,6 +214,27 @@ describe.skipIf(binary === undefined)(
       },
     );
 
+    it('已有用量未到压缩线时也为下一条长输入留空间，只压缩旧历史', async () => {
+      const { adapter, id, events } = await open();
+      const start = mock.requests.length;
+      script = ({ index }) => ({ text: ['ok'], inputTokens: index === start ? 110_000 : 1000 });
+      const first = await runTurn(adapter, id, 'first turn', events);
+      expect(first.find(ofType('usage.updated'))).toMatchObject({
+        contextUsed: 110_000,
+        autoCompactAt: 115_200,
+      });
+      const input = 'line of context '.repeat(3600);
+      const turn = await runTurn(adapter, id, input, events);
+      expect(turn.filter(ofType('context.compacted'))).toMatchObject([{ trigger: 'auto' }]);
+      expect(turn.at(-1)).toMatchObject({ type: 'turn.settled', outcome: 'completed' });
+      const requests = mock.requests.slice(start + 1);
+      expect(requests).toHaveLength(2);
+      const summary = JSON.stringify(requests[0]?.body.input);
+      expect(summary).toContain(COMPACT_PROMPT);
+      expect(summary).not.toContain('line of context');
+      expect(JSON.stringify(requests[1]?.body.input)).toContain(input.trimEnd());
+    });
+
     it('模型没填上下文大小：按默认的 128k 告诉 Codex，过了 90% 照样自动压缩', async () => {
       const { adapter, id, events } = await open([{ id: MOCK_MODEL, displayName: 'Wevir Mock' }]);
       // 第一个回合报 120k（过了 115.2k 的线），第二个回合开始前压缩；摘要请求与之后的回合报回 1k。

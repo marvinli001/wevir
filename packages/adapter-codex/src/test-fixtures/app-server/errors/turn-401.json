@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-401",
     "description": "上游 401：httpConnectionFailed（401）"
   },
@@ -23,9 +23,9 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897884,
-      "completedAt": 1797897884,
-      "durationMs": 33
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
+      "durationMs": 34
     }
   }
 }

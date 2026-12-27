@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "codex": "rust-v0.179.0",
+    "codex": "rust-v0.180.0",
     "case": "turn-incomplete",
     "description": "上游以 response.incomplete 结束（输出达到上限）：other，不重试（rust-v0.163.0 起）"
   },
@@ -19,8 +19,8 @@
         "additionalDetails": null,
         "misalignment": null
       },
-      "startedAt": 1797897884,
-      "completedAt": 1797897884,
+      "startedAt": 1798341420,
+      "completedAt": 1798341420,
       "durationMs": 30
     }
   }

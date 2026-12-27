@@ -180,8 +180,9 @@ interface ItemState {
   /** 工具：`item/started` 时的 item 与展示。 */
   tool?: ToolItem;
   display?: ToolDisplay;
-  /** 工具：累积的输出（命令输出增量、MCP 进度）。 */
+  /** 命令输出增量。MCP 进度是一条完整状态，结束时由结果替换。 */
   output: ToolOutputBuffer;
+  mcpProgress?: true;
   completed: boolean;
   /** 计划（0.37.0）：这个回合里已经报过它的预览或全文。 */
   planSeen?: boolean;
@@ -306,10 +307,20 @@ export class CodexEventMapper {
         return isDelta(params)
           ? this.#toolOutput(params.itemId, params.delta)
           : [this.raw(method, params)];
-      case 'item/mcpToolCall/progress':
-        return isMcpProgress(params)
-          ? this.#toolOutput(params.itemId, `${params.message}\n`)
-          : [this.raw(method, params)];
+      case 'item/mcpToolCall/progress': {
+        if (!isMcpProgress(params)) return [this.raw(method, params)];
+        const state = this.#items.get(params.itemId);
+        if (state?.tool?.type !== 'mcpToolCall' || state.completed) return [];
+        state.mcpProgress = true;
+        return [
+          {
+            type: 'tool.updated',
+            engineSessionId: this.engineSessionId,
+            toolCallId: params.itemId,
+            ...boundedToolOutput(params.message),
+          },
+        ];
+      }
       case 'item/fileChange/patchUpdated':
         return isPatchUpdated(params) ? this.#patchUpdated(params) : [this.raw(method, params)];
       case 'thread/tokenUsage/updated':
@@ -670,7 +681,7 @@ export class CodexEventMapper {
       });
     }
     const streamed = state.output.snapshot();
-    const output = toolOutput(item, streamed.output);
+    const output = toolOutput(item, streamed.output) ?? (state.mcpProgress ? '' : undefined);
     const bounded =
       item.type === 'commandExecution' && item.aggregatedOutput === null
         ? streamed
@@ -1086,7 +1097,7 @@ export class CodexEventMapper {
     const review = this.#review;
     const events = [
       ...this.#flushOpenStreams(),
-      ...(turn.status === 'interrupted' ? this.#failOpenTools() : []),
+      ...this.#failOpenTools(turn.status === 'interrupted'),
       ...(review !== undefined ? [this.#findings(review.parsed, true)] : []),
       terminal,
     ];
@@ -1098,16 +1109,18 @@ export class CodexEventMapper {
    * 回合被中断时还没结束的工具：Codex 不会再发它们的 `item/completed`（审批挂起时取消、审批选了“告诉它换个做法”
    * 的补丁），按失败结束；取消期间 Host 把它记为 cancelled（domain-model.md §6.4）。
    */
-  #failOpenTools(): AgentEvent[] {
+  #failOpenTools(interrupted: boolean): AgentEvent[] {
     const events: AgentEvent[] = [];
     for (const [itemId, item] of this.#items) {
       if (item.tool === undefined || item.completed) continue;
+      if (!interrupted && !item.mcpProgress) continue;
       item.completed = true;
       events.push({
         type: 'tool.finished',
         engineSessionId: this.engineSessionId,
         toolCallId: itemId,
         status: 'failed',
+        ...(item.mcpProgress && { output: '' }),
       });
     }
     return events;

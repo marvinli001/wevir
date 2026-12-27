@@ -223,6 +223,55 @@ describe.skipIf(binary === undefined)(
       }
     });
 
+    it('MCP 长任务在同一工具上更新进度，完成时只把结果交给模型', async () => {
+      const { home, workspace } = dirs.make('mcp-task');
+      const adapter = newAdapter({
+        home,
+        providers: [mockProvider(mock, { compat: { toolSearch: 'off' } })],
+      });
+      try {
+        const { engineSessionId: id } = await adapter.createSession({
+          cwd: workspace,
+          providerId: 'mock',
+          modelId: MOCK_MODEL,
+          permissionMode: 'full_access',
+          connectors: [
+            {
+              name: 'local',
+              enabled: true,
+              config: {
+                transport: 'stdio',
+                command: process.execPath,
+                cwd: workspace,
+                args: [join(import.meta.dirname, 'test-fixtures', 'shared-mcp.mjs')],
+                env: { SCOPE: 'task', CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' },
+              },
+            },
+          ],
+        });
+        const events = await runTurn(adapter, id, '[lookup]', collectEvents(adapter, id));
+        const [tool] = events.filter(ofType('tool.started'));
+        expect(
+          events.filter(ofType('tool.updated')).filter((e) => e.output !== undefined),
+        ).toMatchObject([
+          { toolCallId: tool?.toolCallId, output: 'queued' },
+          { toolCallId: tool?.toolCallId, output: 'scanning' },
+        ]);
+        expect(events.filter(ofType('tool.finished'))).toMatchObject([
+          {
+            toolCallId: tool?.toolCallId,
+            status: 'completed',
+            output: expect.stringContaining('lookup complete'),
+          },
+        ]);
+        const input = JSON.stringify(mock.requests.at(-1)?.body.input);
+        expect(input).toContain('lookup complete');
+        expect(input).not.toContain('scanning');
+      } finally {
+        await adapter.dispose();
+      }
+    });
+
     it.each(['2025-06-18', '2026-07-28'])(
       'stdio %s 缓存后按需启动或共享，并发调用保持各自的工作目录和环境',
       async (version) => {
