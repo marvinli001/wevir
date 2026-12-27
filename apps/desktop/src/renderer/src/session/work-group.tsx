@@ -4,7 +4,6 @@ import {
   Bot,
   Bug,
   ChevronRight,
-  CircleAlert,
   Clock3,
   Eye,
   FilePen,
@@ -62,7 +61,6 @@ import {
   toolThumbnail,
   type WorkEntry,
   type WorkLineView,
-  workHasFailure,
   workSpanMs,
   workSummary,
   workSummaryParts,
@@ -271,9 +269,6 @@ export function WorkGroup({
                 </span>
               )}
             </>
-          )}
-          {!open && workHasFailure(entries, turnActive) && (
-            <CircleAlert aria-hidden className="size-3.5 shrink-0 text-icon-danger" />
           )}
           <ChevronRight
             aria-hidden

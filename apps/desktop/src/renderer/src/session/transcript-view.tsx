@@ -348,6 +348,7 @@ export function TranscriptView({
     isActiveTurn(transcript.activeTurnId, transcript)
       ? jumpProgress(messages, transcript.activeTurnId, liveState(transcript))
       : undefined;
+  const pill = Boolean(progress || unseenBelow || running);
   const jumpDescription = progress
     ? [jumpLabel, progress.label, progress.ratio].filter(Boolean).join(' · ')
     : jumpLabel;
@@ -482,29 +483,21 @@ export function TranscriptView({
         <Hint label={jumpDescription}>
           <Button
             variant="outline"
-            size="icon"
+            size={pill ? 'default' : 'icon'}
             type="button"
             aria-label={jumpDescription}
             tabIndex={showJump || hasLater ? undefined : -1}
             onClick={() => jumpToLatest('smooth')}
             data-action="jump-to-latest"
             className={cn(
-              'gap-1.5 rounded-full shadow-md transition-[width] duration-200 ease-expand',
-              progress
-                ? 'w-auto max-w-5/6 px-3'
-                : unseenBelow
-                  ? unseenBelow > 99
-                    ? 'w-18'
-                    : 'w-16'
-                  : running
-                    ? 'w-12'
-                    : 'w-(--arc-control-height-md)',
+              'gap-1.5 rounded-full shadow-md',
+              progress ? 'max-w-5/6 px-3' : pill && 'px-2.5',
               (showJump || hasLater) && 'pointer-events-auto',
             )}
           >
             <ArrowDown aria-hidden className="size-4 shrink-0" />
             {unseenBelow > 0 ? (
-              <span aria-hidden className="text-xs tabular-nums">
+              <span aria-hidden className="shrink-0 text-xs tabular-nums">
                 {count}
               </span>
             ) : running ? (

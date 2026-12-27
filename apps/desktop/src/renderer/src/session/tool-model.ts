@@ -344,13 +344,6 @@ export function workSpanMs(entries: readonly WorkEntry[]): number | undefined {
   return ms >= 1000 && ms <= 12 * 3600_000 ? ms : undefined;
 }
 
-export function workHasFailure(entries: readonly WorkEntry[], turnActive: boolean): boolean {
-  return entries.some(
-    (entry) =>
-      entry.type === 'tool' && ['failed', 'denied'].includes(toolLifecycle(entry, turnActive)),
-  );
-}
-
 export interface WorkTally {
   unknownName?: string;
   /** 有思考时为总用时（毫秒）。 */

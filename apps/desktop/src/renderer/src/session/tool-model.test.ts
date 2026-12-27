@@ -19,7 +19,6 @@ import {
   toolSummary,
   toolThumbnail,
   type WorkEntry,
-  workHasFailure,
   workSpanMs,
   workSummary,
   workSummaryParts,
@@ -62,13 +61,11 @@ function thought(key: string, from = 0, to = 3, extra: Partial<ReasoningPart> = 
 const text = (key: string): ChatPart => ({ type: 'text', key, text: key, state: 'done' });
 const denied = { approvalId: 'apr_x' as const, status: 'denied' as const, options: [] };
 
-it('工作组取并行跨度并忽略异常时长，识别失败与拒绝', () => {
-  const a = tool('1', 'shell', { finishedAt: at(5), status: 'failed' });
+it('工作组取并行跨度并忽略异常时长', () => {
+  const a = tool('1', 'shell', { finishedAt: at(5) });
   expect(workSpanMs([a, thought('b', 2, 4)])).toBe(5000);
   expect(workSpanMs([thought('b', 0, 0.9)])).toBeUndefined();
   expect(workSpanMs([thought('b', 0, 43201)])).toBeUndefined();
-  expect(workHasFailure([a], false)).toBe(true);
-  expect(workHasFailure([{ ...a, status: 'cancelled', approval: denied }], false)).toBe(true);
 });
 it('同名 MCP 合并，异名只计数', () => {
   const a = tool('1', 'unknown', { toolName: 'mcp__x__y' });
