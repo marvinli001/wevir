@@ -254,9 +254,8 @@ describe('UpdateController', () => {
     const first = ctl.state.mirror?.id;
     updater.failDownloadsFrom.add(first === 'global' ? GLOBAL.url : SECOND.url);
     await ctl.download();
-    await new Promise((r) => setTimeout(r, 100));
+    await expect.poll(() => ctl.state).toMatchObject({ phase: 'downloaded' });
     expect(updater.downloads).toHaveLength(2);
-    expect(ctl.state).toMatchObject({ phase: 'downloaded' });
     expect(ctl.state.mirror?.id).not.toBe(first);
   });
 
@@ -271,10 +270,11 @@ describe('UpdateController', () => {
 
     updater.failDownloadsFrom.add(GLOBAL.url).add(SECOND.url);
     await ctl.download();
-    await new Promise((r) => setTimeout(r, 200));
+    await expect
+      .poll(() => ctl.state)
+      .toMatchObject({ phase: 'downloaded', mirror: { id: 'backup' } });
     expect(updater.downloads).toHaveLength(3);
     expect(updater.downloads[2]?.startsWith(BACKUP.url)).toBe(true);
-    expect(ctl.state).toMatchObject({ phase: 'downloaded', mirror: { id: 'backup' } });
   });
 
   it('两条线路都下载失败：报 download', async () => {
@@ -283,8 +283,7 @@ describe('UpdateController', () => {
     const { ctl } = controller({ updater, fetcher: serve('0.2.0').fetcher });
     await ctl.check();
     await ctl.download();
-    await new Promise((r) => setTimeout(r, 100));
-    expect(ctl.state).toMatchObject({ phase: 'error', code: 'download' });
+    await expect.poll(() => ctl.state).toMatchObject({ phase: 'error', code: 'download' });
   });
 
   it('清单被篡改：报 signature，不下载', async () => {
