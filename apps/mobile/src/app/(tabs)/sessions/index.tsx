@@ -117,20 +117,40 @@ function ComputerSessions({
   const placeholder = sessionsPlaceholder(snapshot);
   return (
     <View style={first && styles.firstSection}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push({ pathname: '/computer/[name]', params: { name: record.name } })}
-        style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
-      >
-        <SectionTitle trailing={<Chevron color={theme.mutedForeground} />}>
-          <View style={styles.heading}>
-            <Text style={[styles.computer, { color: theme.foreground }]} numberOfLines={1}>
-              {displayName(record)}
-            </Text>
-            <StatusText line={statusLine(snapshot, now)} size={TEXT.caption} />
-          </View>
-        </SectionTitle>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() =>
+            router.push({ pathname: '/computer/[name]', params: { name: record.name } })
+          }
+          style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.55 : 1 })}
+        >
+          <SectionTitle trailing={<Chevron color={theme.mutedForeground} />}>
+            <View style={styles.heading}>
+              <Text style={[styles.computer, { color: theme.foreground }]} numberOfLines={1}>
+                {displayName(record)}
+              </Text>
+              <StatusText line={statusLine(snapshot, now)} size={TEXT.caption} />
+            </View>
+          </SectionTitle>
+        </Pressable>
+        {status.kind !== 'removed' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('session.archived')}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            onPress={() =>
+              router.push({ pathname: '/archived/[name]', params: { name: record.name } })
+            }
+          >
+            <Icon
+              name={{ ios: 'archivebox', android: 'archive' }}
+              color={theme.softForeground}
+              size={18}
+            />
+          </Pressable>
+        )}
+      </View>
       {list.length > 0 ? (
         <Group>
           {list.map((session, index) => (

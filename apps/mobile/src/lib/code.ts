@@ -44,7 +44,21 @@ export interface Token {
 export function highlight(text: string, language: string): Token[] {
   const lang = language.toLowerCase();
   const raw = [{ start: 0, text }];
-  if (!languages.test(lang) || text.length > 3000) return raw;
+  if (!languages.test(lang)) return raw;
+  if (text.includes('\n')) {
+    let offset = 0;
+    return text.split('\n').flatMap((value, index, lines) => {
+      const line = index === lines.length - 1 ? value : `${value}\n`;
+      const start = offset;
+      offset += line.length;
+      return highlightLine(line, lang).map((token) => ({ ...token, start: token.start + start }));
+    });
+  }
+  return highlightLine(text, lang);
+}
+
+function highlightLine(text: string, lang: string): Token[] {
+  if (text.length > 3000) return [{ start: 0, text }];
   const hash = /^(?:py|python|rb|ruby|sh|bash|zsh|shell|ya?ml)$/.test(lang);
   const pattern =
     /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\\n])*`|\/\/|#|--|\b(?:[a-zA-Z_]\w*|\d+(?:\.\d+)?)\b/g;
@@ -66,7 +80,7 @@ export function highlight(text: string, language: string): Token[] {
     if (start > offset) tokens.push({ start: offset, text: text.slice(offset, start) });
     tokens.push({ start, text: word, color });
     offset = pattern.lastIndex;
-    if (tokens.length > 250) return raw;
+    if (tokens.length > 250) break;
   }
   if (offset < text.length) tokens.push({ start: offset, text: text.slice(offset) });
   return tokens;

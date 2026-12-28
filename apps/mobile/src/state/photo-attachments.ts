@@ -2,14 +2,11 @@
 // 由页面给（会话页要在 Android 选照片断线后换新连接再传）；出错时交给页面显示哪条提示。照片按草稿键存（attachment-store.ts），
 // 离开页面再回来还在。
 
-import {
-  MESSAGE_ATTACHMENT_MAX_BYTES,
-  type UserImageMimeType,
-  type UserImagePart,
-} from '@wevir/protocol';
+import { MESSAGE_ATTACHMENT_MAX_BYTES, type UserImagePart } from '@wevir/protocol';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { MenuSection } from '../components/menu';
 import { type MessageKey, t } from '../i18n';
+import { base64Bytes } from '../lib/photo-size';
 import {
   PHOTOS_PER_MESSAGE,
   PhotoBudgetError,
@@ -21,6 +18,8 @@ import { sendErrorKey } from '../lib/session-actions';
 import {
   type PhotoAttachment,
   readAttachments,
+  transferPhotos,
+  type UploadPhoto,
   updateAttachments,
   watchAttachments,
 } from './attachment-store';
@@ -37,7 +36,7 @@ export function usePhotoAttachments({
 }: {
   /** 与输入栏的 `draftKey` 相同。 */
   draftKey: string;
-  upload: (mimeType: UserImageMimeType, data: string) => Promise<UserImagePart>;
+  upload: UploadPhoto;
   /** 选或传失败（`undefined`：开始新的一次，清掉上一条）。 */
   onError: (key: MessageKey | undefined) => void;
 }): {
@@ -46,6 +45,7 @@ export function usePhotoAttachments({
   images: readonly UserImagePart[];
   /** 加照片按钮的菜单：相册、拍照。 */
   menu: readonly MenuSection[];
+  retry: (key: string) => void;
   remove: (key: string) => void;
   clear: () => void;
 } {
@@ -53,6 +53,10 @@ export function usePhotoAttachments({
     useCallback((listener) => watchAttachments(draftKey, listener), [draftKey]),
     () => readAttachments(draftKey),
   );
+  const transfer = (entries: readonly PhotoAttachment[]) =>
+    transferPhotos(draftKey, entries, upload, (error) => {
+      onError(sendErrorKey(error) === 'error.computerOnly' ? 'error.computerOnly' : 'photo.failed');
+    });
   const attach = async (source: PhotoSource) => {
     const target = draftKey;
     if (adding.has(target)) return;
@@ -60,32 +64,23 @@ export function usePhotoAttachments({
     onError(undefined);
     try {
       const attachments = readAttachments(target);
-      const used = attachments.reduce((sum, item) => sum + (item.image?.size ?? 0), 0);
+      const used = attachments.reduce(
+        (sum, item) => sum + (item.image?.size ?? base64Bytes(item.data ?? '')),
+        0,
+      );
       const photos = await pickPhotos(
         source,
         PHOTOS_PER_MESSAGE - attachments.length,
         MESSAGE_ATTACHMENT_MAX_BYTES - used,
       );
-      const entries = photos.map(({ uri }, index) => ({
+      const entries = photos.map(({ uri, data }, index) => ({
         key: `${uri}:${Date.now()}:${index}`,
         uri,
+        data,
         uploading: true,
       }));
       updateAttachments(target, (current) => [...current, ...entries]);
-      for (const [index, photo] of photos.entries()) {
-        const key = entries[index]?.key;
-        try {
-          const image = await upload(photo.mimeType, photo.data);
-          updateAttachments(target, (current) =>
-            current.map((item) => (item.key === key ? { ...item, uploading: false, image } : item)),
-          );
-        } catch (error) {
-          onError(
-            sendErrorKey(error) === 'error.computerOnly' ? 'error.computerOnly' : 'photo.failed',
-          );
-          updateAttachments(target, (current) => current.filter((item) => item.key !== key));
-        }
-      }
+      void transfer(entries);
     } catch (error) {
       onError(
         error instanceof PhotoPermissionError
@@ -114,7 +109,18 @@ export function usePhotoAttachments({
         ],
       },
     ],
-    remove: (key) => updateAttachments(draftKey, (current) => current.filter((a) => a.key !== key)),
+    retry: (key) => {
+      const failed = readAttachments(draftKey).find((a) => a.key === key && a.failed);
+      if (!failed) return;
+      onError(undefined);
+      const next = { ...failed, failed: false, uploading: true };
+      updateAttachments(draftKey, (current) => current.map((a) => (a === failed ? next : a)));
+      void transfer([next]);
+    },
+    remove: (key) => {
+      if (readAttachments(draftKey).some((a) => a.key === key && a.failed)) onError(undefined);
+      updateAttachments(draftKey, (current) => current.filter((a) => a.key !== key));
+    },
     clear: () => updateAttachments(draftKey, () => []),
   };
 }

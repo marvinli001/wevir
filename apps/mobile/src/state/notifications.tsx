@@ -5,13 +5,14 @@ import type { NotificationIntent } from '@wevir/protocol';
 import * as Haptics from 'expo-haptics';
 import { usePathname, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../components/ui';
 import { t } from '../i18n';
 import { alreadyShowing, type Banner, notificationTarget } from '../lib/notifications';
 import { displayName } from '../lib/records';
 import { RADIUS, TEXT, useTheme } from '../theme';
+import { useReducedMotion } from './reduced-motion';
 import { useRegistry } from './registry';
 
 /** 提醒条停留多久。 */
@@ -23,14 +24,24 @@ export function NotificationBanners({ children }: { children: ReactNode }) {
   const path = usePathname();
   const pathRef = useRef(path);
   pathRef.current = path;
-  const [banner, setBanner] = useState<Banner>();
+  const [queue, setQueue] = useState<Banner[]>([]);
+  const banner = queue[0];
+  const dismiss = useCallback(
+    () => setQueue((current) => current.filter((entry) => entry !== banner)),
+    [banner],
+  );
 
   const receive = useCallback(
     (computer: string, computerName: string, intent: NotificationIntent) => {
       const target = notificationTarget(computer, intent);
       if (alreadyShowing(target, pathRef.current)) return;
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-      setBanner({ key: `${computer}/${intent.collapseKey}`, computerName, intent, target });
+      const next = { key: `${computer}/${intent.collapseKey}`, computerName, intent, target };
+      setQueue((current) =>
+        current.some((entry) => entry.key === next.key)
+          ? current.map((entry) => (entry.key === next.key ? next : entry))
+          : [...current.slice(0, 4), next],
+      );
     },
     [],
   );
@@ -70,27 +81,21 @@ export function NotificationBanners({ children }: { children: ReactNode }) {
   }, [registry, receive]);
 
   useEffect(() => {
-    if (banner === undefined) return;
-    const timer = setTimeout(() => setBanner(undefined), BANNER_MS);
-    return () => clearTimeout(timer);
-  }, [banner]);
-
-  // 进了提醒要去的那一页，收起。
-  useEffect(() => {
-    if (banner !== undefined && alreadyShowing(banner.target, path)) setBanner(undefined);
-  }, [banner, path]);
+    setQueue((current) => current.filter((entry) => !alreadyShowing(entry.target, path)));
+  }, [path]);
 
   return (
     <>
       {children}
       {banner !== undefined && (
         <BannerCard
+          key={banner.key}
           banner={banner}
           onPress={() => {
-            setBanner(undefined);
+            dismiss();
             router.push(banner.target);
           }}
-          onDismiss={() => setBanner(undefined)}
+          onDismiss={dismiss}
         />
       )}
     </>
@@ -108,16 +113,58 @@ function BannerCard({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const progress = useRef(new Animated.Value(0)).current;
+  const hide = useCallback(() => {
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: reduced ? 0 : 150,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) onDismiss();
+    });
+  }, [onDismiss, reduced, progress]);
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: reduced ? 0 : 180,
+      useNativeDriver: true,
+    }).start();
+    const timer = setTimeout(hide, BANNER_MS);
+    return () => {
+      clearTimeout(timer);
+      progress.stopAnimation();
+    };
+  }, [progress, reduced, hide]);
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => g.dy < -10 && -g.dy > Math.abs(g.dx),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -24) hide();
+    },
+  });
   const { intent } = banner;
   const title = intent.title.trim() || banner.computerName;
   const body = intent.body.trim() || t(`notify.${intent.kind}`);
   return (
-    <View pointerEvents="box-none" style={[styles.layer, { top: insets.top + 6 }]}>
+    <Animated.View
+      {...swipe.panHandlers}
+      pointerEvents="box-none"
+      style={[
+        styles.layer,
+        {
+          top: insets.top + 6,
+          opacity: progress,
+          transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-36, 0] }) },
+          ],
+        },
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${body}`}
         onPress={onPress}
-        onLongPress={onDismiss}
+        onLongPress={hide}
         style={({ pressed }) => [
           styles.card,
           {
@@ -150,7 +197,23 @@ function BannerCard({
           </Text>
         </View>
       </Pressable>
-    </View>
+      <Pressable
+        style={{
+          position: 'absolute',
+          right: 4,
+          top: 4,
+          width: 44,
+          height: 44,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={t('continuity.close')}
+        onPress={hide}
+      >
+        <Icon name={{ ios: 'xmark', android: 'close' }} color={theme.mutedForeground} size={15} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -173,7 +236,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: 2, paddingRight: 30 },
   title: { fontSize: TEXT.body, fontWeight: '600' },
   body: { fontSize: TEXT.small, lineHeight: 19 },
   meta: { fontSize: TEXT.caption },

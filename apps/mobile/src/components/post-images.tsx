@@ -2,9 +2,10 @@
 
 import type { UserImagePart } from '@wevir/protocol';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { t } from '../i18n';
 import { useTheme } from '../theme';
+import { ViewableImage } from './image-viewer';
 import { Icon } from './ui';
 
 const EDGE = 160;
@@ -62,10 +63,10 @@ function Thumb({ image, load }: { image: UserImagePart; load: LoadImage }) {
   const box = [styles.thumb, size(image), { backgroundColor: theme.muted }];
   if (uri !== undefined && !failed) {
     return (
-      <Image
-        source={{ uri }}
+      <ViewableImage
+        uri={uri}
         style={box}
-        accessibilityLabel={image.name ?? t('bot.image')}
+        label={image.name ?? t('bot.image')}
         onError={() => setFailed(true)}
       />
     );

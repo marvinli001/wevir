@@ -4,6 +4,7 @@
     "NSMicrophoneUsageDescription": "Registrare la dettatura che il computer trascrive in testo.",
     "NSLocalNetworkUsageDescription": "Trovare i computer con Wevir nella rete locale e connettersi direttamente.",
     "NSFaceIDUsageDescription": "Sbloccare Wevir e confermare le approvazioni ad alto rischio.",
+    "NSPhotoLibraryAddUsageDescription": "Salva le immagini selezionate in Foto.",
     "NSPhotoLibraryUsageDescription": "Scegliere foto da allegare ai messaggi.",
     "Localizable.strings": {
       "WEVIR_PUSH_TITLE": "Wevir",

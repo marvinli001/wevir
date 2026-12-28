@@ -17,3 +17,11 @@ it('matches literal syntax, hidden steps and curly quotes, preserving original t
   expect(findItems(items, "isn't")[0]).toMatchObject({ hit: 'isn’t', item: { fold: 'turn:1' } });
   expect(findItems(items, '.*')).toHaveLength(0);
 });
+
+it('keeps offsets for every literal match within a message', () => {
+  const results = findItems([{ kind: 'assistant', key: 'multi', text: '😀 A[0] a[0]' }], 'a[0]');
+  expect(results.map((r) => [r.start, r.hit])).toEqual([
+    [3, 'A[0]'],
+    [8, 'a[0]'],
+  ]);
+});

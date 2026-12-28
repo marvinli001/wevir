@@ -1,4 +1,4 @@
-// 对话底部的输入栏：iOS 26 是浮在内容上的玻璃胶囊，Android 与旧 iOS 是同形状的实底。空着时尾部是快捷短语或听写，有字时换成墨色的发送按钮
+// 对话底部的输入栏：iOS 26 是浮在内容上的玻璃胶囊，Android 与旧 iOS 是同形状的实底。空着时尾部是听写，有字时换成墨色的发送按钮
 // （听写挪到它左边）。会话页、助理页与新建会话另外用到：前面一枚加照片的按钮（点开相册 / 拍照的菜单）、上面一排待发的照片、回合进行中
 // 写着“插话 / 排队”的切换（点一下换成另一种，同桌面窄输入框），以及空着时的停止按钮。
 // 听写（Host 有 `speech` 时，state/dictation.ts）：点麦克风开始录音，输入框换成录音条（红点与计时），前面 ✕ 丢掉、尾部 ✓ 结束并
@@ -53,6 +53,7 @@ export interface ComposerAttachment {
   uri: string;
   /** 还在上传。 */
   uploading: boolean;
+  failed?: boolean;
 }
 
 export function Composer({
@@ -62,6 +63,7 @@ export function Composer({
   attachMenu,
   attachments = [],
   onRemoveAttachment,
+  onRetryAttachment,
   busy = false,
   onStop,
   delivery,
@@ -81,6 +83,7 @@ export function Composer({
   /** 给了就在前面放一枚加照片的按钮，点开这个菜单。 */
   attachMenu?: readonly MenuSection[];
   attachments?: readonly ComposerAttachment[];
+  onRetryAttachment?: (key: string) => void;
   onRemoveAttachment?: (key: string) => void;
   /** 回合在跑：空着时尾部是停止，发出的消息按 `delivery` 送达。 */
   busy?: boolean;
@@ -192,12 +195,13 @@ export function Composer({
   const dictating = dictation.phase !== 'idle';
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const uploading = attachments.some((a) => a.uploading);
+  const uploading = attachments.some((a) => a.uploading || a.failed);
   const empty = text.trim() === '' && attachments.length === 0;
 
   const [picker, setPicker] = useState<'history' | 'phrases'>();
   const input = useRef<TextInputInstance>(null);
   const recall = useRef<string>(undefined);
+  const singleLine = useRef(true);
   const swipe = useRef<{ x: number; y: number }>(undefined);
   const phrases = PHRASES.map((key) => t(key));
   const allowed =
@@ -234,7 +238,7 @@ export function Composer({
           onTouchEnd: ({ nativeEvent: e }: GestureResponderEvent) => {
             const start = swipe.current;
             swipe.current = undefined;
-            if (!start) return;
+            if (!start || (text && (!singleLine.current || text.includes('\n')))) return;
             const dy = e.pageY - start.y;
             if (Math.abs(dy) < 34 || Math.abs(dy) < Math.abs(e.pageX - start.x) * 2) return;
             const next = recalled(history, text, recall.current, dy < 0);
@@ -270,15 +274,18 @@ export function Composer({
         ]
       : attachMenu;
   const [fan, setFan] = useState<number>();
-  const startY = useRef(0);
+  const bounds = useRef<{ top: number; bottom: number }[]>([]);
+  const bubbles = useRef<(HostInstance | null)[]>([]);
   const held = useRef(false);
-  const phraseIndex = (y: number) => Math.floor((startY.current - y - 14) / 24);
+  const phraseIndex = (y: number) =>
+    bounds.current.findIndex((box) => box && y >= box.top && y <= box.bottom);
   const quick = allowed
     ? {
         delayLongPress: 320,
         // 滑出按钮再滑回会再次触发 onPressIn，只有新触摸才能解除长按时的发送保护。
-        onTouchStart: (e: GestureResponderEvent) => {
-          startY.current = e.nativeEvent.pageY;
+        // Pressability 在按钮外仍派发 onPressMove；扩大点击区会误发短滑。
+        onTouchStart: () => {
+          bounds.current = [];
           held.current = false;
           setFan(undefined);
         },
@@ -350,7 +357,11 @@ export function Composer({
       accessibilityRole="button"
       accessibilityLabel={t('dictation.start')}
       accessibilityState={{ disabled: !dictation.available || disabled }}
-      onPress={dictation.start}
+      {...(empty && !busy ? quick : {})}
+      onPress={() => {
+        if (allowed && empty && !busy && held.current) return;
+        dictation.start();
+      }}
       disabled={!dictation.available || disabled}
       hitSlop={6}
       style={({ pressed }) => [
@@ -423,7 +434,10 @@ export function Composer({
       accessibilityRole="button"
       key="stop"
       accessibilityLabel={t('session.stop')}
-      onPress={stop}
+      {...quick}
+      onPress={() => {
+        if (!allowed || !held.current) stop();
+      }}
       disabled={stopping || disabled}
       hitSlop={6}
       style={({ pressed }) => [
@@ -439,7 +453,7 @@ export function Composer({
         color={theme.primaryForeground}
       />
     </Pressable>
-  ) : allowed ? (
+  ) : allowed && !dictation.available ? (
     <Pressable
       accessibilityRole="button"
       key="phrases"
@@ -461,8 +475,7 @@ export function Composer({
     mic
   );
   // 有字或回合在跑时尾部是发送 / 停止，听写挪到它左边；不能听写时不占位置。
-  const micBeside =
-    !dictating && (allowed || !empty || (busy && onStop !== undefined)) && dictation.available;
+  const micBeside = !dictating && (!empty || (busy && onStop !== undefined)) && dictation.available;
 
   const inputStyle = [
     styles.input,
@@ -477,6 +490,9 @@ export function Composer({
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
         numberOfLines={6}
+        onTextLayout={(e) => {
+          singleLine.current = e.nativeEvent.lines.length <= 1;
+        }}
         style={[inputStyle, { opacity: 0 }]}
       >
         {text.slice(0, 1024)}
@@ -540,22 +556,36 @@ export function Composer({
                   <ActivityIndicator size="small" color="#ffffff" />
                 </View>
               ) : (
-                onRemoveAttachment !== undefined && (
+                attachment.failed && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t('composer.removePhoto')}
-                    hitSlop={8}
-                    onPress={() => onRemoveAttachment(attachment.key)}
-                    style={[styles.remove, { backgroundColor: theme.foreground }]}
+                    accessibilityLabel={t('computer.retry')}
+                    onPress={() => onRetryAttachment?.(attachment.key)}
+                    style={styles.thumbOverlay}
                   >
                     <Icon
-                      name={{ ios: 'xmark', android: 'close' }}
-                      size={10}
-                      weight="bold"
-                      color={theme.background}
+                      name={{ ios: 'arrow.clockwise', android: 'refresh' }}
+                      size={22}
+                      color="#ffffff"
                     />
                   </Pressable>
                 )
+              )}
+              {onRemoveAttachment !== undefined && !sending && !sendUncertain && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('composer.removePhoto')}
+                  hitSlop={8}
+                  onPress={() => onRemoveAttachment(attachment.key)}
+                  style={[styles.remove, { backgroundColor: theme.foreground }]}
+                >
+                  <Icon
+                    name={{ ios: 'xmark', android: 'close' }}
+                    size={10}
+                    weight="bold"
+                    color={theme.background}
+                  />
+                </Pressable>
               )}
             </View>
           ))}
@@ -707,7 +737,7 @@ export function Composer({
             renderItem={({ item }) => (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => fill(item)}
+                onPress={() => fill(item, picker === 'history')}
                 style={({ pressed }) => [
                   styles.option,
                   { borderBottomColor: theme.border, opacity: pressed ? 0.5 : 1 },
@@ -729,6 +759,16 @@ export function Composer({
           {phrases.map((phrase, index) => (
             <View
               key={phrase}
+              collapsable={false}
+              ref={(node) => {
+                bubbles.current[index] = node;
+              }}
+              onLayout={() => {
+                const boxes = bounds.current;
+                bubbles.current[index]?.measure((_, _y, _w, h, _x, y) => {
+                  boxes[index] = { top: y - PHRASE_GAP / 2, bottom: y + h + PHRASE_GAP / 2 };
+                });
+              }}
               style={[
                 styles.phrase,
                 {
@@ -776,6 +816,7 @@ export function Composer({
     </>
   );
 }
+const PHRASE_GAP = 5;
 const PHRASES = [
   'composer.continue',
   'composer.test',
@@ -827,7 +868,7 @@ const styles = StyleSheet.create({
     right: 0,
     maxWidth: '94%',
     flexDirection: 'column-reverse',
-    gap: 5,
+    gap: PHRASE_GAP,
     alignItems: 'flex-end',
     paddingBottom: 10,
   },

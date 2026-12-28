@@ -1,7 +1,17 @@
 import { memo, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { t } from '../i18n';
 import { codePreview, codeRows, highlight } from '../lib/code';
+import { widestLine } from '../lib/diff';
 import { RADIUS, TEXT, type Theme } from '../theme';
 import { CopyButton, Reader, ReaderButton } from './reader';
 import { Icon } from './ui';
@@ -26,6 +36,17 @@ export const CodeSpans = memo(function CodeSpans({
   );
 });
 
+export function WrapButton({ wrap, toggle }: { wrap: boolean; toggle: () => void }) {
+  return (
+    <ReaderButton
+      icon={{ ios: 'return', android: 'wrap_text' }}
+      label={t('reading.wrap')}
+      selected={wrap}
+      onPress={toggle}
+    />
+  );
+}
+
 export function CodeBlock({
   text,
   lang,
@@ -38,8 +59,10 @@ export function CodeBlock({
   onLongPress: (() => void) | undefined;
 }) {
   const [wrap, setWrap] = useState(false);
+  const { width } = useWindowDimensions();
   const [full, setFull] = useState(false);
   const { preview, folded, count } = codePreview(text);
+  const rows = full ? codeRows(text) : [];
   const title = lang || t('reading.code');
   const content = (
     <Text
@@ -60,12 +83,7 @@ export function CodeBlock({
         >
           {title}
         </Text>
-        <ReaderButton
-          icon={{ ios: 'return', android: 'wrap_text' }}
-          label={t('reading.wrap')}
-          selected={wrap}
-          onPress={() => setWrap(!wrap)}
-        />
+        <WrapButton wrap={wrap} toggle={() => setWrap(!wrap)} />
         <CopyButton text={text} />
       </View>
       {wrap ? (
@@ -92,21 +110,43 @@ export function CodeBlock({
         </Pressable>
       )}
       {full && (
-        <Reader title={title} actions={<CopyButton text={text} />} close={() => setFull(false)}>
-          <FlatList
-            data={codeRows(text)}
-            keyExtractor={(_, index) => String(index)}
-            contentContainerStyle={{ paddingVertical: 12 }}
-            windowSize={7}
-            renderItem={({ item }) => (
-              <View style={styles.line}>
-                <Text style={[styles.number, { color: theme.mutedForeground }]}>{item.number}</Text>
-                <Text selectable style={[styles.source, { color: theme.foreground }]}>
-                  <CodeSpans text={item.text} lang={lang} theme={theme} />
-                </Text>
-              </View>
-            )}
-          />
+        <Reader
+          title={title}
+          actions={
+            <>
+              <WrapButton wrap={wrap} toggle={() => setWrap(!wrap)} />
+              <CopyButton text={text} />
+            </>
+          }
+          close={() => setFull(false)}
+        >
+          <ScrollView horizontal scrollEnabled={!wrap} bounces={false}>
+            <FlatList
+              style={{
+                width: wrap
+                  ? width
+                  : Math.max(
+                      width,
+                      90 +
+                        widestLine(rows.map((row) => row.text.replaceAll('\t', '        '))) * 8.5,
+                    ),
+              }}
+              data={rows}
+              keyExtractor={(_, index) => String(index)}
+              contentContainerStyle={{ paddingVertical: 12 }}
+              windowSize={7}
+              renderItem={({ item }) => (
+                <View style={styles.line}>
+                  <Text style={[styles.number, { color: theme.mutedForeground }]}>
+                    {item.number}
+                  </Text>
+                  <Text selectable style={[styles.source, { color: theme.foreground }]}>
+                    <CodeSpans text={item.text} lang={lang} theme={theme} />
+                  </Text>
+                </View>
+              )}
+            />
+          </ScrollView>
         </Reader>
       )}
     </View>

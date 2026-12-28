@@ -3,14 +3,21 @@
 // 电脑上哪里开。一台电脑都没配对时空状态换成“添加电脑”。
 
 import { Stack, useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { BotRow } from '../../../components/bot-row';
 import { HeaderButton, HeaderMenu } from '../../../components/header-button';
 import { EmptyState, Group } from '../../../components/ui';
 import { t } from '../../../i18n';
-import { useBotCreators, useBots, useGroupCreators, useOnlineBotHosts } from '../../../state/bots';
+import {
+  useBotCreators,
+  useBotStore,
+  useBots,
+  useGroupCreators,
+  useOnlineBotHosts,
+} from '../../../state/bots';
 import { useMinuteClock } from '../../../state/clock';
-import { useComputers } from '../../../state/registry';
+import { usePullToRefresh } from '../../../state/refresh';
+import { useComputers, useRegistry } from '../../../state/registry';
 import { SPACE, TEXT, useTheme } from '../../../theme';
 
 export default function BotsScreen() {
@@ -22,6 +29,11 @@ export default function BotsScreen() {
   const canGroup = useGroupCreators().length > 0;
   const online = useOnlineBotHosts();
   const paired = useComputers();
+  const registry = useRegistry();
+  const store = useBotStore();
+  const pull = usePullToRefresh(async () => {
+    await Promise.all([registry.refresh(), store.refresh()]);
+  });
   const unpaired = paired.loaded && paired.computers.length === 0;
   const create = () => router.push('/new-bot');
   const forbidden =
@@ -60,7 +72,11 @@ export default function BotsScreen() {
           disabled={!canCreate}
         />
       )}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
+      <ScrollView
+        refreshControl={<RefreshControl {...pull} tintColor={theme.mutedForeground} />}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.content}
+      >
         {bots.length > 0 ? (
           <Group style={styles.list}>
             {bots.map((bot, index) => (

@@ -2,9 +2,10 @@
 // `Alert.prompt`）。按钮上的菜单用 menu.tsx 的 MenuTrigger 与 header-button.tsx 的 HeaderMenu：iOS 是贴着按钮的系统菜单，Android 是
 // 这里的列表。
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActionSheetIOS,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,6 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../i18n';
+import { useLock } from '../state/lock';
 import { RADIUS, SPACE, TEXT, useTheme } from '../theme';
 import { Button, Icon } from './ui';
 
@@ -35,35 +37,52 @@ export interface SheetAction {
 /** iOS 用系统操作表，Android 用底部列表。 */
 export function useActionSheet(): [
   element: React.ReactNode,
-  show: (actions: readonly SheetAction[], title?: string) => void,
+  show: (
+    actions: readonly SheetAction[],
+    title?: string,
+    reactions?: readonly SheetAction[],
+  ) => void,
 ] {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState<{ actions: readonly SheetAction[]; title?: string }>();
+  const [open, setOpen] = useState<{
+    actions: readonly SheetAction[];
+    title?: string;
+    reactions?: readonly SheetAction[];
+  }>();
+  const { enabled } = useLock();
+  useEffect(() => {
+    if (!enabled || !open) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') setOpen(undefined);
+    });
+    return () => sub.remove();
+  }, [enabled, open]);
   const show = useCallback(
-    (actions: readonly SheetAction[], title?: string) => {
-      if (Platform.OS === 'ios') {
+    (actions: readonly SheetAction[], title?: string, reactions?: readonly SheetAction[]) => {
+      if (Platform.OS === 'ios' && !reactions?.length) {
         ActionSheetIOS.showActionSheetWithOptions(
           {
             title,
             options: [...actions.map((action) => action.label), t('add.cancel')],
             cancelButtonIndex: actions.length,
+            destructiveButtonIndex: actions.flatMap((a, i) => (a.destructive ? [i] : [])),
             userInterfaceStyle: theme.dark ? 'dark' : 'light',
           },
           (index) => actions[index]?.onPress(),
         );
-      } else setOpen({ actions, ...(title !== undefined && { title }) });
+      } else
+        setOpen({
+          actions,
+          ...(reactions && { reactions }),
+          ...(title !== undefined && { title }),
+        });
     },
     [theme.dark],
   );
   const element =
-    Platform.OS === 'ios' ? null : (
-      <Modal
-        visible={open !== undefined}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(undefined)}
-      >
+    open === undefined ? null : (
+      <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(undefined)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(undefined)}>
           <View
             style={[
@@ -71,6 +90,34 @@ export function useActionSheet(): [
               { backgroundColor: theme.card, paddingBottom: Math.max(insets.bottom, 12) },
             ]}
           >
+            {open.reactions && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  paddingHorizontal: 14,
+                  justifyContent: 'space-evenly',
+                }}
+              >
+                {open.reactions.map((action) => (
+                  <Pressable
+                    key={action.label}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setOpen(undefined);
+                      action.onPress();
+                    }}
+                    style={{
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 44,
+                      height: 48,
+                    }}
+                  >
+                    <Text style={{ fontSize: 24 }}>{action.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             {open?.title !== undefined && (
               <Text style={[styles.sheetTitle, { color: theme.mutedForeground }]}>
                 {open.title}

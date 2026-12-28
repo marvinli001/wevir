@@ -4,8 +4,17 @@
 // 开在用户项目里的线程（0.134.0）状态后写项目名。
 
 import type { ApprovalOption } from '@wevir/protocol';
-import { type ReactNode, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { formatBytes, t, timeAgo } from '../i18n';
 import type {
   Bot,
@@ -18,6 +27,7 @@ import type {
 } from '../lib/bots';
 import { botReplyCount } from '../lib/bots';
 import { type DecisionFeedback, decisionFeedback } from '../lib/inbox';
+import { useReducedMotion } from '../state/reduced-motion';
 import { RADIUS, TEXT, type Theme, useTheme } from '../theme';
 import { ApprovalOptions } from './approval-options';
 import { BotAvatar } from './bot-avatar';
@@ -34,6 +44,7 @@ export function ChatPost({
   onQuote,
   onLongPress,
   onReact,
+  onReply,
   onReplies,
   onLoadImage,
   highlighted,
@@ -44,6 +55,7 @@ export function ChatPost({
   onQuote: () => void;
   onLongPress: () => void;
   onReact: (emoji: string) => void;
+  onReply?: () => void;
   onReplies: () => void;
   onLoadImage: LoadImage;
   highlighted: boolean;
@@ -51,6 +63,29 @@ export function ChatPost({
   const theme = useTheme();
   const { post, first, last } = row;
   const user = post.author === 'user';
+  const offset = useRef(new Animated.Value(0)).current;
+  const reply = useRef(onReply);
+  // 代码和表格把横向滑动留给内容本身。
+  reply.current =
+    post.card.kind === 'text' && /(```|~~~|\|.+\|)/.test(post.card.text) ? undefined : onReply;
+  const [swipe] = useState(() => {
+    const restore = () =>
+      Animated.spring(offset, {
+        toValue: 0,
+        useNativeDriver: true,
+        overshootClamping: true,
+      }).start();
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        !!reply.current && g.numberActiveTouches === 1 && g.dx < -15 && -g.dx > 2 * Math.abs(g.dy),
+      onPanResponderMove: (_, g) => offset.setValue(Math.max(-76, Math.min(0, g.dx))),
+      onPanResponderRelease: (_, g) => {
+        restore();
+        if (g.dx <= -56) reply.current?.();
+      },
+      onPanResponderTerminate: restore,
+    });
+  });
   const ownReaction = post.reactions?.find((r) => r.by === 'user')?.emoji;
   return (
     <View
@@ -65,7 +100,10 @@ export function ChatPost({
           {last && <BotAvatar avatar={post.speaker?.avatar ?? bot.avatar} size={24} />}
         </View>
       )}
-      <View style={chatStyles.column}>
+      <Animated.View
+        {...swipe.panHandlers}
+        style={[chatStyles.column, { transform: [{ translateX: offset }] }]}
+      >
         <Pressable
           onLongPress={onLongPress}
           accessibilityActions={[{ name: 'longpress', label: t('bot.actions') }]}
@@ -98,9 +136,7 @@ export function ChatPost({
           )}
           {post.card.kind === 'text' &&
             (user ? (
-              <Text onLongPress={onLongPress} style={[styles.body, { color: theme.foreground }]}>
-                {post.card.text}
-              </Text>
+              <UserText text={post.card.text} onLongPress={onLongPress} />
             ) : (
               <Markdown text={post.card.text} onLongPress={onLongPress} />
             ))}
@@ -144,18 +180,51 @@ export function ChatPost({
             </Text>
           </Pressable>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
 export function TypingBubble({ bot }: { bot: Bot }) {
   const theme = useTheme();
+  const reduced = useReducedMotion();
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) return;
+    const animation = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 4,
+        duration: 1200,
+        useNativeDriver: true,
+        isInteraction: false,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [reduced, pulse]);
   return (
     <View style={chatStyles.typing} accessibilityLiveRegion="polite">
       <BotAvatar avatar={bot.avatar} size={24} />
       <View style={[chatStyles.dots, { backgroundColor: theme.card }]}>
-        <Text style={{ color: theme.mutedForeground }}>•••</Text>
+        <View style={{ flexDirection: 'row' }}>
+          {[1, 2, 3].map((i) => (
+            <Animated.Text
+              key={i}
+              style={{
+                color: theme.mutedForeground,
+                opacity: reduced
+                  ? 1
+                  : pulse.interpolate({
+                      inputRange: [i - 1, i, i + 1],
+                      outputRange: [0.35, 1, 0.35],
+                      extrapolate: 'clamp',
+                    }),
+              }}
+            >
+              •
+            </Animated.Text>
+          ))}
+        </View>
       </View>
       <Text style={[chatStyles.small, { color: theme.mutedForeground }]}>
         {t(`bot.activity.${bot.activity ?? 'thinking'}`)}
@@ -253,6 +322,31 @@ export function PostView({
   }
 }
 
+function UserText({ text, onLongPress }: { text: string; onLongPress?: (() => void) | undefined }) {
+  const [expanded, setExpanded] = useState(false);
+  const theme = useTheme();
+  const long = text.length > 600 || text.split('\n', 13).length > 12;
+  return (
+    <>
+      <Text
+        selectable={!onLongPress}
+        onLongPress={onLongPress}
+        numberOfLines={long && !expanded ? 8 : undefined}
+        style={[styles.body, { color: theme.foreground }]}
+      >
+        {text}
+      </Text>
+      {long && (
+        <Pressable accessibilityRole="button" hitSlop={6} onPress={() => setExpanded(!expanded)}>
+          <Text style={{ color: theme.softForeground, fontSize: TEXT.small, paddingVertical: 6 }}>
+            {t(expanded ? 'reading.collapse' : 'reading.expand')}
+          </Text>
+        </Pressable>
+      )}
+    </>
+  );
+}
+
 function TextPost({
   post,
   text,
@@ -267,13 +361,7 @@ function TextPost({
   if (author === 'user') {
     return (
       <View style={[styles.bubble, { backgroundColor: theme.dark ? theme.muted : theme.card }]}>
-        <Text
-          style={[styles.body, { color: theme.foreground }]}
-          selectable={!onLongPress}
-          onLongPress={onLongPress}
-        >
-          {text}
-        </Text>
+        <UserText text={text} onLongPress={onLongPress} />
       </View>
     );
   }

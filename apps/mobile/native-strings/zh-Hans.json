@@ -4,6 +4,7 @@
     "NSMicrophoneUsageDescription": "听写时录音，交给电脑转写成文字。",
     "NSLocalNetworkUsageDescription": "在局域网里查找并直连运行 Wevir 的电脑。",
     "NSFaceIDUsageDescription": "解锁 Wevir 与确认高风险的批准。",
+    "NSPhotoLibraryAddUsageDescription": "将所选图片保存到相册。",
     "NSPhotoLibraryUsageDescription": "选择照片附到消息里。",
     "Localizable.strings": {
       "WEVIR_PUSH_TITLE": "Wevir",

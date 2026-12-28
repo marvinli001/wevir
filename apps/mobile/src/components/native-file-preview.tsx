@@ -1,11 +1,12 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { type MessageKey, t } from '../i18n';
 import { type ChangesClient, problemOf } from '../lib/changes';
 import { decodeBase64, FILE_CHUNK_BYTES, type FileTarget } from '../lib/file-reader';
 import { SPACE, useTheme } from '../theme';
+import { ViewableImage } from './image-viewer';
 import { Button } from './ui';
 
 let clearedOldPreviews = false;
@@ -122,10 +123,10 @@ export function NativeFilePreview({
   };
   if (ready && image && !problem)
     return (
-      <Image
-        source={{ uri: ready.uri }}
-        resizeMode="contain"
-        accessibilityLabel={name}
+      <ViewableImage
+        uri={ready.uri}
+        contain
+        label={name}
         style={styles.image}
         onError={() => setProblem('files.noInlinePreview')}
       />

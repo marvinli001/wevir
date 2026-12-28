@@ -1,5 +1,5 @@
-// 只读的代码视图：diff（两列行号、增删底色、`@@` 段头）与完整文件（一列行号）共用。竖向是虚拟化的 FlatList（行高固定），
-// 外面套一层横向的 ScrollView，宽度按最长的一行算，长行横向滚动而不换行。
+// 只读的代码视图：diff（两列行号、增删底色、`@@` 段头）与完整文件（一列行号）共用。竖向是虚拟化的 FlatList，
+// 外面套一层横向的 ScrollView，宽度按最长的一行算，可切换自动换行。
 
 import { useRouter } from 'expo-router';
 import {
@@ -28,7 +28,7 @@ import { type DiffRow, displayLine, widestLine } from '../lib/diff';
 import { canInsertDraft } from '../state/drafts';
 import { useComputer, useRegistry } from '../state/registry';
 import { TEXT, type Theme } from '../theme';
-import { CodeSpans } from './code-block';
+import { CodeSpans, WrapButton } from './code-block';
 import { addToDraft } from './message-actions';
 import { CopyButton, ReaderButton } from './reader';
 
@@ -36,7 +36,7 @@ const FONT = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const FONT_SIZE = 12;
 /** 等宽字体一格的宽度（Menlo / Roboto Mono 约 0.6 em），略放宽一点免得最后几个字被裁。 */
 const CHAR_WIDTH = FONT_SIZE * 0.62;
-const LINE_HEIGHT = 18;
+const LINE_HEIGHT = 32;
 const PADDING = 12;
 
 const QuoteContext = createContext<((text: string) => void) | undefined>(undefined);
@@ -92,6 +92,7 @@ export function CodeView({
   bottomInset,
   focusLine,
 }: CodeViewProps) {
+  const [wrap, setWrap] = useState(false);
   const [range, setRange] = useState<{ anchor: number; end: number }>();
   const quote = useContext(QuoteContext);
   const selected = range && lineQuote(source, rows, range.anchor, range.end);
@@ -115,7 +116,9 @@ export function CodeView({
   }, [rows]);
   const numberWidth = digits * CHAR_WIDTH + 10;
   const gutter = mode === 'diff' ? numberWidth * 2 + CHAR_WIDTH * 2 : numberWidth + 6;
-  const width = Math.max(screen, gutter + widestLine(lines) * CHAR_WIDTH + PADDING * 2);
+  const width = wrap
+    ? screen
+    : Math.max(screen, gutter + widestLine(lines) * CHAR_WIDTH + PADDING * 2);
 
   const list = useRef<FlatList<DiffRow>>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -125,34 +128,49 @@ export function CodeView({
     [rows, focusLine],
   );
   useEffect(() => {
-    if (laidOut && focusIndex >= 0)
-      list.current?.scrollToOffset({
-        offset: Math.max(0, headerHeight + (focusIndex - 2) * LINE_HEIGHT),
-        animated: false,
-      });
-  }, [laidOut, focusIndex, headerHeight]);
+    if (laidOut && focusIndex >= 0) {
+      if (wrap)
+        list.current?.scrollToIndex({ index: focusIndex, viewPosition: 0.3, animated: false });
+      else
+        list.current?.scrollToOffset({
+          offset: Math.max(0, headerHeight + (focusIndex - 2) * LINE_HEIGHT),
+          animated: false,
+        });
+    }
+  }, [laidOut, focusIndex, headerHeight, wrap]);
   return (
     <>
       <ScrollView
         horizontal
+        scrollEnabled={!wrap}
         contentInsetAdjustmentBehavior="never"
         showsHorizontalScrollIndicator={false}
         bounces={false}
       >
         <FlatList
           ref={list}
+          onScrollToIndexFailed={({ index, averageItemLength }) =>
+            list.current?.scrollToOffset({
+              offset: headerHeight + index * averageItemLength,
+              animated: false,
+            })
+          }
           onLayout={() => setLaidOut(true)}
           style={{ width }}
           data={rows}
           keyExtractor={(_, index) => String(index)}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ paddingBottom: bottomInset + (selected ? 72 : 16) }}
+          contentContainerStyle={{ paddingBottom: bottomInset + (selected ? 120 : 64) }}
           scrollIndicatorInsets={{ bottom: bottomInset }}
-          getItemLayout={(_, index) => ({
-            length: LINE_HEIGHT,
-            offset: headerHeight + LINE_HEIGHT * index,
-            index,
-          })}
+          getItemLayout={
+            wrap
+              ? undefined
+              : (_, index) => ({
+                  length: LINE_HEIGHT,
+                  offset: headerHeight + LINE_HEIGHT * index,
+                  index,
+                })
+          }
           initialNumToRender={60}
           maxToRenderPerBatch={80}
           windowSize={11}
@@ -175,6 +193,7 @@ export function CodeView({
           }
           renderItem={({ item, index }) => (
             <Line
+              wrap={wrap}
               lang={lang}
               select={() => select(index)}
               selected={
@@ -192,6 +211,19 @@ export function CodeView({
           )}
         />
       </ScrollView>
+      <View
+        style={{
+          position: 'absolute',
+          right: 12,
+          bottom: bottomInset + (selected ? 68 : 10),
+          borderRadius: 22,
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+          borderWidth: StyleSheet.hairlineWidth,
+        }}
+      >
+        <WrapButton wrap={wrap} toggle={() => setWrap(!wrap)} />
+      </View>
       {selected && (
         <View
           style={[
@@ -230,6 +262,7 @@ export function CodeView({
 }
 
 function Line({
+  wrap,
   selected,
   select,
   lang,
@@ -240,6 +273,7 @@ function Line({
   numberWidth,
   theme,
 }: {
+  wrap: boolean;
   highlighted: boolean;
   selected: boolean;
   select: () => void;
@@ -284,6 +318,12 @@ function Line({
       accessibilityState={{ selected }}
       style={[
         styles.line,
+        wrap && {
+          height: 'auto',
+          minHeight: LINE_HEIGHT,
+          alignItems: 'flex-start',
+          paddingVertical: 6,
+        },
         selected
           ? { backgroundColor: `${theme.running}30` }
           : highlighted
@@ -300,7 +340,10 @@ function Line({
           {row.kind === 'add' ? '+' : row.kind === 'remove' ? '−' : ' '}
         </Text>
       )}
-      <Text style={[styles.code, styles.text, { color: theme.foreground }]} numberOfLines={1}>
+      <Text
+        style={[styles.code, styles.text, { flex: 1, color: theme.foreground }]}
+        numberOfLines={wrap ? undefined : 1}
+      >
         <CodeSpans text={text} lang={lang} theme={theme} />
       </Text>
     </Pressable>
@@ -353,7 +396,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 2px 10px rgba(0,0,0,0.10)',
   },
   line: { height: LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingLeft: 6 },
-  code: { fontFamily: FONT, fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT },
+  code: { fontFamily: FONT, fontSize: FONT_SIZE, lineHeight: 19 },
   number: { textAlign: 'right', paddingRight: 6, fontVariant: ['tabular-nums'] },
   sign: { width: CHAR_WIDTH * 2, textAlign: 'center' },
   text: { paddingRight: PADDING },

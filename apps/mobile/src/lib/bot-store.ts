@@ -579,13 +579,21 @@ export class BotStore {
     for (const channelId of state.watches.keys()) void this.readView(state, channelId);
   }
 
+  async refresh() {
+    await Promise.all([...this.hosts.values()].map((state) => this.readList(state)));
+  }
+
   private async readList(state: HostState): Promise<void> {
     const { client, generation } = state;
     if (client === undefined) return;
     try {
       // 助理与群（0.133.0）；旧 Host 不给群。
       const result = await client.request('channel.list', {});
-      if (state.generation !== generation) return;
+      if (
+        state.generation !== generation ||
+        (state.listVersion !== undefined && result.listVersion < state.listVersion)
+      )
+        return;
       state.channels = new Map(result.channels.filter(listed).map((c) => [c.id, c]));
       state.listVersion = result.listVersion;
       this.loadedHosts.add(state.computer);

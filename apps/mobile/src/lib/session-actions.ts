@@ -1,7 +1,7 @@
 // 会话页上能做的事（M2）：发消息（回合进行中插话或排队，照桌面的“回合进行中按回车”）、中断、取消或继续发送待发的消息、回答提问、改名、
 // 归档、上传照片。全部是隧道里的 JSON-RPC，连接由调用方注入（`SessionClient`），测试用假的。纯逻辑。
 
-import { isRpcError } from '@wevir/client-sdk';
+import { ClientClosedError, ConnectionLostError, isRpcError } from '@wevir/client-sdk';
 import type {
   MethodParams,
   PendingDelivery,
@@ -250,10 +250,30 @@ export class SessionActions {
   async archive(archived: boolean): Promise<void> {
     await this.#client.request('session.archive', { sessionId: this.#sessionId, archived });
   }
+}
 
-  /** 上传一张照片（base64），拿到能放进消息的图片部件。 */
-  async uploadImage(mimeType: UserImageMimeType, data: string): Promise<UserImagePart> {
-    const { image } = await this.#client.request('image.upload', { mimeType, data });
-    return image;
+/** Android 选照片期间会断开。只从选图时的电脑取新连接，不重发权限等业务错误。 */
+export async function uploadSessionImage(
+  link: { readonly sessions: SessionClient | undefined } | undefined,
+  mimeType: UserImageMimeType,
+  data: string,
+  active: () => boolean,
+) {
+  const upload = async (client: SessionClient) =>
+    (await client.request('image.upload', { mimeType, data }, { queue: false })).image;
+  const first = link?.sessions;
+  if (first) {
+    try {
+      return await upload(first);
+    } catch (error) {
+      if (!(error instanceof ClientClosedError || error instanceof ConnectionLostError))
+        throw error;
+    }
   }
+  for (let waited = 0; waited < 15000 && active(); waited += 250) {
+    const next = link?.sessions;
+    if (next && next !== first) return upload(next);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new ClientClosedError();
 }

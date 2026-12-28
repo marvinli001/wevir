@@ -1,4 +1,4 @@
-import { WevirRpcError } from '@wevir/client-sdk';
+import { ClientClosedError, WevirRpcError } from '@wevir/client-sdk';
 import { ErrorCode, type QuestionRequest, type SessionId, type TurnId } from '@wevir/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +9,7 @@ import {
   questionsComplete,
   SessionActions,
   sendErrorKey,
+  uploadSessionImage,
 } from './session-actions';
 import type { SessionClient } from './session-watch';
 
@@ -165,7 +166,9 @@ describe('session actions', () => {
     await actions.cancelPending('pnd_1' as never);
     await actions.rename('New title');
     await actions.archive(true);
-    expect(await actions.uploadImage('image/jpeg', 'AAAA')).toEqual({ type: 'image' });
+    expect(await uploadSessionImage({ sessions: fake }, 'image/jpeg', 'AAAA', () => true)).toEqual({
+      type: 'image',
+    });
     expect(calls).toEqual([
       { method: 'session.cancel', params: { sessionId: SES } },
       { method: 'pending.cancel', params: { sessionId: SES, pendingId: 'pnd_1' } },
@@ -272,4 +275,32 @@ it('creates a branch only at the requested turn and never queues it offline', as
     { sessionId: SES, turnId },
     { queue: false },
   );
+});
+
+it('uploads on the replacement connection after returning from the photo picker', async () => {
+  const first = client({ 'image.upload': new ClientClosedError() });
+  const next = client({ 'image.upload': { image: { type: 'image' } } });
+  const link = { sessions: first.fake };
+  const transfer = uploadSessionImage(link, 'image/jpeg', 'AAAA', () => true);
+  link.sessions = next.fake;
+  await expect(transfer).resolves.toEqual({ type: 'image' });
+  expect(first.calls).toHaveLength(1);
+  expect(next.calls).toEqual(first.calls);
+});
+it('does not upload a removed photo when the computer reconnects', async () => {
+  vi.useFakeTimers();
+  try {
+    const link: { sessions: SessionClient | undefined } = { sessions: undefined };
+    let active = true;
+    const transfer = uploadSessionImage(link, 'image/jpeg', 'AAAA', () => active);
+    const next = client();
+    const check = expect(transfer).rejects.toBeInstanceOf(ClientClosedError);
+    active = false;
+    link.sessions = next.fake;
+    await vi.advanceTimersByTimeAsync(250);
+    await check;
+    expect(next.calls).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

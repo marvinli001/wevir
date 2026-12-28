@@ -42,6 +42,7 @@ export default function AddComputerScreen() {
   const [code, setCode] = useState('');
   const [deviceName, setDeviceName] = useState(defaultDeviceName);
   const [stage, setStage] = useState<PairingStage | undefined>();
+  const [scanPaused, setScanPaused] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const abort = useRef<AbortController | undefined>(undefined);
 
@@ -57,7 +58,7 @@ export default function AddComputerScreen() {
   const name = deviceName.trim();
 
   const start = async (text: string) => {
-    if (busy) return;
+    if (busy || abort.current) return;
     const input = parsePairingInput(text);
     if (input.kind === 'invalid') {
       setError(t(input.reason === 'link' ? 'pair.error.invalidLink' : 'pair.error.invalidInput'));
@@ -83,12 +84,15 @@ export default function AddComputerScreen() {
       if (controller.signal.aborted) return;
       setError(pairingFailureText(classifyPairingFailure(failure)));
     } finally {
-      if (abort.current === controller) abort.current = undefined;
-      setStage(undefined);
+      if (abort.current === controller) {
+        abort.current = undefined;
+        setStage(undefined);
+      }
     }
   };
 
   const cancel = () => {
+    if (method === 'scan') setScanPaused(true);
     abort.current?.abort();
     abort.current = undefined;
     setStage(undefined);
@@ -123,6 +127,7 @@ export default function AddComputerScreen() {
           value={method}
           disabled={busy}
           onChange={(m) => {
+            setScanPaused(false);
             setMethod(m);
             setError(undefined);
           }}
@@ -145,7 +150,12 @@ export default function AddComputerScreen() {
           </View>
         </Group>
 
-        {method === 'scan' && <Scanner active={!busy} onScan={(text) => void start(text)} />}
+        {method === 'scan' && (
+          <Scanner
+            active={!busy && name !== '' && !error && !scanPaused}
+            onScan={(text) => void start(text)}
+          />
+        )}
 
         {method === 'link' && (
           <>
@@ -210,6 +220,13 @@ export default function AddComputerScreen() {
           </>
         )}
 
+        {method === 'scan' && scanPaused && (
+          <Button
+            kind="secondary"
+            title={t('add.method.scan')}
+            onPress={() => setScanPaused(false)}
+          />
+        )}
         {error !== undefined && (
           <View style={[styles.error, { backgroundColor: `${theme.destructive}14` }]}>
             <Icon
@@ -218,6 +235,13 @@ export default function AddComputerScreen() {
               color={theme.destructive}
             />
             <Text style={[styles.errorText, { color: theme.destructive }]}>{error}</Text>
+            {method === 'scan' && (
+              <Button
+                kind="secondary"
+                title={t('computer.retry')}
+                onPress={() => setError(undefined)}
+              />
+            )}
           </View>
         )}
 
@@ -250,7 +274,6 @@ function stageText(stage: PairingStage, device: string): string {
 function Scanner({ active, onScan }: { active: boolean; onScan: (text: string) => void }) {
   const theme = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
-  const last = useRef<string | undefined>(undefined);
   if (permission === null)
     return <View style={[styles.camera, { backgroundColor: theme.muted }]} />;
   if (!permission.granted) {
@@ -284,8 +307,6 @@ function Scanner({ active, onScan }: { active: boolean; onScan: (text: string) =
         onBarcodeScanned={
           active
             ? (result: BarcodeScanningResult) => {
-                if (result.data === last.current) return;
-                last.current = result.data;
                 onScan(result.data);
               }
             : undefined

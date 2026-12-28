@@ -6,6 +6,7 @@ import type { ComposerAttachment } from '../components/composer';
 
 export interface PhotoAttachment extends ComposerAttachment {
   image?: UserImagePart;
+  data?: string;
 }
 
 const EMPTY: readonly PhotoAttachment[] = [];
@@ -47,4 +48,37 @@ export function forgetAttachments(scope: string) {
       store.delete(key);
       notify(key);
     }
+}
+
+export type UploadPhoto = (
+  mimeType: 'image/jpeg',
+  data: string,
+  active: () => boolean,
+) => Promise<UserImagePart>;
+
+// 移除或忘掉电脑后，迟到的结果不能复活图片，也不能影响同一草稿里重新选择的同一文件。
+export async function transferPhotos(
+  draftKey: string,
+  entries: readonly PhotoAttachment[],
+  upload: UploadPhoto,
+  onError: (error: unknown) => void,
+) {
+  const pending = entries.values();
+  const worker = async () => {
+    for (const entry of pending) {
+      const active = () => readAttachments(draftKey).includes(entry);
+      if (!entry.data || !active()) continue;
+      const replace = (next: PhotoAttachment) =>
+        updateAttachments(draftKey, (current) => current.map((a) => (a === entry ? next : a)));
+      try {
+        const image = await upload('image/jpeg', entry.data, active);
+        if (active()) replace({ key: entry.key, uri: entry.uri, uploading: false, image });
+      } catch (error) {
+        if (!active()) continue;
+        replace({ ...entry, uploading: false, failed: true });
+        onError(error);
+      }
+    }
+  };
+  await Promise.all([worker(), worker()]);
 }

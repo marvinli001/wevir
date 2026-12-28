@@ -149,6 +149,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const [composerHeight, setComposerHeight] = useState(64);
   const [keyboard, setKeyboard] = useState(0);
   // 停在底部时新内容到了跟着滚到底；用户往上翻开就不跟了，回到底部再跟。
+  const [away, setAway] = useState(false);
   const pinned = useRef(true);
   const settled = useRef(false);
   const dragging = useRef(false);
@@ -243,8 +244,13 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const chat = access.chat && !group;
   const [error, setError] = useState<MessageKey>();
   // Android 的系统相册与相机是另一个 Activity：选照片时 App 进了后台、连接断开，等这台电脑重新连上（最多 15 秒）再传。
-  const upload = async (mimeType: Parameters<typeof store.uploadImage>[1], data: string) => {
+  const upload = async (
+    mimeType: Parameters<typeof store.uploadImage>[1],
+    data: string,
+    active: () => boolean,
+  ) => {
     for (let waited = 0; ; waited += 250) {
+      if (!active()) throw new ClientClosedError();
       try {
         return await store.uploadImage(bot.key, mimeType, data);
       } catch (e) {
@@ -259,6 +265,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const send = useCallback(
     async (text: string, clientMessageId: string) => {
       pinned.current = true;
+      setAway(false);
       setError(undefined);
       try {
         await store.send(
@@ -292,6 +299,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
   const track = (e: NativeScrollEvent) => {
     const bottom = e.contentSize.height + e.contentInset.bottom - e.layoutMeasurement.height;
     pinned.current = bottom - e.contentOffset.y < 120;
+    setAway(!pinned.current);
   };
 
   // 帖子里说话的助理按同一台电脑上的列表找；列表变了 bot 也会换，跟着重算。
@@ -378,6 +386,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
     }
     pinned.current = false;
     setError(undefined);
+    setAway(true);
     setHighlighted(scrollTarget);
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reducedMotion });
     setScrollTarget(undefined);
@@ -423,18 +432,11 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
     const text = source.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
     messages.menu(
       text,
-      [
-        ...(access.canWrite
-          ? [
-              { label: t('bot.reply'), onPress: () => setReply(source) },
-              ...BOT_REACTIONS.map((emoji) => ({
-                label: emoji,
-                onPress: () => void react(post, emoji),
-              })),
-            ]
-          : []),
-      ],
+      access.canWrite ? [{ label: t('bot.reply'), onPress: () => setReply(source) }] : [],
       post.author === 'user',
+      access.canWrite
+        ? BOT_REACTIONS.map((emoji) => ({ label: emoji, onPress: () => void react(post, emoji) }))
+        : undefined,
     );
   };
   const stateColor = botStateColor(theme, bot.state);
@@ -503,7 +505,16 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
             }}
             onMomentumScrollEnd={(e) => track(e.nativeEvent)}
             // 只认用户的拖动；自己滚到底的动画途中不算离开底部。
-            onScroll={(e) => dragging.current && track(e.nativeEvent)}
+            onScroll={(e) => {
+              if (dragging.current) track(e.nativeEvent);
+              else if (
+                e.nativeEvent.contentSize.height -
+                  e.nativeEvent.layoutMeasurement.height -
+                  e.nativeEvent.contentOffset.y <
+                120
+              )
+                setAway(false);
+            }}
             scrollEventThrottle={100}
             refreshControl={
               timeline.hasMore ? (
@@ -571,6 +582,12 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
                   })}
                   onQuote={() => item.post.replyTo !== undefined && void jump(item.post.replyTo)}
                   onLongPress={() => menu(item.post)}
+                  {...(access.canWrite && {
+                    onReply: () => {
+                      const source = timeline.posts.find((p) => p.id === item.post.sourceId);
+                      if (source) setReply(source);
+                    },
+                  })}
                   onReact={(emoji) => void react(item.post, emoji)}
                   onReplies={() => {
                     const first = timeline.posts.find((p) => p.replyTo === item.post.sourceId);
@@ -613,6 +630,39 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
               )
             }
           />
+          {away && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('session.latest')}
+              style={{
+                position: 'absolute',
+                bottom: composerHeight + 10,
+                right: 16,
+                width: 44,
+                height: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.card,
+                borderRadius: 22,
+                borderColor: theme.borderStrong,
+                borderWidth: StyleSheet.hairlineWidth,
+              }}
+              onPress={() => {
+                pinned.current = true;
+                clearTimeout(scrollRetry.current);
+                setScrollTarget(undefined);
+                setHighlighted(undefined);
+                setAway(false);
+                follow(!reducedMotion);
+              }}
+            >
+              <Icon
+                name={{ ios: 'arrow.down', android: 'arrow_downward' }}
+                color={theme.foreground}
+                size={19}
+              />
+            </Pressable>
+          )}
           <View
             style={[styles.composer, { paddingBottom: bottom }]}
             onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
@@ -699,6 +749,7 @@ function BotChat({ bot, targetSeq }: { bot: Bot; targetSeq: number | undefined }
                 attachMenu: photos.menu,
                 attachments: photos.attachments,
                 onRemoveAttachment: photos.remove,
+                onRetryAttachment: photos.retry,
                 busy: bot.answering,
                 onStop: stop,
               })}

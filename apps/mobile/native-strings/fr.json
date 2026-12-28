@@ -4,6 +4,7 @@
     "NSMicrophoneUsageDescription": "Enregistrer la dictée que l’ordinateur transcrit en texte.",
     "NSLocalNetworkUsageDescription": "Trouver les ordinateurs exécutant Wevir sur le réseau local et s’y connecter directement.",
     "NSFaceIDUsageDescription": "Déverrouiller Wevir et confirmer les approbations à risque élevé.",
+    "NSPhotoLibraryAddUsageDescription": "Enregistrer les images sélectionnées dans Photos.",
     "NSPhotoLibraryUsageDescription": "Choisir des photos à joindre aux messages.",
     "Localizable.strings": {
       "WEVIR_PUSH_TITLE": "Wevir",

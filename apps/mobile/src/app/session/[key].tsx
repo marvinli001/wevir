@@ -4,7 +4,7 @@
 // 回合进行中消息流末尾是运行状态（components/live-status.tsx），回答逐字放出（components/markdown.tsx）。结束的回合同桌面端
 // 收进一行“已处理 2 分 31 秒”（lib/session-items.ts），点它展开过程。
 
-import { ClientClosedError, ConnectionLostError, WevirRpcError } from '@wevir/client-sdk';
+import { ConnectionLostError, WevirRpcError } from '@wevir/client-sdk';
 import type {
   AccountState,
   ApprovalId,
@@ -56,8 +56,9 @@ import { useMessageActions } from '../../components/message-actions';
 import { ModelPicker } from '../../components/model-picker';
 import { type LoadImage, PostImages } from '../../components/post-images';
 import { QuestionCard } from '../../components/question-card';
+import { ReaderButton } from '../../components/reader';
 import { ErrorCard, RecoveryPanel } from '../../components/recovery';
-import { SessionFind } from '../../components/session-find';
+import { FindText, SessionFind } from '../../components/session-find';
 import { RenameDialog } from '../../components/sheets';
 import { ToolDetailView } from '../../components/tool-detail-view';
 import {
@@ -78,6 +79,7 @@ import { ApprovalUnavailableError } from '../../lib/approval-gate';
 import { promptHistory } from '../../lib/compose-text';
 import { quotaModels } from '../../lib/continuity';
 import { previewRoute } from '../../lib/file-reader';
+import type { FindResult } from '../../lib/find';
 import { cachedImage } from '../../lib/image-cache';
 import { readImage } from '../../lib/image-read';
 import { keyboardOverlap } from '../../lib/keyboard';
@@ -85,7 +87,12 @@ import { configureParams, sessionChoice } from '../../lib/model-picker';
 import type { ModelChoice } from '../../lib/new-session';
 import { displayName } from '../../lib/records';
 import { ScrollFollow, type ScrollMetrics, showsLatest } from '../../lib/scroll-follow';
-import { isBusy, SessionActions, sendErrorKey } from '../../lib/session-actions';
+import {
+  isBusy,
+  SessionActions,
+  sendErrorKey,
+  uploadSessionImage,
+} from '../../lib/session-actions';
 import {
   branchTurn,
   type NoticeIcon,
@@ -398,30 +405,9 @@ export default function SessionScreen() {
     .filter((part) => part !== undefined)
     .join(' · ');
 
-  // Android 的系统相册与相机是另一个 Activity：选照片时 App 进了后台、连接断开，回来后换成新连接。
-  // 上传用最新的连接；旧连接已经关了就等新连接上来（最多 15 秒）再传一次。
-  const latest = useRef(actions);
-  latest.current = actions;
-  const upload = async (...args: Parameters<SessionActions['uploadImage']>) => {
-    const first = latest.current;
-    if (first !== undefined) {
-      try {
-        return await first.uploadImage(...args);
-      } catch (e) {
-        if (!(e instanceof ClientClosedError)) throw e;
-      }
-    }
-    for (let waited = 0; waited < 15_000; waited += 250) {
-      const next = latest.current;
-      if (next !== undefined && next !== first) return next.uploadImage(...args);
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    throw new ClientClosedError();
-  };
-
   const photos = usePhotoAttachments({
     draftKey: snapshot ? `${snapshot.record.routeId}/${sessionId}` : key,
-    upload,
+    upload: (mime, data, active) => uploadSessionImage(link, mime, data, active),
     onError: setError,
   });
   const loadImage = useMemo<LoadImage | undefined>(
@@ -792,6 +778,7 @@ export default function SessionScreen() {
               {...(canWrite && { attachMenu: photos.menu })}
               attachments={photos.attachments}
               onRemoveAttachment={photos.remove}
+              onRetryAttachment={photos.retry}
               busy={busy}
               onStop={canWrite ? async () => actions?.interrupt() : undefined}
               delivery={delivery}
@@ -909,7 +896,8 @@ function SessionList({
 }) {
   const now = useMinuteClock();
   const list = useRef<FlatList<SessionItem>>(null);
-  const headerHeight = useHeaderHeight();
+  const navigationHeight = useHeaderHeight();
+  const headerHeight = Platform.OS === 'ios' ? navigationHeight : 0;
   const [scroll] = useState(() => new ScrollFollow());
   const reduced = useReducedMotion();
   // 点过的回合那一行：展开或收起，没点过的照默认（session-items.ts 的 `defaultOpen`）。
@@ -927,27 +915,29 @@ function SessionList({
     },
     [reduced, scroll],
   );
-  const [target, setTarget] = useState<string>();
+  const [match, setMatch] = useState<FindResult>();
+  const target = match?.item.key;
+  const [lineY, setLineY] = useState(0);
+  const viewOffset = headerHeight + 68 - lineY;
   const targetIndex = target ? shown.findIndex((item) => item.key === target) : -1;
   const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
   const retries = useRef(0);
   useEffect(() => {
-    if (targetIndex < 0 || finding) return;
+    if (targetIndex < 0 || !match) return;
     retries.current = 0;
     const frame = requestAnimationFrame(() =>
       list.current?.scrollToIndex({
         index: targetIndex,
-        viewOffset: headerHeight + 8,
+        viewOffset,
         animated: false,
       }),
     );
-    const timer = setTimeout(() => setTarget(undefined), 2400);
+
     return () => {
       cancelAnimationFrame(frame);
-      clearTimeout(timer);
       clearTimeout(retry.current);
     };
-  }, [targetIndex, headerHeight, finding]);
+  }, [targetIndex, viewOffset, match]);
   const viewport = useRef(0);
   const contentHeight = useRef(0);
   // 离底部远（翻到了上面）时右下角浮出“最新消息”按钮；期间有新内容时按钮上加一个点。
@@ -991,13 +981,20 @@ function SessionList({
       {finding && (
         <SessionFind
           items={items}
-          close={closeFind}
-          pick={(item) => {
+          top={headerHeight}
+          current={match}
+          close={() => {
+            setMatch(undefined);
+            closeFind();
+          }}
+          pick={(result) => {
+            if (match?.item.key !== result?.item.key || match?.start !== result?.start) setLineY(0);
+            setMatch(result ? { ...result } : undefined);
+            if (!result) return;
+            const item = result.item;
             scroll.release();
             const fold = item.fold;
             if (fold) setOpen((current) => new Map(current).set(fold, true));
-            setTarget(item.key);
-            closeFind();
           }}
         />
       )}
@@ -1011,8 +1008,7 @@ function SessionList({
             animated: false,
           });
           retry.current = setTimeout(
-            () =>
-              list.current?.scrollToIndex({ index, viewOffset: headerHeight + 8, animated: false }),
+            () => list.current?.scrollToIndex({ index, viewOffset, animated: false }),
             120,
           );
         }}
@@ -1020,7 +1016,11 @@ function SessionList({
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
+        contentContainerStyle={[
+          styles.content,
+          finding && { paddingTop: 64 },
+          { paddingBottom: bottomInset },
+        ]}
         initialNumToRender={60}
         onScrollBeginDrag={() => {
           clearTimeout(retry.current);
@@ -1095,27 +1095,36 @@ function SessionList({
               target === item.key && { backgroundColor: `${theme.warning}1c`, borderRadius: 10 },
             ]}
           >
-            <Item
-              matched={item.key === target}
-              item={item}
-              open={item.kind === 'turn' && (open.get(item.key) ?? item.defaultOpen)}
-              onToggle={toggle}
-              now={now}
-              theme={theme}
-              canWrite={canWrite}
-              clientId={clientId}
-              continuity={continuity}
-              navigation={navigation}
-              sendDecision={sendDecision}
-              onDecide={onDecide}
-              onAnswer={onAnswer}
-              onCancelPending={onCancelPending}
-              onResumePending={onResumePending}
-              onLoadImage={onLoadImage}
-              onOpenSession={onOpenSession}
-              retryTurnId={retryTurnId}
-              onRetryTurn={onRetryTurn}
-            />
+            {match?.hit &&
+            match.item.key === item.key &&
+            (item.kind === 'assistant' || item.kind === 'user' || item.kind === 'thought') ? (
+              <FindText result={match} onLine={setLineY} />
+            ) : (
+              <>
+                {match?.hit && match.item.key === item.key && <FindText result={match} preview />}
+                <Item
+                  matched={item.key === target}
+                  item={item}
+                  open={item.kind === 'turn' && (open.get(item.key) ?? item.defaultOpen)}
+                  onToggle={toggle}
+                  now={now}
+                  theme={theme}
+                  canWrite={canWrite}
+                  clientId={clientId}
+                  continuity={continuity}
+                  navigation={navigation}
+                  sendDecision={sendDecision}
+                  onDecide={onDecide}
+                  onAnswer={onAnswer}
+                  onCancelPending={onCancelPending}
+                  onResumePending={onResumePending}
+                  onLoadImage={onLoadImage}
+                  onOpenSession={onOpenSession}
+                  retryTurnId={retryTurnId}
+                  onRetryTurn={onRetryTurn}
+                />
+              </>
+            )}
           </View>
         )}
       />
@@ -1160,6 +1169,18 @@ function dense(item: SessionItem, previous: SessionItem | undefined): boolean {
     entry?.kind === 'thought' ||
     (entry?.kind === 'line' && entry.center !== true);
   return step(item) && step(previous);
+}
+
+function MessageButton({ show }: { show: () => void }) {
+  return (
+    <View style={{ alignSelf: 'flex-end' }}>
+      <ReaderButton
+        icon={{ ios: 'ellipsis', android: 'more_horiz' }}
+        label={t('bot.actions')}
+        onPress={show}
+      />
+    </View>
+  );
 }
 
 function Item({
@@ -1230,11 +1251,8 @@ function Item({
     case 'assistant':
       return (
         <View style={styles.reply}>
-          <Markdown
-            text={item.text}
-            streaming={item.streaming === true}
-            onLongPress={() => navigation.message(item)}
-          />
+          <Markdown text={item.text} streaming={item.streaming === true} />
+          <MessageButton show={() => navigation.message(item)} />
         </View>
       );
     case 'thought':
@@ -1249,7 +1267,6 @@ function Item({
           )}
           {item.text !== '' && (
             <PostView
-              onLongPress={() => navigation.message(item)}
               post={{
                 id: item.key,
                 author: 'user',
@@ -1262,6 +1279,7 @@ function Item({
               onRetry={() => {}}
             />
           )}
+          {item.text !== '' && <MessageButton show={() => navigation.message(item)} />}
         </View>
       );
     case 'approval':

@@ -1,8 +1,11 @@
 import type { SessionItem } from './session-items';
 import { toolDetail } from './tool-detail';
 
-function searchable(item: SessionItem) {
+const toolText = new WeakMap<SessionItem, string>();
+export function searchable(item: SessionItem) {
   if (item.kind === 'tool') {
+    const cached = toolText.get(item);
+    if (cached !== undefined) return cached;
     const detail = toolDetail(item.part);
     const body =
       detail.kind === 'io'
@@ -13,7 +16,9 @@ function searchable(item: SessionItem) {
             ),
             detail.output,
           ];
-    return [item.verb, item.target, ...body].join('\n');
+    const text = [item.verb, item.target, ...body].join('\n');
+    toolText.set(item, text);
+    return text;
   }
   if (item.kind === 'answers')
     return item.rows.map((r) => [r.question, r.answer].join(' ')).join('\n');
@@ -31,7 +36,7 @@ function normalize(text: string) {
 export function findItems(items: readonly SessionItem[], query: string) {
   const needle = normalize(query.trim());
   const pattern = needle
-    ? new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+    ? new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
     : undefined;
   const results = [];
   for (let i = items.length - 1; i >= 0; i--) {
@@ -39,16 +44,19 @@ export function findItems(items: readonly SessionItem[], query: string) {
     if (!item || (!pattern && item.kind !== 'user')) continue;
     const text = searchable(item);
     if (!text) continue;
-    const match = pattern?.exec(normalize(text));
-    if (pattern && !match) continue;
-    const start = match?.index ?? 0;
-    const end = start + (match?.[0].length ?? 0);
-    results.push({
-      item,
-      before: text.slice(Math.max(0, start - 32), start),
-      hit: text.slice(start, end),
-      after: text.slice(end, end + 120),
-    });
+    if (!pattern) {
+      results.push({ item, start: 0, hit: '' });
+      continue;
+    }
+    for (const match of normalize(text).matchAll(pattern)) {
+      results.push({
+        item,
+        start: match.index,
+        hit: text.slice(match.index, match.index + match[0].length),
+      });
+    }
   }
   return results;
 }
+
+export type FindResult = ReturnType<typeof findItems>[number];

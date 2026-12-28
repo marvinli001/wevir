@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Alert, AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../i18n';
+import { useLock } from '../state/lock';
 import { TEXT, useTheme } from '../theme';
 import { Icon, type IconName } from './ui';
 
@@ -20,13 +21,15 @@ export function Reader({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { enabled } = useLock();
   // 原生 Modal 在 App 锁上层，进后台时一并关闭。
   useEffect(() => {
+    if (!enabled) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') close();
     });
     return () => sub.remove();
-  }, [close]);
+  }, [close, enabled]);
   return (
     <Modal onRequestClose={close} animationType="fade">
       <View

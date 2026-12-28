@@ -29,6 +29,15 @@ function setup(options: { posts?: number; canCreate?: boolean } = {}) {
 }
 
 describe('BotStore', () => {
+  it('下拉刷新重读在线电脑的助理列表', async () => {
+    const { host, store } = setup();
+    await vi.waitFor(() => expect(store.bot(KEY)).toBeDefined());
+    host.channels = [channel(CHANNEL_A, { title: '更新后的名称' })];
+    await store.refresh();
+    expect(store.bot(KEY)?.name).toBe('更新后的名称');
+    expect(store.bot(botKey('mac', CHANNEL_B))).toBeUndefined();
+  });
+
   it('后台返回换连接时，即使仍在线也通知定位器重试，并使用新连接加载旧帖', async () => {
     const { host, store } = setup({ posts: 95 });
     await store.open(KEY);

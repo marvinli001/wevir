@@ -4,7 +4,7 @@
 // 这台手机没有“查看模型服务”或“发消息”的权限时只说明要在电脑上新建。
 
 import { ConnectionLostError, isRpcError, sendOutcomeUnknown } from '@wevir/client-sdk';
-import type { PermissionMode, Session, UserImageMimeType } from '@wevir/protocol';
+import type { PermissionMode, Session } from '@wevir/protocol';
 import { getRandomBytes } from 'expo-crypto';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Composer } from '../components/composer';
 import { type MenuSection, MenuTrigger } from '../components/menu';
 import { ModelPicker } from '../components/model-picker';
-import { Icon, type IconName } from '../components/ui';
+import { Button, Icon, type IconName } from '../components/ui';
 import { type MessageKey, t } from '../i18n';
 import { keyboardOverlap } from '../lib/keyboard';
 import {
@@ -30,6 +30,7 @@ import {
   initialDraft,
   loadOptions,
   type ModelChoice,
+  type NewSessionDefaults,
   type NewSessionMemory,
   type NewSessionOptions,
   newSessionPermissions,
@@ -37,7 +38,7 @@ import {
   startSession,
 } from '../lib/new-session';
 import { displayName } from '../lib/records';
-import { messageContent } from '../lib/session-actions';
+import { messageContent, uploadSessionImage } from '../lib/session-actions';
 import { SessionWatch } from '../lib/session-watch';
 import { loadNewSessionMemory, saveNewSessionMemory } from '../lib/storage';
 import { acknowledgeDraft, bindDraftSession, loadDraft } from '../state/drafts';
@@ -61,7 +62,10 @@ export default function NewSessionScreen() {
   const [memory, setMemory] = useState<NewSessionMemory>();
   const [computer, setComputer] = useState(params.computer);
   const snapshot = computers.find((c) => c.record.name === computer);
-  const client = snapshot !== undefined ? registry.link(snapshot.record.name)?.sessions : undefined;
+  const link = snapshot ? registry.link(snapshot.record.name) : undefined;
+  const client = link?.sessions;
+  const selected = useRef<{ computer: string; options: NewSessionDefaults }>(undefined);
+  const [attempt, retry] = useState(0);
   const [options, setOptions] = useState<NewSessionOptions>();
   const [workspaceId, setWorkspaceId] = useState<string>();
   const [newWorktree, setNewWorktree] = useState(false);
@@ -87,6 +91,19 @@ export default function NewSessionScreen() {
   }, [computer, memory, computers]);
 
   useEffect(() => {
+    if (computer && options?.kind === 'ready' && choice)
+      selected.current = {
+        computer,
+        options: {
+          workspaceId: workspaceId ?? null,
+          newWorktree,
+          choice,
+          permissionMode: preferredMode,
+        },
+      };
+  }, [computer, options, workspaceId, newWorktree, choice, preferredMode]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 手动重试时重读选项。
+  useEffect(() => {
     setOptions(undefined);
     if (client === undefined || memory === undefined || computer === undefined) return;
     let stopped = false;
@@ -94,7 +111,13 @@ export default function NewSessionScreen() {
       if (stopped) return;
       setOptions(result);
       if (result.kind !== 'ready') return;
-      const draft = initialDraft(result, memory.computers[computer], requested.current);
+      const draft = initialDraft(
+        result,
+        selected.current?.computer === computer
+          ? selected.current.options
+          : memory.computers[computer],
+        requested.current,
+      );
       requested.current = undefined;
       setWorkspaceId(draft.workspaceId);
       setNewWorktree(draft.newWorktree);
@@ -104,7 +127,7 @@ export default function NewSessionScreen() {
     return () => {
       stopped = true;
     };
-  }, [client, memory, computer]);
+  }, [client, memory, computer, attempt]);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -144,10 +167,7 @@ export default function NewSessionScreen() {
   const draftKey = `${snapshot?.record.routeId ?? 'unassigned'}/new-session`;
   const photos = usePhotoAttachments({
     draftKey,
-    upload: async (mimeType: UserImageMimeType, data: string) => {
-      if (client === undefined) throw new Error('offline');
-      return (await client.request('image.upload', { mimeType, data })).image;
-    },
+    upload: (mime, data, active) => uploadSessionImage(link, mime, data, active),
     onError: setError,
   });
 
@@ -283,7 +303,11 @@ export default function NewSessionScreen() {
         label: displayName(c.record),
         checked: c.record.name === computer,
         onPress: () => {
-          if (c.record.name !== computer) setComputer(c.record.name);
+          if (c.record.name !== computer) {
+            setOptions(undefined);
+            selected.current = undefined;
+            setComputer(c.record.name);
+          }
         },
       })),
     },
@@ -358,7 +382,10 @@ export default function NewSessionScreen() {
     ) : options.kind === 'forbidden' ? (
       <Notice icon="lock" text={t('newSession.computerOnly')} />
     ) : options.kind === 'failed' ? (
-      <Notice icon="offline" text={t('newSession.loadFailed')} />
+      <View style={{ gap: 12 }}>
+        <Notice icon="offline" text={t('newSession.loadFailed')} />
+        <Button kind="secondary" title={t('computer.retry')} onPress={() => retry((n) => n + 1)} />
+      </View>
     ) : options.providers.length === 0 ? (
       <Notice icon="lock" text={t('newSession.noSources')} />
     ) : undefined;
@@ -450,6 +477,7 @@ export default function NewSessionScreen() {
               attachMenu: photos.menu,
               attachments: photos.attachments,
               onRemoveAttachment: photos.remove,
+              onRetryAttachment: photos.retry,
             })}
             {...(writable &&
               client?.supports('speech') === true && {

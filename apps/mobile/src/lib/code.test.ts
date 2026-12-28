@@ -30,7 +30,15 @@ it('highlights only bounded inputs and keeps strings and comments intact', () =>
     '42',
   ]);
   expect(highlight(text, 'text')).toHaveLength(1);
-  expect(highlight('1 '.repeat(1000), 'js')).toHaveLength(1);
+  const dense = '1 '.repeat(1000);
+  const bounded = highlight(dense, 'js');
+  expect(bounded.length).toBeLessThan(260);
+  expect(bounded.map((token) => token.text).join('')).toBe(dense);
+  const code = `${text}\n`.repeat(100);
+  const many = highlight(code, 'ts');
+  expect(many.map((token) => token.text).join('')).toBe(code);
+  expect(many.filter((token) => token.color)).toHaveLength(500);
+  expect(many.every((token) => code.startsWith(token.text, token.start))).toBe(true);
   expect(highlight('print(1) # hi', 'py').at(-1)?.text).toBe('# hi');
 });
 

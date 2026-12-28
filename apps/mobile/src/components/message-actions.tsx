@@ -17,7 +17,12 @@ export function addToDraft(key: string, text: string, quote = true) {
 export function useMessageActions(draftKey: string | undefined) {
   const [sheet, show] = useActionSheet();
   const [selection, setSelection] = useState<string>();
-  const menu = (text: string, extra: SheetAction[] = [], reuse = false) => {
+  const menu = (
+    text: string,
+    extra: SheetAction[] = [],
+    reuse = false,
+    reactions?: SheetAction[],
+  ) => {
     Keyboard.dismiss();
     const actions: SheetAction[] = [];
     if (text) {
@@ -35,7 +40,7 @@ export function useMessageActions(draftKey: string | undefined) {
           });
       }
     }
-    if (actions.length || extra.length) show([...actions, ...extra]);
+    if (actions.length || extra.length) show([...actions, ...extra], undefined, reactions);
   };
   return {
     menu,

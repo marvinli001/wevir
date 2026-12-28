@@ -111,6 +111,10 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: BUNDLE_ID,
+      blockedPermissions: [
+        'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+        'android.permission.READ_EXTERNAL_STORAGE',
+      ],
       ...(androidVersion !== undefined && {
         version: androidVersion,
         versionCode: androidVersionCode(androidVersion),
@@ -144,6 +148,15 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
           // 不录视频；麦克风的说明给听写用，三个插件写同一句，免得谁把它删掉。
           microphonePermission: en.ios.NSMicrophoneUsageDescription,
           recordAudioAndroid: false,
+        },
+      ],
+      // 选图走系统选择器，保存只需写入，避免默认声明整库读取权限。
+      [
+        'expo-media-library',
+        {
+          granularPermissions: [],
+          photosPermission: en.ios.NSPhotoLibraryUsageDescription,
+          savePhotosPermission: en.ios.NSPhotoLibraryAddUsageDescription,
         },
       ],
       ['expo-secure-store', { faceIDPermission: false }],

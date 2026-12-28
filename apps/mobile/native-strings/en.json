@@ -4,6 +4,7 @@
     "NSMicrophoneUsageDescription": "Record dictation for your computer to transcribe into text.",
     "NSLocalNetworkUsageDescription": "Find and connect directly to computers running Wevir on your local network.",
     "NSFaceIDUsageDescription": "Unlock Wevir and confirm high-risk approvals.",
+    "NSPhotoLibraryAddUsageDescription": "Save selected images to your photo library.",
     "NSPhotoLibraryUsageDescription": "Choose photos to attach to messages.",
     "Localizable.strings": {
       "WEVIR_PUSH_TITLE": "Wevir",

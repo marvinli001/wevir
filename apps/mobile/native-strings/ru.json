@@ -4,6 +4,7 @@
     "NSMicrophoneUsageDescription": "Запись диктовки, которую компьютер преобразует в текст.",
     "NSLocalNetworkUsageDescription": "Находить компьютеры с Wevir в локальной сети и подключаться к ним напрямую.",
     "NSFaceIDUsageDescription": "Разблокировка Wevir и подтверждение одобрений с высоким риском.",
+    "NSPhotoLibraryAddUsageDescription": "Сохранение выбранных изображений в галерее.",
     "NSPhotoLibraryUsageDescription": "Выбирать фото для сообщений.",
     "Localizable.strings": {
       "WEVIR_PUSH_TITLE": "Wevir",

@@ -29,3 +29,34 @@ export function base64Bytes(data: string): number {
   const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
   return Math.floor((data.length * 3) / 4) - padding;
 }
+
+interface TouchCenter {
+  x: number;
+  y: number;
+  distance: number;
+}
+
+// 以两指中心为缩放原点，按 contain 后的实际图像宽高限制平移。
+export function zoomPhoto(
+  old: { scale: number; x: number; y: number },
+  last: TouchCenter,
+  { distance, x, y }: TouchCenter,
+  box: { width: number; height: number },
+  aspect: number,
+) {
+  if (Boolean(last.distance) !== Boolean(distance)) return old;
+  const scale = distance
+    ? Math.min(6, Math.max(1, (old.scale * distance) / last.distance))
+    : old.scale;
+  const width = Math.min(box.width, box.height * aspect);
+  const clamp = (value: number, size: number, available: number) => {
+    const limit = (size * scale - available) / 2;
+    if (limit <= 0) return 0;
+    return Math.max(-limit, Math.min(limit, value));
+  };
+  return {
+    scale,
+    x: clamp(x + ((old.x - last.x) * scale) / old.scale, width, box.width),
+    y: clamp(y + ((old.y - last.y) * scale) / old.scale, width / aspect, box.height),
+  };
+}
