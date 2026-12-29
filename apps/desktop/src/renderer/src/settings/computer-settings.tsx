@@ -23,8 +23,13 @@ export function ComputerSettings() {
   const { view } = useHostConnection();
   const { settings, update } = useHostSettings();
   const supported =
-    view.status === 'connected' && hostSupports(view.hello.features, 'computer_use');
+    view.status === 'connected' &&
+    (hostSupports(view.hello.features, 'computer_use') ||
+      hostSupports(view.hello.features, 'computer_live'));
   const [status, setStatus] = useState<ComputerStatus>();
+  const [shortcut, setShortcut] = useState(
+    () => localStorage.getItem('wevir.live.shortcut') === 'true',
+  );
   const [notice, setNotice] = useState<Notice>();
 
   const read = useCallback(() => {
@@ -51,6 +56,7 @@ export function ComputerSettings() {
     );
   }
 
+  const liveKey = status?.windows ? 'Ctrl Alt Shift L' : '⌘ ⌥ ⇧ L';
   const save = async (computerUse: boolean) => {
     setNotice(undefined);
     try {
@@ -113,23 +119,64 @@ export function ComputerSettings() {
               />
             }
           />
+          {settings.computerUse &&
+            status?.supported &&
+            view.status === 'connected' &&
+            hostSupports(view.hello.features, 'computer_live') && (
+              <>
+                <SettingsRow
+                  title={t('live.title')}
+                  control={
+                    <Button
+                      size="sm"
+                      disabled={!status.screenRecording || !status.accessibility}
+                      onClick={() => void platformApi().computer.liveOpen?.()}
+                    >
+                      {t('live.start')}
+                    </Button>
+                  }
+                />
+                <SettingsRow
+                  title={liveKey}
+                  control={
+                    <Switch
+                      label={liveKey}
+                      checked={shortcut}
+                      onChange={async (enabled) => {
+                        const ok = await platformApi().computer.liveShortcut?.(enabled);
+                        if (!ok) {
+                          setNotice({ tone: 'error', text: t('live.conflict') });
+                          return;
+                        }
+                        localStorage.setItem('wevir.live.shortcut', String(enabled));
+                        setShortcut(enabled);
+                      }}
+                    />
+                  }
+                />
+              </>
+            )}
         </div>
       </SettingsSection>
-      <SettingsSection title={t('settings.computerUse.permissions')}>
-        <div className={LIST_CARD}>
-          {permission(
-            'screen_recording',
-            status?.screenRecording,
-            t('settings.computerUse.screenRecording'),
-            status?.screenRecording === false ? t('settings.computerUse.relaunchNote') : undefined,
-          )}
-          {permission(
-            'accessibility',
-            status?.accessibility,
-            t('settings.computerUse.accessibility'),
-          )}
-        </div>
-      </SettingsSection>
+      {!status?.windows && (
+        <SettingsSection title={t('settings.computerUse.permissions')}>
+          <div className={LIST_CARD}>
+            {permission(
+              'screen_recording',
+              status?.screenRecording,
+              t('settings.computerUse.screenRecording'),
+              status?.screenRecording === false
+                ? t('settings.computerUse.relaunchNote')
+                : undefined,
+            )}
+            {permission(
+              'accessibility',
+              status?.accessibility,
+              t('settings.computerUse.accessibility'),
+            )}
+          </div>
+        </SettingsSection>
+      )}
     </>
   );
 }

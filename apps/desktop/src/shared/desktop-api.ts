@@ -8,6 +8,9 @@ import type {
   ComputerAccessTier,
   ComputerRequest,
   ComputerResponse,
+  LiveStep,
+  MethodParams,
+  MethodResult,
 } from '@wevir/protocol';
 import type { CleanableCategory, StorageUsage } from './storage.js';
 import type { ResolvedTheme, ThemeMode } from './theme.js';
@@ -309,6 +312,7 @@ export interface DesktopBrowserApi {
 
 /** 电脑操作（0.114.0）的状态：平台与系统权限。 */
 export interface ComputerStatus {
+  windows?: boolean;
   supported: boolean;
   /** 不支持的原因：`platform`（不是 macOS）、`macos`（低于 14）、`helper`（这个构建没有 helper）。 */
   reason?: 'platform' | 'macos' | 'helper';
@@ -352,7 +356,45 @@ export type ComputerAnswer = ComputerResponse extends infer R
     : never
   : never;
 
+export type LivePanelMessage =
+  | { type: 'list' | 'stop' | 'mute' | 'pause' | 'speech' | 'endSpeech' }
+  | { type: 'start'; windows: number[]; grant: MethodParams<'computerLive.open'> }
+  | { type: 'handoff'; text: string }
+  | { type: 'text'; text: string }
+  | { type: 'select'; index: number }
+  | { type: 'audio'; pcm: Uint8Array }
+  | { type: 'approve'; id: string; yes: boolean };
+export type LivePanelEvent =
+  | {
+      type: 'list';
+      windows: string[];
+      handoff: boolean;
+      status: MethodResult<'computerLive.status'>;
+    }
+  | { type: 'approval'; id: string; step: LiveStep; window: string }
+  | {
+      type: 'state';
+      state:
+        | 'ready'
+        | 'waiting'
+        | 'verified'
+        | 'marked'
+        | 'preview'
+        | 'unknown'
+        | 'paused'
+        | 'error'
+        | 'unavailable'
+        | 'rejected';
+      answer?: string;
+    }
+  | { type: 'usage'; calls: number; bytes: number };
 export interface DesktopComputerApi {
+  liveOpen?(handoff?: boolean): Promise<string | undefined>;
+  liveShortcut?(enabled: boolean): Promise<boolean>;
+  live?(message: LivePanelMessage): Promise<void>;
+  onLive?(handler: (event: LivePanelEvent) => void): () => void;
+  microphone?(acquire: boolean): Promise<boolean>;
+
   /** 执行 Host 交来的一个请求（`request_access` 除外）。 */
   execute(request: ComputerRequest): Promise<ComputerAnswer>;
   /** 授权框要的数据；不能弹框时给原因。 */
@@ -598,6 +640,11 @@ export const IPC_CHANNELS = {
   computerExecute: 'wevir:computer-execute',
   computerPrepareAccess: 'wevir:computer-prepare-access',
   computerGrant: 'wevir:computer-grant',
+  liveOpen: 'wevir:live-open',
+  liveShortcut: 'wevir:live-shortcut',
+  livePanel: 'wevir:live-panel',
+  liveEvent: 'wevir:live-event',
+  computerMic: 'wevir:computer-mic',
   computerStatus: 'wevir:computer-status',
   computerRequestPermission: 'wevir:computer-request-permission',
   computerSetActiveSessions: 'wevir:computer-set-active-sessions',

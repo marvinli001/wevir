@@ -58,7 +58,7 @@ enum EscapeWatch {
             return nil
           }
           if event.getIntegerValueField(.eventSourceUserData) != syntheticMarker {
-            LiveLatch.cancel(notify: "live_takeover")
+            LiveLatch.physical(type, event.location)
           }
           return Unmanaged.passUnretained(event)
         }, userInfo: nil)

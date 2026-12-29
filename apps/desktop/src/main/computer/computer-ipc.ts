@@ -3,15 +3,30 @@
 
 import { existsSync } from 'node:fs';
 import { ComputerRequestSchema } from '@wevir/protocol';
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'electron';
-import { IPC_CHANNELS } from '../../shared/desktop-api.js';
+import {
+  app,
+  type BrowserWindow,
+  globalShortcut,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  powerMonitor,
+  screen,
+  shell,
+  type WebContents,
+} from 'electron';
+import { type HostConnection, IPC_CHANNELS } from '../../shared/desktop-api.js';
 import type { Log } from '../host-lifecycle.js';
+import type { ComputerPanel } from './computer-live-panel.js';
 
 export interface ComputerIpcOptions {
   getWindow(): BrowserWindow | undefined;
   showMainWindow(): void;
   assertSender(event: IpcMainInvokeEvent): BrowserWindow;
   log: Log;
+  endpoint(): Promise<HostConnection>;
+  rendererUrl: string;
+  preload: string;
+  liveTab: import('../browser/browser-host.js').BrowserHost['liveTab'];
 }
 
 const SESSION_ID = /^ses_[0-9A-Za-z]{1,64}$/;
@@ -35,7 +50,10 @@ function strings(value: unknown, max: number, limit = 200): string[] {
   });
 }
 
-export function registerComputerIpc(options: ComputerIpcOptions): { dispose(): void } {
+export function registerComputerIpc(options: ComputerIpcOptions): {
+  dispose(): void;
+  isPanel(contents: WebContents | null): boolean;
+} {
   let disposed = false;
   let resources: Awaited<ReturnType<typeof createResources>> | undefined;
   let loading: ReturnType<typeof createResources> | undefined;
@@ -73,6 +91,98 @@ export function registerComputerIpc(options: ComputerIpcOptions): { dispose(): v
     return loading;
   };
 
+  let panel: ComputerPanel | undefined;
+  let opening = false;
+  let mic: WebContents | undefined;
+  const key = 'CommandOrControl+Alt+Shift+L';
+  const supported = process.platform === 'darwin' || process.platform === 'win32';
+  let registered = false;
+  const stop = () => panel?.close();
+  const launch = async (owner: BrowserWindow, handoff = false) => {
+    if (disposed || opening || !supported) return;
+    if (panel) {
+      panel.window.showInactive();
+      return;
+    }
+    opening = true;
+    try {
+      const [{ ComputerPanel }, runtime, endpoint] = await Promise.all([
+        import('./computer-live-panel.js'),
+        getResources(),
+        options.endpoint(),
+      ]);
+      if (owner.isDestroyed() || disposed || !(await runtime.service.status()).supported) return;
+      let finish!: (value: string | undefined) => void;
+      const result = new Promise<string | undefined>((resolve) => {
+        finish = resolve;
+      });
+      const created = new ComputerPanel(
+        runtime.helper,
+        runtime.service,
+        endpoint,
+        options.rendererUrl,
+        options.preload,
+        options.liveTab,
+        handoff,
+        (summary) => {
+          finish(summary);
+          owner.webContents?.removeListener('did-start-loading', stop);
+          owner.removeListener('closed', stop);
+          panel = undefined;
+        },
+      );
+      panel = created;
+      owner.webContents.once('did-start-loading', stop);
+      owner.once('closed', stop);
+      return result;
+    } finally {
+      opening = false;
+    }
+  };
+  ipcMain.handle(IPC_CHANNELS.liveOpen, (event, handoff) =>
+    launch(options.assertSender(event), handoff === true),
+  );
+  ipcMain.handle(IPC_CHANNELS.liveShortcut, (event, enabled) => {
+    options.assertSender(event);
+    if (!supported) return false;
+    if (enabled !== true) {
+      if (registered) globalShortcut.unregister(key);
+      registered = false;
+      return true;
+    }
+    if (!registered)
+      registered = globalShortcut.register(key, () => {
+        const owner = options.getWindow();
+        if (owner) void launch(owner).catch(stop);
+      });
+    return registered;
+  });
+  const trusted = (event: IpcMainInvokeEvent) =>
+    !!panel &&
+    !panel.window.isDestroyed() &&
+    event.sender === panel.window.webContents &&
+    event.senderFrame === event.sender.mainFrame;
+  ipcMain.handle(IPC_CHANNELS.livePanel, (event, message) => {
+    if (!trusted(event)) throw Error('Invalid sender');
+    return panel?.handle(message);
+  });
+  ipcMain.handle(IPC_CHANNELS.computerMic, (event, acquire) => {
+    if (!trusted(event)) options.assertSender(event);
+    if (!acquire) {
+      if (mic === event.sender) mic = undefined;
+      return true;
+    }
+    if (mic && !mic.isDestroyed()) return false;
+    mic = event.sender;
+    return true;
+  });
+  app.whenReady().then(() => {
+    powerMonitor.on('lock-screen', stop);
+    powerMonitor.on('suspend', stop);
+    powerMonitor.on('user-did-resign-active', stop);
+    screen.on('display-removed', stop);
+    screen.on('display-metrics-changed', stop);
+  });
   const handle = (
     channel: string,
     listener: (runtime: Awaited<ReturnType<typeof createResources>>, ...args: unknown[]) => unknown,
@@ -140,7 +250,11 @@ export function registerComputerIpc(options: ComputerIpcOptions): { dispose(): v
   });
 
   return {
+    isPanel: (contents) =>
+      !!panel && !panel.window.isDestroyed() && contents === panel.window.webContents,
     dispose() {
+      stop();
+      if (registered) globalShortcut.unregister(key);
       disposed = true;
       resources?.helper.close();
       resources?.overlay.dispose();

@@ -123,6 +123,16 @@ export class ComputerService {
   }
 
   async status(): Promise<ComputerStatus> {
+    if ((this.#options.platform ?? process.platform) === 'win32' && this.#options.hasHelper?.()) {
+      const result = await this.#options.helper.request('status');
+      return {
+        supported: result.live === 1,
+        windows: true,
+        reason: 'helper',
+        screenRecording: result.screenRecording === true,
+        accessibility: result.accessibility === true,
+      };
+    }
     const unsupported = this.#unsupported();
     if (unsupported) return unsupported;
     const result = await this.#options.helper.request('status');

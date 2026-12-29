@@ -55,7 +55,7 @@ function address(value: unknown): string {
 
 export function registerBrowserIpc(
   options: BrowserIpcOptions,
-): Pick<BrowserHost, 'destroy' | 'isBrowserContents'> {
+): Pick<BrowserHost, 'destroy' | 'isBrowserContents' | 'liveTab'> {
   const send = (channel: string, payload: unknown) => {
     const window = options.getWindow();
     if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
@@ -117,6 +117,7 @@ export function registerBrowserIpc(
     host.setController(tabId(id), controller as BrowserController);
   });
   return {
+    liveTab: () => loaded?.liveTab(),
     isBrowserContents: (contents) => loaded?.isBrowserContents(contents) ?? false,
     destroy() {
       disposed = true;

@@ -41,6 +41,14 @@ export function resolveHelperBinary(options: {
 }): string | undefined {
   const fromEnv = (options.env ?? process.env)[COMPUTER_HELPER_ENV];
   if (fromEnv !== undefined && fromEnv !== '') return existsSync(fromEnv) ? fromEnv : undefined;
+  if (process.platform === 'win32') {
+    const path = join(
+      options.packaged ? options.resourcesPath : join(options.appPath, 'resources'),
+      'computer-use',
+      `${BINARY}.exe`,
+    );
+    return existsSync(path) ? path : undefined;
+  }
   const binary = options.packaged
     ? join(options.resourcesPath, 'computer-use', BINARY)
     : join(options.appPath, 'native/computer-use/.build/release', BINARY);
@@ -150,9 +158,15 @@ export class ComputerHelper implements HelperLike {
         'The computer use helper is not part of this Wevir build.',
       );
     }
-    const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+    const windows = process.platform === 'win32';
+    const child = spawn(binary, windows ? [String(process.pid)] : [], {
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+    });
     const decoder = new FrameDecoder();
-    child.stdio[3].on('data', (bytes: Buffer) => {
+    const frames = windows ? child.stderr : child.stdio[3];
+    if (!frames) throw Error('Missing live frame pipe');
+    frames.on('data', (bytes: Buffer) => {
       if (child !== this.#child) return;
       try {
         decoder.push(bytes, (id, data) => {
@@ -162,14 +176,13 @@ export class ComputerHelper implements HelperLike {
         child.kill();
       }
     });
-    child.stdio[3].on('error', () => child.kill());
+    frames.on('error', () => child.kill());
     child.stdin.on('error', () => child.kill());
     this.#child = child;
     this.#buffer = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => this.#read(chunk));
-    child.stderr.setEncoding('utf8');
-    child.stderr.resume();
+    if (!windows) child.stderr.resume();
     const gone = (reason: string) => {
       if (this.#child !== child) return;
       this.#child = undefined;

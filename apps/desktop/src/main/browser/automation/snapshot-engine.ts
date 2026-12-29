@@ -419,6 +419,20 @@ export class BrowserSnapshotEngine {
     this.statesByBrowserId.delete(browserId);
   }
 
+  liveTextField(browserId: string, name: string) {
+    const refs = this.statesByBrowserId.get(browserId)?.refs;
+    if (!refs) return;
+    const matches = [...refs.values()].filter(
+      ({ fingerprint: f, frame }) =>
+        !frame &&
+        f.name === name &&
+        f.role === 'textbox' &&
+        ['input', 'textarea'].includes(f.tagName.toLowerCase()) &&
+        ['', 'text'].includes(f.type.toLowerCase()),
+    );
+    return matches.length === 1 ? matches[0]?.ref : undefined;
+  }
+
   runtimeElementExpression(input: { browserId: string; ref: string }): string | BrowserRefFailure {
     const resolved = this.resolveRef(input);
     if (!resolved.ok) {

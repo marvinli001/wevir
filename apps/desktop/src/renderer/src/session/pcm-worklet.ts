@@ -17,7 +17,11 @@ declare function registerProcessor(
 const FRAMES = 1600;
 
 class PcmCapture extends AudioWorkletProcessor {
-  #buffer = new Float32Array(FRAMES);
+  #buffer: Float32Array;
+  constructor(options?: { processorOptions?: { live?: boolean } }) {
+    super();
+    this.#buffer = new Float32Array(options?.processorOptions?.live ? 320 : FRAMES);
+  }
   #filled = 0;
 
   process(inputs: Float32Array[][]): boolean {
@@ -25,13 +29,14 @@ class PcmCapture extends AudioWorkletProcessor {
     if (channel === undefined) return true;
     let offset = 0;
     while (offset < channel.length) {
-      const take = Math.min(FRAMES - this.#filled, channel.length - offset);
+      const take = Math.min(this.#buffer.length - this.#filled, channel.length - offset);
       this.#buffer.set(channel.subarray(offset, offset + take), this.#filled);
       this.#filled += take;
       offset += take;
-      if (this.#filled === FRAMES) {
+      if (this.#filled === this.#buffer.length) {
+        const size = this.#buffer.length;
         this.port.postMessage(this.#buffer, [this.#buffer.buffer]);
-        this.#buffer = new Float32Array(FRAMES);
+        this.#buffer = new Float32Array(size);
         this.#filled = 0;
       }
     }

@@ -48,6 +48,7 @@ import type {
   BrowserStatePayload,
   BrowserTabState,
 } from '../../shared/desktop-api.js';
+import { waitForActionableTarget } from './automation/actionability.js';
 import {
   adaptWebContents,
   dialogPolicyOf,
@@ -179,6 +180,91 @@ export function createBrowserHost(options: BrowserHostOptions) {
   const registry: BrowserTabRegistry = createBrowserTabRegistry();
   const tabs = new Map<string, Tab>();
   const snapshotEngine = new BrowserSnapshotEngine();
+  let liveOwner: string | undefined;
+  function liveTab() {
+    const id = registry.onScreenTabId();
+    if (!id) return;
+    const tab = tabs.get(id);
+    const owner = registry.ownerOf(id);
+    if (!tab || !owner || tab.parked || tab.agentBusy || tab.controller !== 'agent') return;
+    const page = tab.view.webContents;
+    const url = page.getURL();
+    if (!/^https?:/.test(url) || page.isLoading()) return;
+    const revision = tab.navigations;
+    function valid() {
+      return (
+        tabs.get(id as string) === tab &&
+        registry.onScreenTabId() === id &&
+        registry.ownerOf(id as string) === owner &&
+        tab?.controller === 'agent' &&
+        !tab.parked &&
+        !tab.agentBusy &&
+        tab.navigations === revision &&
+        !page.isDestroyed() &&
+        !page.isLoading() &&
+        page.getURL() === url
+      );
+    }
+    return {
+      name: `Wevir · ${new URL(url).host} · ${page.getTitle()}`,
+      async fill(
+        name: string,
+        value: string,
+        approve: () => Promise<boolean>,
+        check: () => Promise<void>,
+      ) {
+        if (!valid() || liveOwner) return 'rejected' as const;
+        liveOwner = owner;
+        const engine = new BrowserSnapshotEngine();
+        const input = { browserId: id, page };
+        try {
+          const read = async () => {
+            if (!valid()) throw Error();
+            const scene = await engine.snapshot({ ...input, viewportOnly: true });
+            if (
+              !('snapshot' in scene) ||
+              scene.truncated ||
+              scene.stats.iframeCount ||
+              /password|passcode|credential|captch|sign in|log in|payment|purchase|bank|checkout|wallet|支付|登录|密码|转账|订单|付款|验证|银行卡|密钥/i.test(
+                scene.snapshot + url,
+              )
+            )
+              throw Error();
+            const ref = engine.liveTextField(id, name);
+            if (!ref) throw Error();
+            const expression = engine.runtimeElementExpression({ browserId: id, ref });
+            if (typeof expression !== 'string') throw Error();
+            const ready = await waitForActionableTarget({
+              page,
+              elementExpression: expression,
+              editable: true,
+              timeoutMs: 800,
+            });
+            if (!ready.ok || !valid()) throw Error();
+            return {
+              ref,
+              expression,
+              proof: JSON.stringify([scene.snapshot, ref, ready.target.rect]),
+            };
+          };
+          const initial = await read();
+          if (!(await approve())) return 'cancelled' as const;
+          const current = await read();
+          if (initial.proof !== current.proof) return 'rejected' as const;
+          await check();
+          if (!valid()) return 'cancelled' as const;
+          const result = await engine.fill({ ...input, ref: current.ref, value });
+          if (!result.ok || !valid()) return 'unknown' as const;
+          const matches = await page.executeJavaScript(
+            `(${current.expression})?.value === ${JSON.stringify(value)}`,
+          );
+          return matches === true && valid() ? ('verified' as const) : ('unknown' as const);
+        } finally {
+          liveOwner = undefined;
+        }
+      },
+    };
+  }
   let browserSession: Session | undefined;
   let backgroundWindow: BrowserWindow | undefined;
   /** 窗格可见、给过位置（窗口坐标）。 */
@@ -694,6 +780,8 @@ export function createBrowserHost(options: BrowserHostOptions) {
       return failure(requestId, 'browser_unsupported', 'This browser request is not valid.');
     }
     const request = parsed.data;
+    if (liveOwner === request.sessionId)
+      return failure(request.requestId, 'browser_denied', 'Live control in progress.');
     try {
       return await run(request);
     } catch (error) {
@@ -1315,6 +1403,7 @@ export function createBrowserHost(options: BrowserHostOptions) {
 
   return {
     state,
+    liveTab,
     execute,
     isBrowserContents,
     setVisibleSession,

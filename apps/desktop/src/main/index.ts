@@ -928,6 +928,13 @@ function run(): void {
   });
   // 电脑操作（0.114.0，computer/）：原生 helper 由这里拉起，屏幕录制与辅助功能的权限归在 Wevir.app 上。
   const computer = registerComputerIpc({
+    liveTab: browser.liveTab,
+    preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)),
+    endpoint: async () => {
+      const { identity, lifecycle } = await host;
+      return { ...(await lifecycle.endpoint()), identity };
+    },
+    rendererUrl: devServerUrl ?? APP_ENTRY_URL,
     getWindow: () => mainWindow,
     showMainWindow,
     assertSender,
@@ -1060,7 +1067,8 @@ function run(): void {
     // 的主框架、应用自己的页面、只要音频（media-permission.ts）。主窗口销毁后（退出、装更新时）其他页面仍会触发权限检查，这时
     // 读 mainWindow.webContents 会抛 "Object has been destroyed"，未捕获的异常弹窗挡住退出，更新就装不上。
     const isMainContents = (contents: Electron.WebContents | null) =>
-      !!mainWindow && !mainWindow.isDestroyed() && contents === mainWindow.webContents;
+      computer.isPanel(contents) ||
+      (!!mainWindow && !mainWindow.isDestroyed() && contents === mainWindow.webContents);
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
       callback(
         isMainContents(contents) &&

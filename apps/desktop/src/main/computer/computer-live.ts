@@ -12,6 +12,7 @@ export type LiveWindow = {
   pid: number;
   windowId: number;
   bundleId: string;
+  tab?: NonNullable<ReturnType<import('../browser/browser-host.js').BrowserHost['liveTab']>>;
   tier: ComputerAccessTier;
   name: string;
 };
@@ -37,6 +38,10 @@ export function localStep(text: string, previous?: LiveStep): LiveStep | undefin
     /不要|别|不许|禁止|不能|如果|或者|然后|再点|[“”"'‘’\n]|(?:don't|not|if|or|then)\b/i.test(input)
   )
     return;
+  const write = /^(?:把|将)「([^「」\n]{1,1500})」写入「([^「」\n]{1,100})」$/u.exec(input);
+  if (write?.[1] && write[2]) return { action: 'setValue', target: write[2], value: write[1] };
+  const drag = /^拖动「([^「」\n]{1,100})」到「([^「」\n]{1,100})」$/u.exec(input);
+  if (drag?.[1] && drag[2]) return { action: 'drag', target: drag[1], value: drag[2] };
   const match =
     /^(?:等([\p{L}\p{N} ]{1,40}?)后[，, ]*)?(点击|点|圈出|标记|等待|click |mark |wait for )([\p{L}\p{N} _-]{1,60})$/iu.exec(
       input,
@@ -51,6 +56,22 @@ export function localStep(text: string, previous?: LiveStep): LiveStep | undefin
     target: match[3].trim(),
     ...(match[1] && { after: match[1] }),
   };
+}
+
+export function localProgram(text: string, previous?: LiveStep) {
+  const clauses = text.split(/(?:[，,]\s*然后|\s+then\s+)/iu);
+  if (clauses.length > 3) return;
+  const steps: LiveStep[] = [];
+  for (const clause of clauses) {
+    const step = localStep(clause, clauses.length === 1 ? previous : undefined);
+    if (
+      !step ||
+      steps.some((s) => s.action === 'mark' || s.action === 'setValue' || s.action === 'drag')
+    )
+      return;
+    steps.push(step);
+  }
+  return steps;
 }
 
 export function policy(step: LiveStep, grant: LiveGrant, window: LiveWindow, local: boolean) {
@@ -76,7 +97,7 @@ export class LiveExecutor {
   readonly scope = randomUUID();
   #token = '';
   #release: (() => void) | undefined;
-  #busy = false;
+  #busy: string | undefined;
   #off: () => void;
   #issued = 0;
   #until = 0;
@@ -105,6 +126,7 @@ export class LiveExecutor {
   }
   cancel() {
     this.#token = '';
+    this.#busy = undefined;
     if (this.#release) void this.helper.request('live_cancel').catch(() => this.lost(true));
   }
   close() {
@@ -126,6 +148,7 @@ export class LiveExecutor {
     await this.helper.request('live_begin', {
       scope: this.scope,
       token,
+      browser: !!window.tab,
       pid: window.pid,
       windowId: window.windowId,
       allow: { [window.bundleId]: window.tier },
@@ -137,6 +160,14 @@ export class LiveExecutor {
   check(token: string) {
     if (!token || this.#token !== token || performance.now() >= this.#until) throw Error('Expired');
   }
+  async park(bounds: { x: number; y: number; width: number; height: number }) {
+    const token = this.#token;
+    await this.helper.request('live_park', {
+      token,
+      bounds: { X: bounds.x, Y: bounds.y, Width: bounds.width, Height: bounds.height },
+    });
+    this.check(token);
+  }
   async context(token: string, grant: LiveGrant) {
     this.check(token);
     const params = { token, labels: grant.labels, inspect: true };
@@ -144,7 +175,8 @@ export class LiveExecutor {
       ? await this.helper.frame(params)
       : { result: await this.helper.request('live_frame', params), image: undefined };
     this.check(token);
-    return { labels: (result.labels ?? []) as string[], image, fingerprint: result.fingerprint };
+    const pointer=Array.isArray(result.pointer)&&result.pointer.length===2&&result.pointer.every(Number.isInteger)?result.pointer.join(','):undefined;
+    return { labels: (result.labels ?? []) as string[], image, pointer,fingerprint: result.fingerprint };
   }
   async execute(
     token: string,
@@ -159,9 +191,24 @@ export class LiveExecutor {
     this.check(token);
     const decision = policy(step, grant, window, local);
     if (decision === 'deny' || this.#busy || this.#issued >= 30) return 'rejected';
-    this.#busy = true;
+    this.#busy = token;
     let dispatched = false;
     try {
+      if (window.tab) {
+        if (step.action !== 'setValue' || !step.value || grant.mode !== 'operate' || !local)
+          return 'rejected';
+        return await window.tab.fill(
+          step.target,
+          step.value,
+          () => approve(step, window),
+          async () => {
+            this.check(token);
+            await this.helper.request('live_check', { token, scope: this.scope });
+            this.check(token);
+            dispatched = true;
+          },
+        );
+      }
       const start = performance.now();
       for (let i = 0; performance.now() - start < 30000; i++) {
         this.check(token);
@@ -194,7 +241,7 @@ export class LiveExecutor {
     } catch {
       return dispatched ? 'unknown' : 'cancelled';
     } finally {
-      this.#busy = false;
+      if (this.#busy === token) this.#busy = undefined;
     }
   }
 }

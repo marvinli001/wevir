@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { type LiveGrant, type LiveWindow, localStep, policy } from './computer-live.js';
-import { FrameDecoder } from './helper.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  LiveExecutor,
+  type LiveGrant,
+  type LiveWindow,
+  localProgram,
+  localStep,
+  policy,
+} from './computer-live.js';
+import { ComputerHelper, FrameDecoder, type HelperResult } from './helper.js';
+import { ComputerService } from './service.js';
 
 const grant: LiveGrant = { mode: 'operate', calls: 1, image: false, labels: false, audio: false };
 const win: LiveWindow = {
@@ -29,6 +37,15 @@ describe('computer-live', () => {
     ])
       expect(localStep(input)).toBeUndefined();
   });
+  it('requires a complete short program and rejects partial or repeated writes', () => {
+    expect(localProgram('向下滚动，然后点击详情')?.map((s) => s.action)).toEqual([
+      'scroll',
+      'press',
+    ]);
+    expect(localProgram('向下滚动，然后不要点详情')).toBeUndefined();
+    expect(localProgram('向下滚动，然后向下滚动，然后向下滚动，然后点详情')).toBeUndefined();
+    expect(localProgram('把「文本」写入「草稿」，然后点发送')).toBeUndefined();
+  });
   it('separates mode, tier, intent and confirmation', () => {
     const press = { action: 'press', target: '展开' } as const;
     expect(policy(press, grant, win, false)).toBe('confirm');
@@ -55,4 +72,68 @@ describe('computer-live', () => {
     expect(got).toEqual([1, 4, 1, 4]);
     expect(() => decoder.push(Buffer.alloc(8, 255), take)).toThrow();
   });
+});
+
+it('holds the writer through approval and discards late observations and approvals after takeover', async () => {
+  const helper = new ComputerHelper({ binary: () => undefined, log: () => {} });
+  const service = new ComputerService({
+    helper,
+    platform: 'darwin',
+    darwinMajor: 24,
+    overlay: { show() {}, hide() {}, windowIds: () => [] },
+    onStopped() {},
+  });
+  const live = new LiveExecutor(service, helper, () => live.cancel());
+  let commits = 0;
+  let onObserve: () => Promise<HelperResult>;
+  const request = vi.spyOn(helper, 'request').mockImplementation(async (op) => {
+    if (op === 'status') return { live: 1, accessibility: true, screenRecording: true };
+    if (op === 'watch_escape') return { active: true };
+    if (op === 'live_observe') return onObserve();
+    if (op === 'live_commit') {
+      commits++;
+      throw Error('Lost receipt');
+    }
+    return {};
+  });
+  await live.open();
+  const proposal = { action: 'press', target: 'Send' } as const;
+  const ready = { state: 'ready', id: 'once', fingerprint: 'initial' };
+  for (let i = 0; i < 20; i++) {
+    const token = await live.begin(win, grant);
+    onObserve = async () => {
+      live.cancel();
+      return ready;
+    };
+    expect(await live.execute(token, win, grant, proposal, false, async () => true)).toBe(
+      'cancelled',
+    );
+    const next = await live.begin(win, grant);
+    onObserve = async () => ready;
+    expect(
+      await live.execute(next, win, grant, proposal, false, async () => {
+        expect(() => service.reserveLive()).toThrow();
+        expect(
+          (
+            await service.execute({
+              sessionId: 'ses_other',
+              command: { command: 'list_apps', args: {} },
+            })
+          ).ok,
+        ).toBe(false);
+        live.cancel();
+        return true;
+      }),
+    ).toBe('cancelled');
+    const changed = await live.begin(win, grant);
+    expect(await live.execute(changed, win, grant, proposal, false, async () => true, 'old')).toBe(
+      'rejected',
+    );
+  }
+  expect(commits).toBe(0);
+  const last = await live.begin(win, grant);
+  expect(await live.execute(last, win, grant, proposal, false, async () => true)).toBe('unknown');
+  expect(commits).toBe(1);
+  live.close();
+  request.mockRestore();
 });

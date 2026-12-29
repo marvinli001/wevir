@@ -29,6 +29,7 @@ private struct Scene {
 }
 
 final class LiveControl {
+  private static var browser: String?
   private static var current: LiveControl?
   private let token: String
   private let window: WindowInfo
@@ -57,7 +58,7 @@ final class LiveControl {
       let window = Apps.windows().first(where: { $0.windowId == id && $0.pid == pid && $0.layer == 0 }),
       let app = onMain({ NSRunningApplication(processIdentifier: window.pid) }),
       let bundle = app.bundleIdentifier, bundle != "si.wevir.desktop",
-      Gate.allowMap(params)[bundle] != nil, !window.bounds.isEmpty else { throw liveExpired }
+      Gate.allowMap(params)[bundle] != nil, !window.bounds.isEmpty else { throw HelperError(code:"computer_not_granted",message:"Window identity changed.") }
     try Self.validate(bundle + " " + (window.title ?? ""))
     var roots: [AXUIElement] = []
     let until = LiveLatch.now + 0.5
@@ -70,7 +71,7 @@ final class LiveControl {
         Thread.sleep(forTimeInterval: 0.025)
       }
     } while LiveLatch.now < until
-    guard roots.count == 1 else { throw liveExpired }
+    guard roots.count == 1 else { throw HelperError(code:"computer_window_not_found",message:"No unique AX window.") }
     root = roots[0]
     self.token = token
     application = app
@@ -84,17 +85,46 @@ final class LiveControl {
     if op == "live_cancel" || op == "live_begin" {
       current?.capture.stop()
       current = nil
+      browser = nil
+      if op == "live_begin", params["browser"] as? Bool == true, let token = params["token"] as? String {
+        try EscapeWatch.requireActive(params)
+        try LiveLatch.check(token)
+        guard params["mode"] as? String == "operate" else { throw liveExpired }
+        browser = token
+        return ["ready":true]
+      }
       if op == "live_cancel" { return [:] }
       let run = try LiveControl(params)
       current = run
       try run.check()
       return ["ready": true]
     }
+    if let token = browser, token == params["token"] as? String {
+      try LiveLatch.check(token)
+      if op == "live_park", let raw = params["bounds"] as? NSDictionary,
+        let bounds = CGRect(dictionaryRepresentation: raw) {
+        LiveLatch.confirm(bounds, token:token)
+        return [:]
+      }
+      guard op == "live_check" else { throw liveExpired }
+      try EscapeWatch.requireActive(params)
+      try Permissions.requireAccessibility()
+      LiveLatch.confirm(nil,token:token)
+      browser = nil
+      return [:]
+    }
     guard let run = current, params["token"] as? String == run.token else { throw liveExpired }
     try run.check()
     switch op {
     case "live_observe": return try run.observe(params)
-    case "live_commit": return try run.commit(params)
+    case "live_park":
+      guard run.pending != nil, let raw = params["bounds"] as? NSDictionary,
+        let bounds = CGRect(dictionaryRepresentation: raw) else { throw liveExpired }
+      LiveLatch.confirm(bounds, token:run.token)
+      return [:]
+    case "live_commit":
+      LiveLatch.confirm(nil, token:run.token)
+      return try run.commit(params)
     case "live_frame": return try run.frame(params)
     default: throw liveExpired
     }
@@ -270,6 +300,12 @@ final class LiveControl {
       try LiveLatch.check(token)
       try LiveCapture.write(bytes,id:id)
       result["bytes"] = bytes.count
+      if let point = CGEvent(source: nil)?.location, window.bounds.contains(point),
+        Gate.target(at: point, ignore: [])?.pid == window.pid,
+        Apps.windows().first(where: { $0.layer == 0 && $0.bounds.contains(point) })?.windowId == window.windowId {
+        result["pointer"] = [Int((point.x - window.bounds.minX) * CGFloat(image.width) / window.bounds.width),
+          Int((point.y - window.bounds.minY) * CGFloat(image.height) / window.bounds.height)]
+      }
     }
     return result
   }

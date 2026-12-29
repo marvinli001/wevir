@@ -33,7 +33,7 @@ import { ProviderLogo } from '@/components/provider-logo';
 import { isPickable, pickerOrder, sourceOf, sourceTitle } from '@/data/sources';
 import { useAccounts } from '@/data/workbench-data';
 import { openFiles } from '@/files/files-store';
-import { useCan } from '@/host/host-connection';
+import { useCan, useHostConnection } from '@/host/host-connection';
 import { currentLocale, t } from '@/i18n';
 import type { PaneController } from '@/layout/pane-controller';
 import { paths } from '@/routes/paths';
@@ -341,8 +341,19 @@ export function useSessionCommands(options: SessionCommandOptions): ComposerComm
     plan,
   } = options;
   const policyWrite = useCan('policy.write');
+  const live = useHostConnection().client?.supports('computer_live');
   return useMemo(() => {
     const commands: ComposerCommand[] = [];
+    if (live && window.wevir?.computer.liveOpen)
+      commands.push(
+        simple('live', t('live.title'), ScanSearch, async () => {
+          const result = await window.wevir?.computer.liveOpen?.(true);
+          if (result) {
+            const { insertQuote } = await import('./composer.js');
+            insertQuote(sessionId, result);
+          }
+        }),
+      );
     if (plan) commands.push(...planCommands(plan));
     if (canConfigure) {
       commands.push(modelCommand(providers, model, true, accounts, onModelChange, switchable));
@@ -405,6 +416,7 @@ export function useSessionCommands(options: SessionCommandOptions): ComposerComm
     return commands;
   }, [
     policyWrite,
+    live,
     plan,
     onRename,
     onArchive,
@@ -464,8 +476,13 @@ export function useDraftCommands(options: DraftCommandOptions): ComposerCommand[
     plan,
   } = options;
   const policyWrite = useCan('policy.write');
+  const live = useHostConnection().client?.supports('computer_live');
   return useMemo(() => {
     const commands: ComposerCommand[] = [];
+    if (live && window.wevir?.computer.liveOpen)
+      commands.push(
+        simple('live', t('live.title'), ScanSearch, () => void window.wevir?.computer.liveOpen?.()),
+      );
     if (plan) commands.push(...planCommands(plan));
     if (providers && model) {
       commands.push(modelCommand(providers, model, false, accounts, onModelChange));
@@ -485,6 +502,7 @@ export function useDraftCommands(options: DraftCommandOptions): ComposerCommand[
     return commands;
   }, [
     policyWrite,
+    live,
     providers,
     model,
     onModelChange,

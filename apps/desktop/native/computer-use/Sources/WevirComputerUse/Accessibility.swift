@@ -165,10 +165,22 @@ enum Accessibility {
     guard let target = Apps.window(id: CGWindowID(windowId)) else {
       throw HelperError(code: "computer_window_not_found", message: "Window \(windowId) is not open.")
     }
-    let matched = all.filter { element in
+    func sameBounds(_ element: AXUIElement) -> Bool {
       guard let frame = frame(of: element) else { return false }
       return abs(frame.minX - target.bounds.minX) < 2 && abs(frame.minY - target.bounds.minY) < 2
         && abs(frame.width - target.bounds.width) < 2 && abs(frame.height - target.bounds.height) < 2
+    }
+    var matched = all.filter(sameBounds)
+    if matched.isEmpty && target.pid == pid {
+      for key in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
+        var raw: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, key as CFString, &raw) == .success,
+          let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { continue }
+        let element = raw as! AXUIElement
+        if sameBounds(element), !matched.contains(where: { CFEqual($0, element) }) {
+          matched.append(element)
+        }
+      }
     }
     guard !matched.isEmpty else {
       throw HelperError(

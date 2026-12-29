@@ -9,6 +9,18 @@ let liveExpired = HelperError(code: "computer_stopped", message: "Live observati
 enum LiveLatch {
   private static let lock = NSLock()
   private static var current: String?
+  private static var confirming: CGRect?
+  static func confirm(_ rect: CGRect?, token: String) {
+    lock.withLock { if current == token { confirming = rect } }
+  }
+  static func physical(_ type: CGEventType, _ point: CGPoint) {
+    // No input is in progress while a proposal is parked for the local approval button.
+    let ignore = lock.withLock {
+      guard let rect = confirming else { return false }
+      return type == .mouseMoved || (type == .leftMouseDown && rect.contains(point))
+    }
+    if !ignore { cancel(notify: "live_takeover") }
+  }
   private static var deadline = 0.0
   static var now: Double { ProcessInfo.processInfo.systemUptime }
   static func receive(_ request: JSON) {
@@ -21,7 +33,7 @@ enum LiveLatch {
     }
   }
   static func cancel(notify: String? = nil) {
-    let old = lock.withLock { let old = current; current = nil; return old }
+    let old = lock.withLock { let old = current; current = nil; confirming = nil; return old }
     guard let old else { return }
     DispatchQueue.main.async { AgentCursor.clearMark() }
     if let notify { send(["event": notify, "token": old]) }
@@ -50,7 +62,7 @@ final class LiveCapture: NSObject, SCStreamOutput, SCStreamDelegate {
   init(_ window: WindowInfo, token: String) throws {
     guard let source = try Capture.shareableContent().windows.first(where: {
       $0.windowID == window.windowId && $0.owningApplication?.processID == window.pid && $0.frame == window.bounds
-    }) else { throw liveExpired }
+    }) else { throw HelperError(code:"computer_stale_ref",message:"Capture geometry changed.") }
     self.token = token
     filter = SCContentFilter(desktopIndependentWindow: source)
     super.init()

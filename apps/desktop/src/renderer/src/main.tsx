@@ -12,29 +12,35 @@ import { getShortcut, menuAccelerator, shortcutOverrides } from './lib/shortcuts
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html 里缺少 #root');
-void bootstrapRenderer().then(() => {
-  // 菜单栏 / 通知区域图标的菜单按界面语言（main/tray.ts）。
-  window.wevir
-    ?.setTrayLabels({ open: t('tray.open'), quit: t('tray.quit') })
-    .catch(() => undefined);
-  // macOS 应用菜单同样按界面语言（main/app-menu.ts）。
-  const syncMenu = () =>
+if (location.hash === '#computer-live') {
+  void Promise.all([
+    import('./computer/computer-live-panel.js'),
+    import('./i18n/index.js').then((m) => m.initI18n()),
+  ]).then(([{ LivePanel }]) => createRoot(root).render(<LivePanel />));
+} else
+  void bootstrapRenderer().then(() => {
+    // 菜单栏 / 通知区域图标的菜单按界面语言（main/tray.ts）。
     window.wevir
-      ?.setAppMenuLabels(
-        Object.fromEntries(
-          APP_MENU_LABEL_KEYS.map((key) => [key, t(`appMenu.${key}`)]),
-        ) as AppMenuLabels,
-        {
-          settings: menuAccelerator(getShortcut('settings')),
-          restoreDefaultTheme: menuAccelerator(getShortcut('restoreDefaultTheme')),
-        },
-      )
+      ?.setTrayLabels({ open: t('tray.open'), quit: t('tray.quit') })
       .catch(() => undefined);
-  void syncMenu();
-  shortcutOverrides.subscribe(syncMenu);
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
-});
+    // macOS 应用菜单同样按界面语言（main/app-menu.ts）。
+    const syncMenu = () =>
+      window.wevir
+        ?.setAppMenuLabels(
+          Object.fromEntries(
+            APP_MENU_LABEL_KEYS.map((key) => [key, t(`appMenu.${key}`)]),
+          ) as AppMenuLabels,
+          {
+            settings: menuAccelerator(getShortcut('settings')),
+            restoreDefaultTheme: menuAccelerator(getShortcut('restoreDefaultTheme')),
+          },
+        )
+        .catch(() => undefined);
+    void syncMenu();
+    shortcutOverrides.subscribe(syncMenu);
+    createRoot(root).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  });

@@ -4,6 +4,7 @@
 
 import { COMPUTER_COMMANDS, type ComputerRequest } from '@wevir/protocol';
 import { useEffect, useRef, useState } from 'react';
+import { useHostSettings } from '@/data/host-settings';
 import { useWorkbenchData } from '@/data/workbench-data';
 import { useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
@@ -20,6 +21,15 @@ const ACTIVE_STATES = new Set(['running', 'awaiting_approval']);
 
 export function ComputerCoordinator() {
   const { client } = useHostConnection();
+  const { settings } = useHostSettings();
+  useEffect(() => {
+    if (
+      client?.supports('computer_live') &&
+      localStorage.getItem('wevir.live.shortcut') === 'true'
+    ) {
+      void platformApi()?.computer.liveShortcut?.(settings.computerUse === true);
+    }
+  }, [client, settings.computerUse]);
   const data = useWorkbenchData();
   const [queue, setQueue] = useState<PendingAccess[]>([]);
   const previousActive = useRef(new Set<string>());

@@ -41,6 +41,7 @@ export interface Dictation {
 }
 
 interface Recording {
+  mic?: boolean;
   recordingId: string | undefined;
   stream: MediaStream | undefined;
   context: AudioContext | undefined;
@@ -76,6 +77,10 @@ export function useDictation({
   const teardown = useCallback((current: Recording) => {
     if (current.limit !== undefined) window.clearTimeout(current.limit);
     for (const track of current.stream?.getTracks() ?? []) track.stop();
+    if (current.mic) {
+      current.mic = false;
+      void window.wevir?.computer.microphone?.(false);
+    }
     void current.context?.close().catch(() => {});
     current.stream = undefined;
     current.context = undefined;
@@ -168,6 +173,14 @@ export function useDictation({
     setLevels([]);
     setPhase('starting');
     try {
+      if (window.wevir?.computer.microphone) {
+        if (!(await window.wevir.computer.microphone(true))) throw Error('Microphone busy');
+        current.mic = true;
+        if (recording.current !== current) {
+          teardown(current);
+          return;
+        }
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });

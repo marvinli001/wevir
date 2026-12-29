@@ -182,6 +182,18 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.browserSetController, tabId, controller),
   },
   computer: {
+    liveOpen: (handoff) => ipcRenderer.invoke(IPC_CHANNELS.liveOpen, handoff),
+    liveShortcut: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.liveShortcut, enabled),
+    live: (message) => ipcRenderer.invoke(IPC_CHANNELS.livePanel, message),
+    microphone: (acquire) => ipcRenderer.invoke(IPC_CHANNELS.computerMic, acquire),
+    onLive: (handler) => {
+      const listener = (_event: IpcRendererEvent, value: Parameters<typeof handler>[0]) =>
+        handler(value);
+      ipcRenderer.on(IPC_CHANNELS.liveEvent, listener);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.liveEvent, listener);
+      };
+    },
     execute: (request) => ipcRenderer.invoke(IPC_CHANNELS.computerExecute, request),
     prepareAccess: (sessionId, apps, reason) =>
       ipcRenderer.invoke(IPC_CHANNELS.computerPrepareAccess, sessionId, apps, reason),

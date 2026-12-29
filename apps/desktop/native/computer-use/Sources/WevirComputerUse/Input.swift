@@ -332,20 +332,33 @@ enum Input {
     AgentCursor.indicate(at: from, params: params, dragging: true)
     try EscapeWatch.requireActive(params)
     try mouse(.leftMouseDown, from)
-    pause(80)
     var lastPoint = from
     defer { try? mouse(.leftMouseUp, lastPoint) }
+    func hold(_ duration: Int) throws {
+      guard let token = params["liveToken"] as? String else { pause(Double(duration)); return }
+      for _ in 0..<(duration / 5) {
+        try LiveLatch.check(token)
+        pause(5)
+      }
+    }
+    try hold(80)
     let steps = 20
     for step in 1...steps {
       let t = CGFloat(step) / CGFloat(steps)
       let point = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
       try EscapeWatch.requireActive(params)
+      if let token = params["liveToken"] as? String {
+        try Permissions.requireAccessibility()
+        guard let window = recipient.window, let found = Apps.window(id: window.windowId),
+          found.bounds == window.bounds, found.pid == window.pid else { throw liveExpired }
+        try LiveLatch.check(token)
+      }
       try mouse(.leftMouseDragged, point)
       lastPoint = point
       AgentCursor.indicate(at: point, params: params, dragging: true)
-      pause(15)
+      try hold(15)
     }
-    pause(60)
+    try hold(60)
     return ["method": recipient.method, "app": recipient.app.json]
   }
 
