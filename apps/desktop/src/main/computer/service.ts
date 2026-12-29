@@ -84,6 +84,17 @@ export class ComputerService {
   #active: ReadonlySet<string> | undefined;
   #idleTimer: ReturnType<typeof setInterval> | undefined;
   #nextAccess = 0;
+  #ordinary = 0;
+  #live = false;
+
+  reserveLive(): () => void {
+    if (this.#ordinary || this.#engaged.size || this.#live)
+      throw new HelperError('computer_denied', 'Computer busy');
+    this.#live = true;
+    return () => {
+      this.#live = false;
+    };
+  }
 
   constructor(options: ComputerServiceOptions) {
     this.#options = options;
@@ -382,7 +393,8 @@ export class ComputerService {
     if (unsupported) return toFailure(unsupportedError(unsupported));
     const { sessionId, command } = request;
     const state = this.#session(sessionId);
-    if (state.stopped) return stoppedFailure();
+    if (state.stopped || this.#live) return stoppedFailure();
+    this.#ordinary++;
     try {
       switch (command.command) {
         case 'request_access':
@@ -403,6 +415,8 @@ export class ComputerService {
       }
     } catch (error) {
       return toFailure(error);
+    } finally {
+      this.#ordinary--;
     }
   }
 

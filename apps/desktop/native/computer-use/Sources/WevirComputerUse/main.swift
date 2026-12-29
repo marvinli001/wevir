@@ -60,7 +60,8 @@ private func dispatch(op: String, params: JSON) throws -> JSON {
     try EscapeWatch.requireActive(params)
   }
   switch op {
-  case "status": return Permissions.status()
+  case "status": return Permissions.status().merging(["live": 1]) { _, new in new }
+  case let name where name.hasPrefix("live_"): return try LiveControl.handle(name, params)
   case "request_permission": return try Permissions.request(params)
   case "list_apps": return try Apps.list(params)
   case "resolve_apps": return try Apps.resolve(params)
@@ -87,13 +88,16 @@ Thread.detachNewThread {
   var buffer = Data()
   while true {
     let chunk = FileHandle.standardInput.availableData
-    if chunk.isEmpty { exit(0) }
+    if chunk.isEmpty { LiveLatch.cancel(); work.async { exit(0) }; return }
     buffer.append(chunk)
     while let newline = buffer.firstIndex(of: 0x0a) {
       let line = buffer[buffer.startIndex..<newline]
       buffer.removeSubrange(buffer.startIndex...newline)
       if line.isEmpty { continue }
       let copy = Data(line)
+      if let request = try? JSONSerialization.jsonObject(with: copy) as? JSON {
+        LiveLatch.receive(request)
+      }
       work.async { handle(copy) }
     }
   }

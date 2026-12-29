@@ -10,6 +10,7 @@ enum EscapeWatch {
   private(set) static var scopes = Set<String>()
 
   static func requireActive(_ params: JSON) throws {
+    if let token = params["liveToken"] as? String { try LiveLatch.check(token) }
     guard let scope = params["scope"] as? String, onMain({ scopes.contains(scope) }) else {
       throw HelperError(code: "computer_stopped", message: "Computer use stopped. End this turn and wait for the user.")
     }
@@ -35,22 +36,29 @@ enum EscapeWatch {
 
   private static func start() {
     guard tap == nil else { return }
-    let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+    let types: [CGEventType] = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+      .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .mouseMoved]
+    let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
     guard
       let port = CGEvent.tapCreate(
         tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
         callback: { _, type, event, _ in
           if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            LiveLatch.cancel(notify: "live_lost")
             if let tap = EscapeWatch.tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
           }
           if type == .keyDown, !EscapeWatch.scopes.isEmpty, event.getIntegerValueField(.keyboardEventKeycode) == 53,
             event.getIntegerValueField(.eventSourceUserData) != syntheticMarker
           {
+            LiveLatch.cancel()
             EscapeWatch.scopes.removeAll()
             AgentCursor.hide()
             send(["event": "escape"])
             return nil
+          }
+          if event.getIntegerValueField(.eventSourceUserData) != syntheticMarker {
+            LiveLatch.cancel(notify: "live_takeover")
           }
           return Unmanaged.passUnretained(event)
         }, userInfo: nil)

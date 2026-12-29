@@ -53,7 +53,47 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
+export class FrameDecoder {
+  #buffer: Buffer = Buffer.alloc(0);
+  push(bytes: Buffer, deliver: (id: number, data: Buffer) => void) {
+    this.#buffer = Buffer.concat([this.#buffer, bytes]);
+    while (this.#buffer.length >= 8) {
+      const id = this.#buffer.readUInt32BE();
+      const size = this.#buffer.readUInt32BE(4);
+      if (!size || size > 2097152) throw Error('Invalid live frame size');
+      if (this.#buffer.length < 8 + size) return;
+      deliver(id, this.#buffer.subarray(8, 8 + size));
+      this.#buffer = this.#buffer.subarray(8 + size);
+    }
+  }
+}
+
 export class ComputerHelper implements HelperLike {
+  #frameId = 0;
+  #frame:
+    | { id: number; resolve: (bytes: Buffer) => void; reject: (error: Error) => void }
+    | undefined;
+
+  async frame(params: HelperResult) {
+    if (this.#frame) throw Error('Busy');
+    const id = ++this.#frameId;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const bytes = new Promise<Buffer>((resolve, reject) => {
+        this.#frame = { id, resolve, reject };
+        timer = setTimeout(() => reject(Error('Frame timeout')), 5000);
+      });
+      const [result, image] = await Promise.all([
+        this.request('live_frame', { ...params, image: id }, 5000),
+        bytes,
+      ]);
+      return { result, image };
+    } finally {
+      clearTimeout(timer);
+      this.#frame = undefined;
+    }
+  }
+
   readonly #binary: () => string | undefined;
   readonly #log: Log;
   readonly #pending = new Map<number, Pending>();
@@ -93,8 +133,12 @@ export class ComputerHelper implements HelperLike {
   /** 应用退出时：关掉 helper。 */
   close(): void {
     this.#child?.stdin.end();
-    this.#child?.kill();
-    this.#child = undefined;
+    // EOF closes the native latch before the worker releases any held input.
+    const child = this.#child;
+    if (child)
+      setTimeout(() => {
+        if (this.#child === child) child.kill();
+      }, 1500).unref();
   }
 
   #start(): ChildProcessWithoutNullStreams {
@@ -106,15 +150,26 @@ export class ComputerHelper implements HelperLike {
         'The computer use helper is not part of this Wevir build.',
       );
     }
-    const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+    const decoder = new FrameDecoder();
+    child.stdio[3].on('data', (bytes: Buffer) => {
+      if (child !== this.#child) return;
+      try {
+        decoder.push(bytes, (id, data) => {
+          if (this.#frame?.id === id) this.#frame.resolve(data);
+        });
+      } catch {
+        child.kill();
+      }
+    });
+    child.stdio[3].on('error', () => child.kill());
+    child.stdin.on('error', () => child.kill());
     this.#child = child;
     this.#buffer = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => this.#read(chunk));
     child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (chunk: string) =>
-      this.#log('warn', 'computer use helper stderr', { text: chunk.slice(0, 2000) }),
-    );
+    child.stderr.resume();
     const gone = (reason: string) => {
       if (this.#child !== child) return;
       this.#child = undefined;

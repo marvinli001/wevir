@@ -9,6 +9,29 @@ private final class CursorPanel: NSPanel {
 }
 
 enum AgentCursor {
+  private static var annotation: CursorPanel?
+  static func mark(_ rect: CGRect, token: String) {
+    DispatchQueue.main.async {
+      guard LiveLatch.active(token), let screen = NSScreen.screens.first else { return }
+      let bounds = rect.insetBy(dx: -6, dy: -6)
+      let window = annotation ?? makePanel()
+      annotation = window
+      let view = NSView(frame: CGRect(origin: .zero, size: bounds.size))
+      view.wantsLayer = true
+      view.layer?.cornerRadius = min(bounds.width, bounds.height) / 2
+      view.layer?.borderWidth = 3
+      view.layer?.borderColor = NSColor.controlAccentColor.cgColor
+      window.contentView = view
+      window.setFrame(CGRect(x: bounds.minX, y: screen.frame.maxY - bounds.maxY,
+        width: bounds.width, height: bounds.height), display: true)
+      window.orderFrontRegardless()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        if LiveLatch.active(token) { clearMark() }
+      }
+    }
+  }
+  static func clearMark() { annotation?.orderOut(nil) }
+
   private static var panel: CursorPanel?
   private static var ring: CAShapeLayer?
   private static var owner: String?

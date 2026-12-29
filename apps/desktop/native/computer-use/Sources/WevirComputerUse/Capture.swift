@@ -155,7 +155,7 @@ enum Capture {
     return result
   }
 
-  private static func capture(filter: SCContentFilter, configuration: SCStreamConfiguration) throws -> CGImage {
+  static func capture(filter: SCContentFilter, configuration: SCStreamConfiguration) throws -> CGImage {
     let done = DispatchSemaphore(value: 0)
     var result: CGImage?
     var failure: Error?
@@ -174,7 +174,7 @@ enum Capture {
     return result
   }
 
-  private static func encode(_ image: CGImage, format: String) throws -> Data {
+  static func encode(_ image: CGImage, format: String) throws -> Data {
     let data = NSMutableData()
     let type = (format == "png" ? UTType.png : UTType.jpeg).identifier as CFString
     guard let destination = CGImageDestinationCreateWithData(data, type, 1, nil) else {

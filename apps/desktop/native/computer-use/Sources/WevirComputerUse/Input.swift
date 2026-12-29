@@ -330,6 +330,7 @@ enum Input {
       pause(40)
     }
     AgentCursor.indicate(at: from, params: params, dragging: true)
+    try EscapeWatch.requireActive(params)
     try mouse(.leftMouseDown, from)
     pause(80)
     var lastPoint = from

@@ -155,7 +155,7 @@ enum Accessibility {
   // MARK: 树
 
   /// 应用的窗口；给了 `windowId` 时只要和它对得上（位置与大小相同）的那个。
-  private static func windows(pid: pid_t, windowId: Int?) throws -> [AXUIElement] {
+  static func windows(pid: pid_t, windowId: Int?) throws -> [AXUIElement] {
     let app = appElement(pid)
     var raw: CFTypeRef?
     let status = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &raw)

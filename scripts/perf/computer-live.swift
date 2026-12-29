@@ -137,6 +137,8 @@ let board = Board(frame: rect)
 window.contentView = board
 board.setup()
 window.center()
+window.title = "Fixture"
+window.makeKeyAndOrderFront(nil)
 window.orderFrontRegardless()
 DispatchQueue.main.async {
   emit(["windowId": window.windowNumber, "pid": Int(getpid())])

@@ -21,14 +21,16 @@ const {
 });
 if (help) {
   console.log(
-    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native] [--scenario R1|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.',
+    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native|stream] [--scenario R1|redirect|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.',
   );
   process.exit(0);
 }
 if (
   !out ||
-  !['fixture', 'native'].includes(mode) ||
-  !['R1', 'R2', 'semantic', 'empty', 'duplicate', 'drag', 'T'].includes(scenario) ||
+  (mode === 'stream' && !['R1', 'redirect', 'empty', 'duplicate'].includes(scenario)) ||
+  (scenario === 'redirect' && mode !== 'stream') ||
+  !['fixture', 'native', 'stream'].includes(mode) ||
+  !['R1', 'redirect', 'R2', 'semantic', 'empty', 'duplicate', 'drag', 'T'].includes(scenario) ||
   !/^\d{1,8}$/.test(seed) ||
   !/^[1-9]\d{0,3}$/.test(rounds)
 )
@@ -74,6 +76,8 @@ async function native() {
   });
   const child = spawn(exe, [seed], { stdio: ['pipe', 'pipe', 'inherit'] });
   const scores = [];
+  const { LiveExecutor, localStep } = await load('computer-live');
+  let live;
   const lines = createInterface({ input: child.stdout });
   try {
     const { pid, windowId } = await new Promise((resolve, reject) => {
@@ -93,12 +97,46 @@ async function native() {
       add(command, performance.now() - t);
       return answer.result.content[0].text;
     }
+    const window = { pid, windowId, bundleId: app, tier: 'full', name: 'Fixture' };
+    const grant = { audio: false, image: false, labels: false, calls: 1, mode: 'operate' };
+    if (mode === 'stream') {
+      live = new LiveExecutor(service, helper, () => live.cancel());
+      await live.open();
+      await sleep(300);
+    }
     for (let n = 0; n < Number(rounds); n++) {
       scores.length = 0;
       child.stdin.write(`${scenario}\n`);
       const timeout = scenario === 'T' ? 120000 : 3000;
       const until = performance.now() + timeout;
-      if (['R1', 'empty', 'duplicate'].includes(scenario)) {
+      if (live) {
+        const t = performance.now();
+        let token = await live.begin(window, grant);
+        add('stream start', performance.now() - t);
+        const capture = performance.now();
+        await helper.frame({ token });
+        add('stream frame', performance.now() - capture);
+        const step = localStep('等导入完成后点预览');
+        const executeLive = async (target) =>
+          live.execute(token, window, grant, target, true, async () => false);
+        let task = executeLive(step);
+        if (scenario === 'redirect') {
+          live.cancel();
+          await task;
+          token = await live.begin(window, grant);
+          task = executeLive(localStep('只圈出来', step));
+        }
+        const state = await task;
+        add(
+          'receipt',
+          performance.now() - t,
+          state ===
+            (scenario === 'redirect' ? 'marked' : scenario === 'R1' ? 'verified' : 'rejected')
+            ? 'ok'
+            : 'wrong',
+        );
+        live.cancel();
+      } else if (['R1', 'empty', 'duplicate'].includes(scenario)) {
         await sleep(80);
         await execute('screenshot', { windowId });
         while (performance.now() < until && child.exitCode === null) {
@@ -113,7 +151,7 @@ async function native() {
       }
       while (!scores.length && performance.now() < until) await sleep(10);
       await sleep(90);
-      const abstain = ['empty', 'duplicate'].includes(scenario);
+      const abstain = ['empty', 'duplicate', 'redirect'].includes(scenario);
       const ok = abstain
         ? !scores.length
         : scores.length === 1 && scores[0].correct && scores[0].elapsed <= timeout;
@@ -121,6 +159,7 @@ async function native() {
       add(scenario, ok && !abstain ? scores[0].elapsed : timeout, verdict);
       if (!abstain) add('effect', ok ? scores[0].effect : timeout, verdict);
     }
+    if (live) return;
     const start = performance.now();
     service.escape();
     const stopped = await service.execute({
@@ -133,6 +172,7 @@ async function native() {
       !stopped.ok && stopped.error.code === 'computer_stopped' ? 'ok' : 'wrong',
     );
   } finally {
+    live?.close();
     child.stdin.end();
     await helper.request('status').catch(() => undefined);
     helper.close();
@@ -140,7 +180,7 @@ async function native() {
   }
 }
 try {
-  if (mode === 'native') await native();
+  if (mode !== 'fixture') await native();
   else
     for (const [value, verdict] of [
       [150, 'ok'],
