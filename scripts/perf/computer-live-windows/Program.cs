@@ -32,7 +32,7 @@ static class Fixture
         window.ContentRendered += async (_,_) =>
         {
             Console.WriteLine(new WindowInteropHelper(window).Handle);
-            await Console.In.ReadLineAsync();
+            await Task.Run(Console.ReadLine);
             await Task.Delay(Random.Shared.Next(300,900));
             status.Text="Ready";
             button.Visibility=Visibility.Visible;

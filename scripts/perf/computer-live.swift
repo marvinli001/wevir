@@ -50,6 +50,11 @@ final class Board: NSView {
   }
 
   func begin(_ kind: String) {
+    if mode == "semantic", ["left","right","unknown"].contains(kind) {
+      let correct = kind == (target.minX < decoy.minX ? "left" : "right")
+      emit(["correct": correct, "elapsed": now-started])
+      return
+    }
     round += 1
     let id = round
     mode = kind
@@ -88,6 +93,7 @@ final class Board: NSView {
     needsDisplay = true
     window?.displayIfNeeded()
     started = now
+    if mode == "semantic" { emit(["present": true]) }
   }
 
   override func draw(_ rect: NSRect) {
@@ -129,22 +135,45 @@ final class Board: NSView {
   }
 }
 
+final class FixtureDelegate: NSObject, NSApplicationDelegate {
+  private var window: NSWindow!
+  private var controller: NSWindowController!
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    NSAccessibility.post(element: NSApplication.shared, notification: .created)
+    let bar = NSMenu()
+    let menu = NSMenu()
+    menu.addItem(withTitle: "Quit Fixture", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let item = NSMenuItem()
+    item.submenu = menu
+    bar.addItem(item)
+    NSApp.mainMenu = bar
+    let rect = NSRect(x: 0, y: 0, width: 560, height: 360)
+    window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable],
+                      backing: .buffered, defer: false)
+    let board = Board(frame: rect)
+    window.contentView = board
+    board.setup()
+    window.setAccessibilityElement(true)
+    window.setAccessibilityRole(.window)
+    window.center()
+    window.title = "Fixture"
+    controller = NSWindowController(window: window)
+    controller.showWindow(nil)
+    window.orderFrontRegardless()
+    NSAccessibility.post(element: window as Any, notification: .windowCreated)
+    DispatchQueue.main.async {
+      self.window.displayIfNeeded()
+      emit(["windowId": self.window.windowNumber, "pid": Int(getpid())])
+    }
+    Thread.detachNewThread {
+      while let kind = readLine() { DispatchQueue.main.async { board.begin(kind) } }
+      exit(0)
+    }
+  }
+}
+
 let app = NSApplication.shared
+let delegate = FixtureDelegate()
 app.setActivationPolicy(.regular)
-let rect = NSRect(x: 0, y: 0, width: 560, height: 360)
-let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
-let board = Board(frame: rect)
-window.contentView = board
-board.setup()
-window.center()
-window.title = "Fixture"
-window.makeKeyAndOrderFront(nil)
-window.orderFrontRegardless()
-DispatchQueue.main.async {
-  emit(["windowId": window.windowNumber, "pid": Int(getpid())])
-}
-Thread.detachNewThread {
-  while let kind = readLine() { DispatchQueue.main.async { board.begin(kind) } }
-  exit(0)
-}
+app.delegate = delegate
 app.run()

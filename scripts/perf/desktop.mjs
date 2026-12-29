@@ -57,3 +57,4 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
 });
 await import('../../apps/desktop/out/main/index.js');
+if (process.env.WEVIR_PERF_WINDOW) void import('./computer-live-desktop.mjs');

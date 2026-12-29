@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { cpus, release, tmpdir } from 'node:os';
@@ -8,10 +9,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const {
-  values: { mode, out, rounds, seed, scenario, help },
+  values: { mode, out, rounds, seed, scenario, help, providerHome, profile, model },
 } = parseArgs({
   options: {
     mode: { type: 'string', default: 'fixture' },
+    providerHome: { type: 'string' },
+    profile: { type: 'string' },
+    model: { type: 'string' },
     out: { type: 'string' },
     rounds: { type: 'string', default: '3' },
     seed: { type: 'string', default: '31' },
@@ -21,15 +25,18 @@ const {
 });
 if (help) {
   console.log(
-    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native|stream] [--scenario R1|redirect|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.',
+    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native|stream|desktop|provider] [--scenario R1|redirect|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.\nprovider: --scenario semantic --providerHome ISOLATED_HOST_HOME --profile PROFILE_ID --model MODEL_ID --rounds N. Sends one fixture JPEG per round to the selected paid API. Scores a visual answer, never clicks.',
   );
   process.exit(0);
 }
 if (
   !out ||
   (mode === 'stream' && !['R1', 'redirect', 'empty', 'duplicate'].includes(scenario)) ||
-  (scenario === 'redirect' && mode !== 'stream') ||
-  !['fixture', 'native', 'stream'].includes(mode) ||
+  (scenario === 'redirect' && !['stream', 'desktop'].includes(mode)) ||
+  (mode === 'desktop' && !['R1', 'redirect'].includes(scenario)) ||
+  (mode === 'provider' &&
+    (!providerHome || !profile || !model || scenario !== 'semantic' || Number(rounds) > 30)) ||
+  !['fixture', 'native', 'stream', 'desktop', 'provider'].includes(mode) ||
   !['R1', 'redirect', 'R2', 'semantic', 'empty', 'duplicate', 'drag', 'T'].includes(scenario) ||
   !/^\d{1,8}$/.test(seed) ||
   !/^[1-9]\d{0,3}$/.test(rounds)
@@ -43,7 +50,7 @@ function add(name, value, verdict = 'ok') {
 }
 const home = await mkdtemp(join(tmpdir(), 'wevir-computer-live-'));
 process.env.WEVIR_HOME = home;
-const bundle = 'si.wevir.fixture.live';
+const bundle = `si.wevir.fixture.live.run${process.pid}`;
 async function native() {
   const contents = join(home, 'Fixture.app', 'Contents');
   const exe = join(contents, 'MacOS', 'Fixture');
@@ -52,14 +59,15 @@ async function native() {
     join(contents, 'Info.plist'),
     '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>' +
       bundle +
-      '</string><key>CFBundleExecutable</key><string>Fixture</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>',
+      '</string><key>CFBundleExecutable</key><string>Fixture</string><key>NSPrincipalClass</key><string>NSApplication</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>',
   );
   execFileSync('swiftc', ['-O', 'scripts/perf/computer-live.swift', '-o', exe]);
+  execFileSync('codesign', ['--force', '--sign', '-', join(home, 'Fixture.app')]);
   const { createServer } = createRequire(resolve('apps/desktop/package.json'))('vite');
   const vite = await createServer({
     configFile: false,
     optimizeDeps: { noDiscovery: true, include: [] },
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
     appType: 'custom',
   });
   const load = (name) => vite.ssrLoadModule(`/apps/desktop/src/main/computer/${name}.ts`);
@@ -74,18 +82,53 @@ async function native() {
     overlay: { show() {}, hide() {}, windowIds: () => [] },
     onStopped() {},
   });
-  const child = spawn(exe, [seed], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const input = join(home, 'input'),
+    output = join(home, 'scores');
+  execFileSync('mkfifo', [input, output]);
+  const commands = createWriteStream(input);
+  const results = createReadStream(output);
+  const child = spawn(
+    'open',
+    [
+      '-n',
+      '-g',
+      '-W',
+      '--stdin',
+      input,
+      '--stdout',
+      output,
+      join(home, 'Fixture.app'),
+      '--args',
+      seed,
+    ],
+    { stdio: 'inherit' },
+  );
   const scores = [];
   const { LiveExecutor, localStep } = await load('computer-live');
   let live;
-  const lines = createInterface({ input: child.stdout });
+  const lines = createInterface({ input: results });
   try {
     const { pid, windowId } = await new Promise((resolve, reject) => {
+      child.once('exit', () => reject(Error('Fixture exited')));
       lines.once('close', () => reject(Error('fixture exited')));
       lines.once('line', (line) => resolve(JSON.parse(line)));
     });
-    lines.on('line', (line) => scores.push(JSON.parse(line)));
-    if (!windowId || pid !== child.pid) throw Error('fixture identity');
+    lines.on('line', (line) => {
+      const event = JSON.parse(line);
+      if (!event.present || mode === 'provider') scores.push(event);
+    });
+    const launched = performance.now();
+    while (
+      !windowId ||
+      !pid ||
+      !(await helper.request('list_apps')).apps.some(
+        (a) =>
+          a.pid === pid && a.bundleId === bundle && a.windows.some((w) => w.windowId === windowId),
+      )
+    ) {
+      if (performance.now() - launched > 4000) throw Error('fixture identity');
+      await sleep(100);
+    }
     const app = bundle,
       sessionId = 'fixture';
     const access = await service.prepareAccess(sessionId, [app], 'Fixture');
@@ -99,43 +142,234 @@ async function native() {
     }
     const window = { pid, windowId, bundleId: app, tier: 'full', name: 'Fixture' };
     const grant = { audio: false, image: false, labels: false, calls: 1, mode: 'operate' };
+    if (mode !== 'desktop') {
+      const readyAt = performance.now();
+      for (;;) {
+        try {
+          await helper.request('ax_tree', { pid, windowId, scope: 'fixture-ready', maxNodes: 1 });
+          break;
+        } catch (error) {
+          if (error.code !== 'computer_window_not_found') throw error;
+          if (performance.now() - readyAt > 5000) {
+            add('AX ready', 5000, 'timeout');
+            add(scenario, 3000, 'timeout');
+            return;
+          }
+          await sleep(100);
+        }
+      }
+      add('AX ready', performance.now() - readyAt);
+      await helper.request('forget_scope', { scope: 'fixture-ready' });
+    }
+    if (mode === 'desktop') {
+      const require = createRequire(resolve('apps/desktop/package.json'));
+      const bridge = join(home, 'fixture-only');
+      await writeFile(
+        bridge,
+        `#!${process.execPath}
+const {spawn}=require('node:child_process');
+const child=spawn(${JSON.stringify(resolve('apps/desktop/native/computer-use/.build/release/wevir-computer-use'))},[],{stdio:['pipe','inherit','ignore',3]});
+const input=require('node:readline').createInterface({input:process.stdin});
+input.on('line',line=>{
+ const msg=JSON.parse(line);
+ if(msg.op==='list_apps')console.log(JSON.stringify({id:msg.id,ok:true,result:{apps:[${JSON.stringify({ pid, name: 'Fixture', bundleId: app, active: true, windows: [{ windowId }] })}]}}));
+ else child.stdin.write(line+'\\n');
+});
+input.on('close',()=>child.stdin.end());
+`,
+        { mode: 0o700 },
+      );
+      const env = {
+        ...process.env,
+        WEVIR_HOME: home,
+        WEVIR_COMPUTER_USE_BIN: bridge,
+        WEVIR_PERF_WINDOW: String(windowId),
+        WEVIR_PERF_REDIRECT: scenario === 'redirect' ? '1' : '0',
+        LANG: 'zh_CN.UTF-8',
+      };
+      for (const key of [
+        'ELECTRON_RUN_AS_NODE',
+        'ELECTRON_RENDERER_URL',
+        'NODE_OPTIONS',
+        'WEVIR_NODE',
+      ])
+        delete env[key];
+      const editor = spawn(require('electron'), [resolve('scripts/perf/desktop.mjs')], {
+        env,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      const timeout = setTimeout(() => editor.kill('SIGKILL'), 65000);
+      let verified = false;
+      createInterface({ input: editor.stdout }).on('line', (line) => {
+        if (line === 'live-smoke ready') commands.write('R1\n');
+        else if (line === 'live-smoke verified') verified = true;
+        else if (line.startsWith('live-smoke ')) {
+          console.warn(line);
+          if (line.startsWith('live-smoke phase-')) editor.kill();
+        }
+      });
+      await new Promise((resolve) => editor.once('exit', resolve));
+      clearTimeout(timeout);
+      const ok =
+        verified &&
+        (scenario === 'redirect' ? scores.length === 0 : scores.length === 1 && scores[0].correct);
+      add(
+        `desktop ${scenario}`,
+        ok ? (scenario === 'redirect' ? null : scores[0].elapsed) : 3000,
+        ok ? 'ok' : scores.length ? 'wrong' : 'timeout',
+      );
+      return;
+    }
+    let takeover = false;
+    if (mode === 'provider') {
+      const { openComputerLive, webSocketTransport } = await import(
+        '../../packages/client-sdk/dist/index.js'
+      );
+      const { connectLocalHost, readHostEndpoint } = await import(
+        '../../packages/client-sdk/dist/node.js'
+      );
+      const client = await connectLocalHost({
+        home: providerHome,
+        identity: { clientKind: 'desktop', clientId: 'live-fixture', deviceId: 'live-fixture' },
+        transport: webSocketTransport(WebSocket),
+      });
+      let channel;
+      try {
+        const status = await client.request('computerLive.status', {});
+        const candidates = status.providers.filter(
+          (p) => p.kind !== 'qwen' && p.model === model && JSON.parse(p.id)[0] === profile,
+        );
+        if (!status.enabled || candidates.length !== 1)
+          throw Error('Select one enabled image and text provider');
+        const permission = {
+          mode: 'guide',
+          image: true,
+          labels: false,
+          audio: false,
+          calls: Number(rounds),
+          providerId: candidates[0].id,
+        };
+        live = new LiveExecutor(service, helper, () => {
+          takeover = true;
+          live.cancel();
+          channel?.close();
+        });
+        await live.open();
+        let answer;
+        channel = await openComputerLive(
+          client,
+          (await readHostEndpoint(providerHome)).url,
+          permission,
+          (event) => {
+            if (event.type === 'proposal' || event.type === 'error') answer = event;
+          },
+          () => {
+            takeover = true;
+            live.cancel();
+          },
+        );
+        for (let epoch = 1; epoch <= Number(rounds) && !takeover; epoch++) {
+          const token = await live.begin(window, permission);
+          channel.interrupt(epoch * 2);
+          scores.length = 0;
+          answer = undefined;
+          commands.write('semantic\n');
+          const until = performance.now() + 4500;
+          while (!scores.some((s) => s.present) && performance.now() < until) await sleep(10);
+          if (!scores.some((s) => s.present)) throw Error('Fixture not ready');
+          await sleep(90);
+          const { image } = await live.context(token, permission);
+          const start = performance.now();
+          channel.goal(
+            epoch * 2,
+            'Answer the visible two-choice question. Use ask with target left or right, indicating the correct answer on screen.',
+            [],
+            image,
+          );
+          while (!answer && !takeover && performance.now() - start < 3000) await sleep(5);
+          const elapsed = performance.now() - start;
+          if (answer?.type === 'proposal') channel.receipt(epoch * 2, answer.id, 'rejected');
+          const choice = answer?.step?.action === 'ask' ? answer.step.target.toLowerCase() : '';
+          commands.write(`${['left', 'right'].includes(choice) ? choice : 'unknown'}\n`);
+          await sleep(100);
+          const score = scores.find((s) => 'correct' in s);
+          const outcome =
+            !answer || !score || score.elapsed > 3000 ? 'timeout' : score.correct ? 'ok' : 'wrong';
+          add('image to proposal', outcome === 'ok' ? elapsed : 3000, outcome);
+          add('semantic answer', outcome === 'ok' ? score.elapsed : 3000, outcome);
+          live.cancel();
+          channel.interrupt(epoch * 2 + 1);
+          if (epoch < Number(rounds)) await sleep(1000);
+        }
+      } finally {
+        channel?.close();
+        client.close();
+      }
+      return;
+    }
     if (mode === 'stream') {
-      live = new LiveExecutor(service, helper, () => live.cancel());
+      helper.onEvent(({ event }) => {
+        if (event === 'live_lost' || event === 'live_takeover') console.warn(event);
+      });
+      live = new LiveExecutor(service, helper, () => {
+        takeover = true;
+        live.cancel();
+      });
       await live.open();
-      await sleep(300);
     }
     for (let n = 0; n < Number(rounds); n++) {
+      if (takeover) break;
       scores.length = 0;
-      child.stdin.write(`${scenario}\n`);
+      commands.write(`${scenario}\n`);
       const timeout = scenario === 'T' ? 120000 : 3000;
       const until = performance.now() + timeout;
+      let received = false;
       if (live) {
         const t = performance.now();
-        let token = await live.begin(window, grant);
-        add('stream start', performance.now() - t);
-        const capture = performance.now();
-        await helper.frame({ token });
-        add('stream frame', performance.now() - capture);
-        const step = localStep('等导入完成后点预览');
-        const executeLive = async (target) =>
-          live.execute(token, window, grant, target, true, async () => false);
-        let task = executeLive(step);
-        if (scenario === 'redirect') {
+        let stage = 'stream start';
+        try {
+          let token = await live.begin(window, grant);
+          add('stream start', performance.now() - t);
+          const capture = performance.now();
+          stage = 'stream frame';
+          await helper.frame({ token });
+          add('stream frame', performance.now() - capture);
+          stage = 'receipt';
+          const step = localStep('等导入完成后点预览');
+          const executeLive = async (target) =>
+            live.execute(token, window, grant, target, true, async () => false);
+          let task = executeLive(step);
+          if (scenario === 'redirect') {
+            live.cancel();
+            await task;
+            token = await live.begin(window, grant);
+            task = executeLive(localStep('只圈出来', step));
+          }
+          const state = await Promise.race([
+            task,
+            sleep(Math.max(1, until - performance.now()), 'timeout', { ref: false }),
+          ]);
+          received =
+            state === 'marked' ||
+            state === 'verified' ||
+            (state === 'rejected' && scenario === 'duplicate') ||
+            (state === 'timeout' && scenario === 'empty');
+          add(
+            'receipt',
+            state === 'timeout' ? timeout : performance.now() - t,
+            state ===
+              (scenario === 'redirect' ? 'marked' : scenario === 'R1' ? 'verified' : 'rejected')
+              ? 'ok'
+              : state === 'timeout' && scenario === 'empty'
+                ? 'ok'
+                : 'wrong',
+          );
+        } catch (error) {
+          add(stage, timeout, 'wrong');
+          console.warn('Failed', n, stage, error.code ?? 'revoked');
+        } finally {
           live.cancel();
-          await task;
-          token = await live.begin(window, grant);
-          task = executeLive(localStep('只圈出来', step));
         }
-        const state = await task;
-        add(
-          'receipt',
-          performance.now() - t,
-          state ===
-            (scenario === 'redirect' ? 'marked' : scenario === 'R1' ? 'verified' : 'rejected')
-            ? 'ok'
-            : 'wrong',
-        );
-        live.cancel();
       } else if (['R1', 'empty', 'duplicate'].includes(scenario)) {
         await sleep(80);
         await execute('screenshot', { windowId });
@@ -153,10 +387,10 @@ async function native() {
       await sleep(90);
       const abstain = ['empty', 'duplicate', 'redirect'].includes(scenario);
       const ok = abstain
-        ? !scores.length
+        ? !scores.length && (!live || received)
         : scores.length === 1 && scores[0].correct && scores[0].elapsed <= timeout;
       const verdict = ok ? 'ok' : scores.length ? 'wrong' : 'timeout';
-      add(scenario, ok && !abstain ? scores[0].elapsed : timeout, verdict);
+      add(scenario, abstain ? null : ok ? scores[0].elapsed : timeout, verdict);
       if (!abstain) add('effect', ok ? scores[0].effect : timeout, verdict);
     }
     if (live) return;
@@ -173,7 +407,7 @@ async function native() {
     );
   } finally {
     live?.close();
-    child.stdin.end();
+    commands.end();
     await helper.request('status').catch(() => undefined);
     helper.close();
     await vite.close();
@@ -189,20 +423,26 @@ try {
     ])
       add('scorer self-test', value, verdict);
   const rows = [...samples].map(([taskGroup, entries]) => {
-    const ordered = entries.map((x) => x.value).sort((a, b) => a - b);
+    const ordered = entries
+      .map((x) => x.value)
+      .filter((v) => v !== null)
+      .sort((a, b) => a - b);
     const size = entries.length;
     const count = (v) => entries.filter((x) => x.verdict === v).length;
-    const pct = (q) => +ordered[Math.ceil(size * q) - 1].toFixed(2);
+    const pct = (q) =>
+      ordered.length ? +ordered[Math.ceil(ordered.length * q) - 1].toFixed(2) : null;
     return {
       build: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
       hardware: `${cpus()[0].model} ${release()}`,
-      model: 'none',
+      model: mode === 'provider' ? model : 'none',
       taskGroup,
       samples: size,
       success: count('ok'),
       wrong: count('wrong'),
       timeout: count('timeout'),
-      mean: +(ordered.reduce((a, b) => a + b, 0) / size).toFixed(2),
+      mean: ordered.length
+        ? +(ordered.reduce((a, b) => a + b, 0) / ordered.length).toFixed(2)
+        : null,
       p50: pct(0.5),
       p95: pct(0.95),
       min: pct(0.0001),
