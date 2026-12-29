@@ -127,7 +127,7 @@ describe.skipIf(binary === undefined)(
           }
         }
       }
-      // Windows 的 exec_command 另带 PowerShell 与等待时间说明，校准表取自 Unix。
+      // Windows 的 exec_command 另带 PowerShell 与等待时间说明，其他工具按当前平台精确核对。
       const catalog = systemToolCatalogs[CODEX_VERSION];
       expect(catalog).toBeDefined();
       expect(measured).toEqual({

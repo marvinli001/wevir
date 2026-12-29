@@ -622,7 +622,7 @@ node scripts/check-codex-candidate.mjs rust-v<版本>
 
 4. **重新录制样本。** `WEVIR_RECORD_CODEX=1 pnpm vitest run --project adapter-codex record-app-server` 重录 `test-fixtures/app-server/` 下的通知样本、审批对话与错误样本（README.md 写了每类的格式），再看映射、归类测试与第 1 层：`git diff` 里样本的变化就是 Codex 行为的变化，逐条确认。审批对话的分支要对得上（同一场景几遍的 item 顺序一样，按实际提供的选项录制），错误样本的措辞变了就同步改 `turn-error.ts` / `resume-error.ts` 的规则表与 codex-event-mapping.md §4.2、§6.7。
 
-   - 用 `pnpm vitest run --project adapter-codex codex-adapter.integration.test.ts -t 工具校准表` 核对 `context-calibration.ts`。本地 Responses 模型分别关闭工具搜索和启用原生搜索，将两次请求中的系统工具按命名空间和名称合并，用 `contextPart` 重算字节数和权重。校准表以 Unix 为准，Windows 命令说明有额外字段。
+   - 用 `pnpm vitest run --project adapter-codex codex-adapter.integration.test.ts -t 工具校准表` 核对 `context-calibration.ts`。本地 Responses 模型分别关闭工具搜索和启用原生搜索，将两次请求中的系统工具按命名空间和名称合并，用 `contextPart` 重算字节数和权重。0.180.0 的 `apply_patch` 定义在 Windows 为 884 字节，Unix 为 846 字节，按平台校准。Windows 的 `exec_command` 另带平台说明。
 
 5. **跑三层契约测试与集成测试。**
 
