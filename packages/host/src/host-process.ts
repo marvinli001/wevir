@@ -1902,7 +1902,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         )
       : undefined;
     const computerLive =
-      process.platform === 'darwin'
+      process.platform === 'darwin' || process.platform === 'win32'
         ? new ComputerLive({
             enabled: () => settings.get().computerUse === true,
             records: () => storage?.providers.list() ?? [],

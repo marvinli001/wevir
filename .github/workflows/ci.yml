@@ -114,6 +114,15 @@ jobs:
       - *install
 
       # 每个平台在较轻的分片跑完整构建。其他分片只需 CLI、Host 子进程及其依赖的 dist/。
+      - uses: actions/setup-dotnet@v5
+        if: runner.os == 'Windows' && matrix.full
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build Windows computer control
+        if: runner.os == 'Windows' && matrix.full
+        run: dotnet publish apps/desktop/native/computer-use-windows/ComputerUse.csproj -c Release -r win-x64 --self-contained true -o apps/desktop/resources/computer-use
+
       - name: Build
         if: matrix.full
         run: pnpm build

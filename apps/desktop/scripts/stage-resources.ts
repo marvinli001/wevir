@@ -555,9 +555,27 @@ function buildSwiftHelper(name: string, product: string, target: string): string
   return binary;
 }
 
-/** 电脑操作的 helper：只有 macOS 目标才有。 */
+/** macOS 原生工具和实时操作，Windows 仅实时操作。 */
 function stageComputerUse(dir: string, target: string): void {
   rmSync(dir, { recursive: true, force: true });
+  const { os, cpu } = nodePlatform(target);
+  if (os === 'win32') {
+    run('dotnet', [
+      'publish',
+      join(desktop, 'native/computer-use-windows/ComputerUse.csproj'),
+      '-c',
+      'Release',
+      '-r',
+      `win-${cpu}`,
+      '--self-contained',
+      'true',
+      '-o',
+      dir,
+    ]);
+    if (!existsSync(join(dir, 'wevir-computer-use.exe')))
+      throw Error('Missing Windows computer helper');
+    return;
+  }
   const binary = buildSwiftHelper('computer-use', 'wevir-computer-use', target);
   if (binary === undefined) return;
   mkdirSync(dir, { recursive: true });
