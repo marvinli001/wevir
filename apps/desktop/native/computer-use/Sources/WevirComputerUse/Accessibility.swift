@@ -120,20 +120,22 @@ enum Accessibility {
     info.value = string(4)
     info.placeholder = string(5)
     info.identifier = string(6)
-    var position = CGPoint.zero
-    var size = CGSize.zero
-    if CFGetTypeID(values[7]) == AXValueGetTypeID(), CFGetTypeID(values[8]) == AXValueGetTypeID() {
-      let positionValue = values[7] as! AXValue  // swiftlint:disable:this force_cast
-      let sizeValue = values[8] as! AXValue  // swiftlint:disable:this force_cast
-      if AXValueGetValue(positionValue, .cgPoint, &position), AXValueGetValue(sizeValue, .cgSize, &size) {
-        info.frame = CGRect(origin: position, size: size)
-      }
-    }
+    info.frame = rect(position: values[7], size: values[8])
     info.enabled = bool(9) ?? true
     info.focused = bool(10) ?? false
     info.selected = bool(11) ?? false
     info.children = values[12] as? [AXUIElement] ?? []
     return info
+  }
+
+  private static func rect(position: AnyObject, size: AnyObject) -> CGRect? {
+    var origin = CGPoint.zero
+    var dimensions = CGSize.zero
+    guard CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+      AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+      AXValueGetValue(size as! AXValue, .cgSize, &dimensions)
+    else { return nil }
+    return CGRect(origin: origin, size: dimensions)
   }
 
   static func frame(of element: AXUIElement) -> CGRect? { read(element).frame }
@@ -154,7 +156,35 @@ enum Accessibility {
 
   // MARK: 树
 
-  /// 应用的窗口；给了 `windowId` 时只要和它对得上（位置与大小相同）的那个。
+  private static func windowBounds(_ element: AXUIElement, pid: pid_t) -> CGRect? {
+    var owner: pid_t = 0
+    var raw: CFArray?
+    // 只读身份与几何，不在绑定前取其他窗口的内容。
+    let keys = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute] as CFArray
+    guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
+      AXUIElementCopyMultipleAttributeValues(element, keys, [], &raw) == .success,
+      let values = raw as? [AnyObject], values.count == 3, values[0] as? String == kAXWindowRole
+    else { return nil }
+    return rect(position: values[1], size: values[2])
+  }
+
+  static func uniquelyMatches(_ bounds: CGRect, target: WindowInfo, windows: [WindowInfo]) -> Bool {
+    func sameBounds(_ frame: CGRect) -> Bool {
+      abs(frame.minX - bounds.minX) < 2 && abs(frame.minY - bounds.minY) < 2
+        && abs(frame.width - bounds.width) < 2 && abs(frame.height - bounds.height) < 2
+    }
+    return !bounds.isEmpty && sameBounds(target.bounds) && !windows.contains {
+      $0.pid == target.pid && $0.layer == target.layer && $0.windowId != target.windowId && sameBounds($0.bounds)
+    }
+  }
+
+  private static func relatedElement(_ element: AXUIElement, _ key: String) -> AXUIElement? {
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, key as CFString, &raw) == .success,
+      let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+    return (raw as! AXUIElement)
+  }
+
   static func windows(pid: pid_t, windowId: Int?) throws -> [AXUIElement] {
     let app = appElement(pid)
     var raw: CFTypeRef?
@@ -162,30 +192,45 @@ enum Accessibility {
     if status == .apiDisabled { try Permissions.requireAccessibility() }
     let all = raw as? [AXUIElement] ?? []
     guard let windowId else { return all }
-    guard let target = Apps.window(id: CGWindowID(windowId)) else {
+    let windows = Apps.windows(onScreenOnly: false)
+    guard let target = windows.first(where: { $0.windowId == windowId && $0.pid == pid }) else {
       throw HelperError(code: "computer_window_not_found", message: "Window \(windowId) is not open.")
     }
-    func sameBounds(_ element: AXUIElement) -> Bool {
-      guard let frame = frame(of: element) else { return false }
-      return abs(frame.minX - target.bounds.minX) < 2 && abs(frame.minY - target.bounds.minY) < 2
-        && abs(frame.width - target.bounds.width) < 2 && abs(frame.height - target.bounds.height) < 2
+    var matched: [AXUIElement] = []
+    func consider(_ element: AXUIElement) {
+      guard !CFEqual(element, app), !matched.contains(where: { CFEqual($0, element) }),
+        let bounds = windowBounds(element, pid: pid),
+        uniquelyMatches(bounds, target: target, windows: windows) else { return }
+      matched.append(element)
     }
-    var matched = all.filter(sameBounds)
-    if matched.isEmpty && target.pid == pid {
+    for element in all { consider(element) }
+    if matched.isEmpty {
       for key in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
-        var raw: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, key as CFString, &raw) == .success,
-          let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { continue }
-        let element = raw as! AXUIElement
-        if sameBounds(element), !matched.contains(where: { CFEqual($0, element) }) {
-          matched.append(element)
-        }
+        if let window = relatedElement(app, key) { consider(window) }
       }
     }
-    guard !matched.isEmpty else {
+    // 窗口属性可能都指回 AXApplication。仅在目标进程内做只读命中，采样点不用于投递。
+    if matched.isEmpty && target.layer == 0 {
+      let box = target.bounds
+      let points = [
+        CGPoint(x: box.midX, y: box.midY),
+        CGPoint(x: box.midX, y: box.minY + min(12, box.height / 4)),
+        CGPoint(x: box.minX + box.width / 4, y: box.minY + box.height / 4),
+      ]
+      for point in points {
+        var hit: AXUIElement?
+        var owner: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
+          let hit, !CFEqual(hit, app), AXUIElementGetPid(hit, &owner) == .success, owner == pid else { continue }
+        consider(hit)
+        if matched.isEmpty, let window = relatedElement(hit, kAXWindowAttribute) { consider(window) }
+        if !matched.isEmpty { break }
+      }
+    }
+    guard matched.count == 1 else {
       throw HelperError(
         code: "computer_window_not_found",
-        message: "Window \(windowId) has no accessibility counterpart (it may be on another Space or not standard). Read the whole app instead.")
+        message: "Window \(windowId) has no unique accessibility counterpart.")
     }
     return matched
   }

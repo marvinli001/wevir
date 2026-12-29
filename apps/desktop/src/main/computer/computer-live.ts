@@ -119,7 +119,13 @@ export class LiveExecutor {
   async open() {
     this.#release = this.service.reserveLive();
     const status = await this.helper.request('status');
-    if (!this.#release || status.live !== 1 || !status.screenRecording || !status.accessibility)
+    if (
+      !this.#release ||
+      status.live !== 1 ||
+      status.desktopActive === false ||
+      !status.screenRecording ||
+      !status.accessibility
+    )
       throw Error('Unavailable');
     const watch = await this.helper.request('watch_escape', { scope: this.scope, on: true });
     if (!this.#release || !watch.active) throw Error('Unavailable');
@@ -220,6 +226,7 @@ export class LiveExecutor {
         );
       }
       const start = performance.now();
+      let invalidated: string | undefined;
       for (let i = 0; performance.now() - start < 30000; i++) {
         this.check(token);
         const args = { token, scope: this.scope, ...step, poll: i % 4 !== 0, ocr: i % 8 === 0 };
@@ -229,7 +236,9 @@ export class LiveExecutor {
         if (obs.state === 'marked' || obs.state === 'verified') return obs.state;
         if (
           obs.state !== 'ready' ||
+          typeof obs.id !== 'string' ||
           !obs.id ||
+          obs.id === invalidated ||
           (!step.after && basis !== undefined && obs.fingerprint !== basis)
         )
           return 'rejected';
@@ -245,6 +254,21 @@ export class LiveExecutor {
           dry: grant.mode === 'preview',
         });
         this.check(token);
+        if (result.state === 'scene_changed' && result.dispatched === false) {
+          if (
+            invalidated ||
+            !local ||
+            step.action !== 'press' ||
+            !step.after ||
+            decision !== 'allow' ||
+            grant.mode !== 'operate' ||
+            this.#issued >= 30
+          )
+            return 'rejected';
+          invalidated = obs.id;
+          dispatched = false;
+          continue;
+        }
         return result.state === 'verified' || result.state === 'preview' ? result.state : 'unknown';
       }
       return 'rejected';

@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const {
-  values: { mode, out, rounds, seed, scenario, help, providerHome, profile, model },
+  values: { mode, out, rounds, seed, scenario, help, providerHome, profile, model, windowCase },
 } = parseArgs({
   options: {
     mode: { type: 'string', default: 'fixture' },
@@ -19,18 +19,21 @@ const {
     out: { type: 'string' },
     rounds: { type: 'string', default: '3' },
     seed: { type: 'string', default: '31' },
+    windowCase: { type: 'string', default: 'normal' },
     scenario: { type: 'string', default: 'R1' },
     help: { type: 'boolean' },
   },
 });
 if (help) {
   console.log(
-    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native|stream|desktop|provider] [--scenario R1|redirect|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.\nprovider: --scenario semantic --providerHome ISOLATED_HOST_HOME --profile PROFILE_ID --model MODEL_ID --rounds N. Sends one fixture JPEG per round to the selected paid API. Scores a visual answer, never clicks.',
+    'node scripts/perf/computer-live.mjs --out NEW_DIR [--mode fixture|native|stream|desktop|provider] [--scenario R1|redirect|R2|semantic|empty|duplicate|drag|T] [--rounds 3] [--seed 31] [--windowCase normal|self|sibling|overlap]\nfixture: synthetic scorer only. native: release Swift helper, AX input to a new isolated fixture only. R2, semantic, drag and T await manual input.\ndesktop: one fresh Electron launch. self returns an app in AXWindows, sibling adds a same-title window, overlap expects refusal for indistinguishable geometry.\nprovider: --scenario semantic --providerHome ISOLATED_HOST_HOME --profile PROFILE_ID --model MODEL_ID --rounds N. Sends one fixture JPEG per round to the selected paid API. Scores a visual answer, never clicks.',
   );
   process.exit(0);
 }
 if (
   !out ||
+  !['normal', 'self', 'sibling', 'overlap'].includes(windowCase) ||
+  (windowCase === 'overlap' && (mode !== 'desktop' || scenario !== 'R1')) ||
   (mode === 'stream' && !['R1', 'redirect', 'empty', 'duplicate'].includes(scenario)) ||
   (scenario === 'redirect' && !['stream', 'desktop'].includes(mode)) ||
   (mode === 'desktop' && !['R1', 'redirect'].includes(scenario)) ||
@@ -77,6 +80,11 @@ async function native() {
     binary: () => resolve('apps/desktop/native/computer-use/.build/release/wevir-computer-use'),
     log: () => {},
   });
+  if ((await helper.request('status')).desktopActive === false) {
+    helper.close();
+    await vite.close();
+    throw Error('Desktop locked or inactive. Unlock before starting the fixture.');
+  }
   const service = new ComputerService({
     helper,
     overlay: { show() {}, hide() {}, windowIds: () => [] },
@@ -100,6 +108,7 @@ async function native() {
       join(home, 'Fixture.app'),
       '--args',
       seed,
+      windowCase,
     ],
     { stdio: 'inherit' },
   );
@@ -173,19 +182,25 @@ const report=key=>require('node:fs').appendFileSync(process.env.WEVIR_HOME+'/sta
 const started=new Map();
 require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
  const response=JSON.parse(line);
- if(response.error)report(response.error.code);
- if(response.event==='live_takeover'||response.event==='live_lost')report(response.event);
  const request=started.get(response.id);
+ const cancelled=request?.superseded && request.op!=='live_commit' && response.error?.code==='computer_stopped';
+ if(response.error&&!cancelled)report(response.error.code);
+ if(response.event==='live_takeover'||response.event==='live_lost')report(response.event);
  if(request){
   started.delete(response.id);
-  report(request[0]+':'+(performance.now()-request[1]).toFixed(3)+':'+(response.ok?'ok':'wrong'));
+  const invalidated=response.result?.state==='scene_changed'&&response.result.dispatched===false;
+  const outcome=cancelled?'cancelled':invalidated?'invalidated':response.ok?'ok':'wrong';
+  report(request.op+':'+(performance.now()-request.start).toFixed(3)+':'+outcome);
  }
  console.log(line);
 });
 const input=require('node:readline').createInterface({input:process.stdin});
 input.on('line',line=>{
  const msg=JSON.parse(line);
- if(['live_begin','live_observe','live_commit'].includes(msg.op))started.set(msg.id,[msg.op,performance.now()]);
+ if(msg.op==='live_cancel'||msg.op==='live_begin'){
+  for(const request of started.values())request.superseded=true;
+ }
+ if(['live_begin','live_observe','live_commit'].includes(msg.op))started.set(msg.id,{op:msg.op,start:performance.now()});
  if(msg.op==='list_apps')console.log(JSON.stringify({id:msg.id,ok:true,result:{apps:[${JSON.stringify({ pid, name: 'Fixture', bundleId: app, active: true, windows: [{ windowId }] })}]}}));
  else child.stdin.write(line+'\\n');
 });
@@ -227,9 +242,20 @@ input.on('close',()=>child.stdin.end());
       });
       await new Promise((resolve) => editor.once('exit', resolve));
       clearTimeout(timeout);
-      for (const tag of (await readFile(join(home, 'stages'), 'utf8').catch(() => ''))
+      const stages = (await readFile(join(home, 'stages'), 'utf8').catch(() => ''))
         .trim()
-        .split('\n')) {
+        .split('\n');
+      if (windowCase === 'overlap') {
+        const refused =
+          stages.includes('computer_window_not_found') &&
+          stages.some((s) => s.startsWith('live_begin:') && s.endsWith(':wrong')) &&
+          !stages.some((s) => s.startsWith('live_commit:')) &&
+          !verified &&
+          scores.length === 0;
+        add('ambiguous window refused', null, refused ? 'ok' : 'wrong');
+        return;
+      }
+      for (const tag of stages) {
         const [name, ms, verdict] = tag.split(':');
         if (name && ms) add(name, Number(ms), verdict);
         else if (name) console.warn(name);
@@ -462,6 +488,8 @@ try {
       taskGroup,
       samples: size,
       success: count('ok'),
+      cancelled: count('cancelled'),
+      invalidated: count('invalidated'),
       wrong: count('wrong'),
       timeout: count('timeout'),
       mean: ordered.length
@@ -478,7 +506,7 @@ try {
   });
   await writeFile(
     join(out, 'report.json'),
-    JSON.stringify({ version: 1, date: new Date(), rows }, null, 2),
+    JSON.stringify({ version: 1, date: new Date(), windowCase, rows }, null, 2),
   );
   await writeFile(
     join(out, 'report.md'),
@@ -489,17 +517,22 @@ try {
     ].join('\n'),
   );
   console.table(
-    rows.map(({ taskGroup, samples, success, wrong, timeout, p50, p95 }) => ({
-      taskGroup,
-      samples,
-      success,
-      wrong,
-      timeout,
-      p50,
-      p95,
-    })),
+    rows.map(
+      ({ taskGroup, samples, success, cancelled, invalidated, wrong, timeout, p50, p95 }) => ({
+        taskGroup,
+        samples,
+        success,
+        cancelled,
+        invalidated,
+        wrong,
+        timeout,
+        p50,
+        p95,
+      }),
+    ),
   );
-  if (mode !== 'fixture' && rows.some((r) => r.success !== r.samples)) process.exitCode = 1;
+  if (mode !== 'fixture' && rows.some((r) => r.success + r.cancelled + r.invalidated !== r.samples))
+    process.exitCode = 1;
 } finally {
   await rm(home, { recursive: true, force: true });
 }

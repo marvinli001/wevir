@@ -140,6 +140,7 @@ export class ComputerService {
       supported: true,
       screenRecording: result.screenRecording === true,
       accessibility: result.accessibility === true,
+      ...(typeof result.desktopActive === 'boolean' && { desktopActive: result.desktopActive }),
       ...(typeof result.macos === 'string' && { macos: result.macos }),
     };
   }

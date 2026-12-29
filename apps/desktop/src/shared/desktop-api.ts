@@ -312,6 +312,7 @@ export interface DesktopBrowserApi {
 
 /** 电脑操作（0.114.0）的状态：平台与系统权限。 */
 export interface ComputerStatus {
+  desktopActive?: boolean;
   windows?: boolean;
   supported: boolean;
   /** 不支持的原因：`platform`（不是 macOS）、`macos`（低于 14）、`helper`（这个构建没有 helper）。 */

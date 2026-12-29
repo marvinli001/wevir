@@ -74,7 +74,7 @@ describe('computer-live', () => {
   });
 });
 
-it('holds the writer through approval and discards late observations and approvals after takeover', async () => {
+function executor() {
   const helper = new ComputerHelper({ binary: () => undefined, log: () => {} });
   const service = new ComputerService({
     helper,
@@ -84,6 +84,68 @@ it('holds the writer through approval and discards late observations and approva
     onStopped() {},
   });
   const live = new LiveExecutor(service, helper, () => live.cancel());
+  return { helper, live, service };
+}
+
+it('does not arm a helper started on a locked desktop', async () => {
+  const { helper, live, service } = executor();
+  const request = vi.spyOn(helper, 'request').mockResolvedValue({
+    live: 1,
+    screenRecording: true,
+    accessibility: true,
+    desktopActive: false,
+  });
+  await expect(service.status()).resolves.toMatchObject({ supported: true, desktopActive: false });
+  request.mockClear();
+  await expect(live.open()).rejects.toThrow('Unavailable');
+  expect(request).toHaveBeenCalledTimes(1);
+  live.close();
+});
+
+it('only re-observes a local condition once when no approval or dispatch took place', async () => {
+  const { helper, live } = executor();
+  const condition = { action: 'press', target: 'Details', after: 'Ready' } as const;
+  const changed = { state: 'scene_changed', dispatched: false };
+  const log: unknown[] = [];
+  let observations = 0;
+  let results: HelperResult[] = [];
+  vi.spyOn(helper, 'request').mockImplementation(async (op, args) => {
+    if (op === 'status') return { live: 1, screenRecording: true, accessibility: true };
+    if (op === 'watch_escape') return { active: true };
+    if (op === 'live_observe') return { state: 'ready', id: String(++observations) };
+    if (op === 'live_commit') {
+      log.push(args?.id);
+      return results.shift() ?? { state: 'verified' };
+    }
+    return {};
+  });
+  await live.open();
+  const run = async (target = 'Details', local = true) =>
+    live.execute(
+      await live.begin(win, grant),
+      win,
+      grant,
+      { ...condition, target },
+      local,
+      async () => true,
+    );
+  results = [changed];
+  expect(await run()).toBe('verified');
+  expect(log).toEqual(['1', '2']);
+  results = [changed, changed];
+  expect(await run()).toBe('rejected');
+  results = [changed];
+  expect(await run('Send')).toBe('rejected');
+  results = [changed];
+  expect(await run('Details', false)).toBe('rejected');
+  results = [{ state: 'scene_changed' }];
+  expect(await run()).toBe('unknown');
+  expect(log).toHaveLength(7);
+  live.close();
+});
+
+it('holds the writer through approval and discards late observations and approvals after takeover', async () => {
+  const { helper, live, service } = executor();
   let commits = 0;
   let onObserve: () => Promise<HelperResult>;
   const request = vi.spyOn(helper, 'request').mockImplementation(async (op) => {

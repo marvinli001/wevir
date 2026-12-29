@@ -68,6 +68,7 @@ final class LiveControl {
         roots = try Accessibility.windows(pid: window.pid, windowId: id)
         break
       } catch let error as HelperError where error.code == "computer_window_not_found" {
+        try Permissions.requireDesktop()
         Thread.sleep(forTimeInterval: 0.025)
       }
     } while LiveLatch.now < until
@@ -86,20 +87,22 @@ final class LiveControl {
       current?.capture.stop()
       current = nil
       browser = nil
-      if op == "live_begin", params["browser"] as? Bool == true, let token = params["token"] as? String {
+      if op == "live_cancel" { return [:] }
+      try Permissions.requireDesktop()
+      if params["browser"] as? Bool == true, let token = params["token"] as? String {
         try EscapeWatch.requireActive(params)
         try LiveLatch.check(token)
         guard params["mode"] as? String == "operate" else { throw liveExpired }
         browser = token
         return ["ready":true]
       }
-      if op == "live_cancel" { return [:] }
       let run = try LiveControl(params)
       current = run
       try run.check()
       return ["ready": true]
     }
     if let token = browser, token == params["token"] as? String {
+      try Permissions.requireDesktop()
       try LiveLatch.check(token)
       if op == "live_park", let raw = params["bounds"] as? NSDictionary,
         let bounds = CGRect(dictionaryRepresentation: raw) {
@@ -132,6 +135,7 @@ final class LiveControl {
 
   private func check() throws {
     try LiveLatch.check(token)
+    try Permissions.requireDesktop()
     try Permissions.requireAccessibility()
     try Permissions.requireScreenRecording()
     guard !application.isTerminated,
@@ -143,7 +147,9 @@ final class LiveControl {
   private func scene() throws -> Scene {
     try check()
     let roots = try Accessibility.windows(pid: window.pid, windowId: Int(window.windowId))
-    guard roots.count == 1, CFEqual(root, roots[0]) else { throw liveExpired }
+    guard roots.count == 1, CFEqual(root, roots[0]) else {
+      throw HelperError(code: "computer_stale_ref", message: "AX window changed.")
+    }
     var queue = [root]
     var nodes = [LiveNode]()
     var hash = Hasher()
@@ -222,11 +228,20 @@ final class LiveControl {
     pending = nil
     let args = proposal.params
     let fresh = try scene()
-    guard write, actions < 30, fresh.fingerprint == proposal.scene.fingerprint,
-      let op = args["action"] as? String, let app = Apps.info(pid: window.pid),
+    guard write, actions < 30, let op = args["action"] as? String, let app = Apps.info(pid: window.pid),
       let rect = proposal.node.info.frame else { throw liveExpired }
     let matched = fresh.matches(args["target"] as? String ?? "",op)
-    guard matched.count == 1, CFEqual(matched[0].element, proposal.node.element) else { throw liveExpired }
+    guard matched.count == 1, CFEqual(matched[0].element, proposal.node.element) else {
+      throw HelperError(code: "computer_stale_ref", message: "AX control changed.")
+    }
+    if fresh.fingerprint != proposal.scene.fingerprint {
+      // 旧候选已经消费。只有未投递且目标未变的条件点击可以重新观察。
+      guard op == "press", let after = args["after"] as? String, fresh.contains(after),
+        matched[0].info.enabled, matched[0].info.frame == rect, LiveLatch.now < proposal.expiry
+      else { throw HelperError(code: "computer_stale_ref", message: "AX scene changed.") }
+      observed = -1
+      return ["state": "scene_changed", "dispatched": false]
+    }
     let element = matched[0].element
     let point = CGPoint(x:rect.midX,y:rect.midY)
     let kind: ActionKind = op == "press" ? .leftClick : op == "scroll" ? .scroll : op == "drag" ? .pointer : .value

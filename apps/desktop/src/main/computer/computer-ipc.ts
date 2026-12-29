@@ -111,7 +111,9 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
         getResources(),
         options.endpoint(),
       ]);
-      if (owner.isDestroyed() || disposed || !(await runtime.service.status()).supported) return;
+      const status = await runtime.service.status();
+      if (owner.isDestroyed() || disposed || !status.supported || status.desktopActive === false)
+        return;
       let finish!: (value: string | undefined) => void;
       const result = new Promise<string | undefined>((resolve) => {
         finish = resolve;

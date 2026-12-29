@@ -138,6 +138,11 @@ final class Board: NSView {
 final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private var window: NSWindow!
   private var controller: NSWindowController!
+  private var sibling: NSWindow?
+  @objc private func wrongWindow(_ sender: NSButton) {
+    emit(["correct": false])
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSAccessibility.post(element: NSApplication.shared, notification: .created)
     let bar = NSMenu()
@@ -161,6 +166,25 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     controller.showWindow(nil)
     window.orderFrontRegardless()
     NSAccessibility.post(element: window as Any, notification: .windowCreated)
+    let variant = CommandLine.arguments.dropFirst(2).first
+    if variant == "overlap" || variant == "sibling" {
+      let second = NSWindow(contentRect: rect, styleMask: window.styleMask, backing: .buffered, defer: false)
+      second.title = window.title
+      let decoy = NSButton(title: "预览", target: self, action: #selector(wrongWindow(_:)))
+      decoy.frame = NSRect(x: 40, y: 90, width: 100, height: 36)
+      second.contentView?.addSubview(decoy)
+      second.setFrame(window.frame.offsetBy(dx: variant == "overlap" ? 0 : 100, dy: 0), display: true)
+      second.order(.below, relativeTo: window.windowNumber)
+      sibling = second
+    }
+    if variant == "self" || variant == "overlap" || variant == "sibling" {
+      // Simulate an app returning its own AX object for every window lookup.
+      let app = NSApplication.shared
+      app.setAccessibilityWindows([app])
+      app.setAccessibilityMainWindow(app)
+      app.setAccessibilityFocusedWindow(app)
+      app.setAccessibilityChildren([app])
+    }
     DispatchQueue.main.async {
       self.window.displayIfNeeded()
       emit(["windowId": self.window.windowNumber, "pid": Int(getpid())])
