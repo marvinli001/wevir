@@ -10509,6 +10509,26 @@ export const methodSamples: MethodSamples = {
     },
     result: { valid: [{ accepted: true }, { accepted: false }], invalid: [{}] },
   },
+  'computerLive.status': {
+    params: empty,
+    result: { valid: [{ enabled: true, localSpeech: false, providers: [] }], invalid: [{}] },
+  },
+  'computerLive.open': {
+    params: {
+      valid: [{ mode: 'guide', audio: false, labels: false, image: false, calls: 3 }],
+      invalid: [{}, { mode: 'operate', audio: true, labels: true, image: true, calls: 100 }],
+    },
+    result: {
+      valid: [
+        { version: 1, ticket: 'a'.repeat(64), runId: '69b73551-a85c-471a-a721-a016014af364' },
+      ],
+      invalid: [{}],
+    },
+  },
+  'computerLive.close': {
+    params: { valid: [{ runId: '69b73551-a85c-471a-a721-a016014af364' }], invalid: [{}] },
+    result: empty,
+  },
   'computer.register': {
     params: {
       valid: [{ commands: ['request_access', 'screenshot', 'click'] }, { commands: ['someday'] }],

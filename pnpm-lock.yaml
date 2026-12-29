@@ -772,6 +772,9 @@ importers:
       '@wevir/adapter-workbuddy':
         specifier: workspace:*
         version: link:../adapter-workbuddy
+      '@wevir/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
       '@wevir/noise':
         specifier: workspace:*
         version: link:../noise
@@ -824,9 +827,6 @@ importers:
       '@types/yauzl':
         specifier: 3.4.0
         version: 3.4.0
-      '@wevir/model-gateway':
-        specifier: workspace:*
-        version: link:../model-gateway
       '@wevir/push':
         specifier: workspace:*
         version: link:../../apps/push

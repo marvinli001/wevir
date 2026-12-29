@@ -10,6 +10,7 @@ import type { Duplex } from 'node:stream';
 import {
   type AccountState,
   type ClientIdentity,
+  COMPUTER_LIVE_PATH,
   CONNECTION_LEASE_MS,
   type EngineFeatures,
   HELLO_TIMEOUT_MS,
@@ -24,6 +25,7 @@ import { WebSocketServer } from 'ws';
 import type { BrowserBroker } from './browser-broker.js';
 import type { ChannelService } from './channels/service.js';
 import type { ComputerBroker } from './computer-broker.js';
+import type { ComputerLive } from './computer-live/service.js';
 import type { EpisodeChange } from './episodes/service.js';
 import type { EventStore } from './event-store.js';
 import type { HostMethods } from './host-methods.js';
@@ -122,6 +124,7 @@ export interface HostRpcServerOptions {
   /** 内置浏览器（0.33.0）：连接用 `browser.register` 登记为浏览器提供方。 */
   browsers?: BrowserBroker;
   /** 电脑操作（0.114.0）：连接用 `computer.register` 登记为电脑操作的提供方。 */
+  computerLive?: ComputerLive;
   computers?: ComputerBroker;
   /** iOS 模拟器（0.122.0）：`simulator.attach` / `detach` 与通知，`GET /simulator/stream?token=…` 的画面。 */
   simulators?: Pick<
@@ -241,6 +244,7 @@ export class HostRpcServer {
       ...(options.proposals !== undefined && { proposals: options.proposals }),
       ...(options.terminals !== undefined && { terminals: options.terminals }),
       ...(options.browsers !== undefined && { browsers: options.browsers }),
+      ...(options.computerLive && { computerLive: options.computerLive }),
       ...(options.computers !== undefined && { computers: options.computers }),
       ...(options.simulators !== undefined && { simulators: options.simulators }),
       ...(options.testConnectionGrant !== undefined && {
@@ -392,6 +396,13 @@ export class HostRpcServer {
     const origin = req.headers.origin ?? req.headers['sec-websocket-origin'];
     if (origin !== undefined && !this.#allowedOrigins.has(String(origin))) {
       rejectUpgrade(socket, 403);
+      return;
+    }
+    if (requestPath(req.url) === COMPUTER_LIVE_PATH) {
+      const service = this.#options.computerLive;
+      if (!service || req.url !== COMPUTER_LIVE_PATH || origin !== undefined)
+        return rejectUpgrade(socket, 403);
+      service.upgrade(req, socket, head);
       return;
     }
     if (requestPath(req.url) === SIMULATOR_STREAM_PATH) {

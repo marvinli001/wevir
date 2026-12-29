@@ -46,6 +46,7 @@
     "@wevir/adapter-kiro": "workspace:*",
     "@wevir/adapter-opencode": "workspace:*",
     "@wevir/adapter-workbuddy": "workspace:*",
+    "@wevir/model-gateway": "workspace:*",
     "@wevir/noise": "workspace:*",
     "@wevir/protocol": "workspace:*",
     "@wevir/runtime-adapter": "workspace:*",
@@ -70,7 +71,6 @@
     "@types/ws": "^8.18.2",
     "@types/yauzl": "3.4.0",
     "@wevir/push": "workspace:*",
-    "@wevir/relay": "workspace:*",
-    "@wevir/model-gateway": "workspace:*"
+    "@wevir/relay": "workspace:*"
   }
 }

@@ -39,6 +39,7 @@ import { ChannelService } from './channels/service.js';
 import { ChatFolders } from './chats.js';
 import { TurnCheckpoints } from './checkpoints.js';
 import { ComputerBroker } from './computer-broker.js';
+import { ComputerLive } from './computer-live/service.js';
 import { loadComputerGuide } from './computer-tools.js';
 import { hostCaller } from './config-tools.js';
 import { ContextSearch } from './context-search.js';
@@ -514,9 +515,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     );
     // 设置与插件注册表互不依赖，一起读；连接器的 OAuth 令牌按注册表里的目标读，排在注册表之后。
     await Promise.all([settings.load(), plugins.load().then(() => mcpOAuth.load())]);
-    adapter.bindGatewayPrivacy?.(
-      gatewayPrivacySource({ settings, logger, plugins, storage, secrets }),
-    );
+    const privacySource = gatewayPrivacySource({ settings, logger, plugins, storage, secrets });
+    adapter.bindGatewayPrivacy?.(privacySource);
     startup.mark('settings_plugins');
     // 防休眠的判定（0.102.0，domain-model §3.45）：设置与会话事件进来，值变了经 `power.changed` 交给桌面主进程。
     const keepAwake = new KeepAwake(settings.get());
@@ -1895,14 +1895,29 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     const speechInstaller = new SpeechModelInstaller({ directory: homePath(home, 'speechDir') });
     const hasSherpa = sherpaInstalled();
     startup.mark('sherpa');
-    const speech = new SpeechService({
-      installer: speechInstaller,
-      ...(hasSherpa && {
-        local: new LocalTranscriber(
+    const localSpeech = hasSherpa
+      ? new LocalTranscriber(
           () => loadSherpa((message, fields) => logger.info(message, fields)),
           () => speechInstaller.installed(),
-        ),
-      }),
+        )
+      : undefined;
+    const computerLive =
+      process.platform === 'darwin'
+        ? new ComputerLive({
+            enabled: () => settings.get().computerUse === true,
+            records: () => storage?.providers.list() ?? [],
+            secret: (ref) => secrets.get(ref),
+            speech: async () =>
+              localSpeech && (await speechInstaller.installed()) ? localSpeech : undefined,
+            privacy: privacySource,
+          })
+        : undefined;
+    settings.watch((current) => {
+      if (!current.computerUse) computerLive?.stop();
+    });
+    const speech = new SpeechService({
+      installer: speechInstaller,
+      ...(localSpeech && { local: localSpeech }),
       settings: () => settings.get(),
       resolveProvider: async (providerId, modelId) => {
         const record = storage?.providers.get(providerId);
@@ -2123,6 +2138,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         ...(mcp !== undefined && { tool_presets: true }),
         ...(suggestionInstructions !== undefined && { prompt_suggestions: true }),
         ...(browsers !== undefined && { browser_tools: true }),
+        ...(computerLive && { computer_live: true }),
         ...(computers !== undefined && { computer_use: true }),
         ...(options.web !== undefined && { web_tools: true }),
         ...(adapter.planMode === true && { plan_mode: true }),
@@ -2235,6 +2251,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       tuning,
       ...(proposals !== undefined && { proposals }),
       ...(browsers !== undefined && { browsers }),
+      ...(computerLive && { computerLive }),
       ...(computers !== undefined && { computers }),
       ...(simulators !== undefined && { simulators }),
       ...(options.port !== undefined && { port: options.port }),

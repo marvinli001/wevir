@@ -52,6 +52,7 @@ import type { RawData } from 'ws';
 import type { BrowserBroker } from './browser-broker.js';
 import type { ChannelService } from './channels/service.js';
 import type { ComputerBroker } from './computer-broker.js';
+import type { ComputerLive } from './computer-live/service.js';
 import type { EpisodeChange } from './episodes/service.js';
 import { HostError, isHostError } from './errors.js';
 import { type EventStore, elideSuperseded } from './event-store.js';
@@ -197,7 +198,8 @@ export interface ConnectionHost {
   /** 内置浏览器（0.33.0）：`browser.register` 把连接登记到这里。省略时（测试）登记不生效，回答一律不收。 */
   readonly browsers?: BrowserBroker;
   /** 电脑操作（0.114.0）：`computer.register` 把连接登记到这里。省略时登记不生效，回答一律不收。 */
-  readonly computers?: ComputerBroker;
+  computerLive?: ComputerLive;
+  computers?: ComputerBroker;
   /** 只给测试（permissions.ts）：hello 后让某条连接以受限的身份与权限工作。生产路径不给，连接都是 `LOCAL_GRANT`。 */
   readonly testConnectionGrant?: TestConnectionGrant;
   readonly limits: ConnectionLimits;
@@ -707,6 +709,34 @@ export class RpcConnection {
         this.#respond(id, method, {});
         return;
       }
+      case 'computerLive.status':
+        this.#respond(
+          id,
+          method,
+          (await this.#host.computerLive?.status()) ?? {
+            enabled: false,
+            providers: [],
+            localSpeech: false,
+          },
+        );
+        return;
+      case 'computerLive.open': {
+        const service = this.#host.computerLive;
+        if (!service) throw new HostError('INVALID_REQUEST', 'Live unavailable');
+        this.#respond(
+          id,
+          method,
+          service.open(this.#browserProviderId, params as MethodParams<'computerLive.open'>),
+        );
+        return;
+      }
+      case 'computerLive.close':
+        this.#host.computerLive?.close(
+          this.#browserProviderId,
+          (params as MethodParams<'computerLive.close'>).runId,
+        );
+        this.#respond(id, method, {});
+        return;
       case 'computer.register': {
         const { commands } = params as MethodParams<'computer.register'>;
         this.#unregisterComputer?.();
@@ -1736,6 +1766,7 @@ export class RpcConnection {
     this.#unwatchSimulators = undefined;
     this.#unwatchSimulatorShow?.();
     this.#unwatchSimulatorShow = undefined;
+    this.#host.computerLive?.close(this.#browserProviderId);
     this.#host.simulators?.detachOwner(this.#browserProviderId);
   }
 }
