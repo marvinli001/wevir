@@ -400,8 +400,10 @@ export class HostRpcServer {
     }
     if (requestPath(req.url) === COMPUTER_LIVE_PATH) {
       const service = this.#options.computerLive;
-      if (!service || req.url !== COMPUTER_LIVE_PATH || origin !== undefined)
-        return rejectUpgrade(socket, 403);
+      if (!service || req.url !== COMPUTER_LIVE_PATH || origin !== undefined) {
+        rejectUpgrade(socket, 403);
+        return;
+      }
       service.upgrade(req, socket, head);
       return;
     }

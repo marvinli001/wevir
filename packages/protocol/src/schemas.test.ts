@@ -3420,6 +3420,36 @@ const standaloneCases: Case[] = [
       { command: 'download', args: { browserId: browserTab.browserId, timeoutMs: 600000 } },
     ],
   },
+  {
+    name: 'LiveMode',
+    schema: protocol.LiveModeSchema,
+    valid: ['operate', 'guide', 'preview'],
+    invalid: ['admin'],
+  },
+  {
+    name: 'LiveProvider',
+    schema: protocol.LiveProviderSchema,
+    valid: [{ id: 'p', name: 'test', kind: 'gemini', model: 'test' }],
+    invalid: [{ id: '', kind: 'subscription' }],
+  },
+  {
+    name: 'LiveStep',
+    schema: protocol.LiveStepSchema,
+    valid: [{ action: 'press', target: 'Open' }],
+    invalid: [{ action: 'press', target: '', approved: true }],
+  },
+  {
+    name: 'LiveInput',
+    schema: protocol.LiveInputSchema,
+    valid: [{ type: 'interrupt', epoch: 1, seq: 1 }],
+    invalid: [{ type: 'approve', epoch: 1, seq: 1 }],
+  },
+  {
+    name: 'LiveOutput',
+    schema: protocol.LiveOutputSchema,
+    valid: [{ type: 'error', epoch: 1, seq: 1 }],
+    invalid: [{ type: 'error', epoch: 0, seq: 1 }],
+  },
   // 0.114.0：电脑操作。
   {
     name: 'ComputerAccessTier',

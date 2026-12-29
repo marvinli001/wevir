@@ -532,12 +532,14 @@ export class RpcConnection {
     this.#permissions = new Set(this.#grant.permissions);
     this.#phase = 'ready';
     clearTimeout(this.#helloTimer);
+    const features = { ...this.#host.features };
+    if (!this.#canUseLive()) delete features.computer_live;
     this.#respond(id, 'host.hello', {
       hostId: this.#host.hostId,
       hostVersion: this.#host.hostVersion,
       protocolVersion: negotiation.protocolVersion,
       minProtocolVersion: MIN_PROTOCOL_VERSION,
-      features: { ...this.#host.features },
+      features,
       ...(this.#host.engineFeatures !== undefined && {
         engineFeatures: structuredClone(this.#host.engineFeatures) as Record<
           string,
@@ -628,7 +630,18 @@ export class RpcConnection {
     });
   }
 
+  #canUseLive() {
+    return (
+      this.#client?.clientKind === 'desktop' &&
+      this.#grant.principal.kind === 'local' &&
+      this.#permissions.has('host.manage') &&
+      compareProtocolVersions(this.#protocolVersion, '0.208.0') >= 0
+    );
+  }
+
   async #invoke(id: JsonRpcId, method: MethodName, params: unknown): Promise<void> {
+    if (method.startsWith('computerLive.') && !this.#canUseLive())
+      throw new HostError('INVALID_REQUEST', 'Live requires a local desktop');
     const client = this.#client;
     if (!client) throw new Error('hello 之前不会分发请求');
     switch (method) {

@@ -22,6 +22,7 @@ import { EchoAdapter } from '@wevir/runtime-adapter/echo';
 import { FileSecretStore, type Storage } from '@wevir/storage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ClientOptions, WebSocket } from 'ws';
+import { ComputerLive } from './computer-live/service.js';
 import type { AppendInput } from './event-store.js';
 import { EventStore } from './event-store.js';
 import { createHostMethods, type HostMethods } from './host-methods.js';
@@ -1281,4 +1282,33 @@ describe('关闭', () => {
     expect(await client.request('host.shutdown')).toEqual({});
     expect((await client.closed).code).toBe(CloseCode.GOING_AWAY);
   });
+});
+
+it('computer-live is local desktop only and disconnect revokes a pending ticket', async () => {
+  const live = new ComputerLive({
+    enabled: () => true,
+    records: () => [],
+    secret: async () => undefined,
+    speech: async () => undefined,
+    privacy: { settings: () => undefined, secrets: () => [] },
+  });
+  const { url } = await startHost({ computerLive: live, features: { computer_live: true } });
+  const grant = { mode: 'guide', audio: false, image: false, labels: false, calls: 1 };
+  for (const [identity, protocolVersion] of [
+    [cli, PROTOCOL_VERSION],
+    [desktop, '0.207.0'],
+  ] as const) {
+    const old = await RpcClient.connect(url);
+    const hello = await old.hello(identity, { protocolVersion });
+    expect(hello.result.features.computer_live).toBeUndefined();
+    expect((await old.call('computerLive.open', grant)).error).toBeDefined();
+  }
+  const owner = await RpcClient.connect(url);
+  expect((await owner.hello(desktop)).result.features.computer_live).toBe(true);
+  await owner.request('computerLive.open', grant);
+  owner.ws.close();
+  await owner.closed;
+  const next = await RpcClient.connect(url);
+  await next.hello(desktop);
+  expect(await next.request('computerLive.open', grant)).toMatchObject({ version: 1 });
 });
