@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { cpus, release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -168,10 +168,24 @@ async function native() {
         bridge,
         `#!${process.execPath}
 const {spawn}=require('node:child_process');
-const child=spawn(${JSON.stringify(resolve('apps/desktop/native/computer-use/.build/release/wevir-computer-use'))},[],{stdio:['pipe','inherit','ignore',3]});
+const child=spawn(${JSON.stringify(resolve('apps/desktop/native/computer-use/.build/release/wevir-computer-use'))},[],{stdio:['pipe','pipe','ignore',3]});
+const report=key=>require('node:fs').appendFileSync(process.env.WEVIR_HOME+'/stages',key+'\\n');
+const started=new Map();
+require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
+ const response=JSON.parse(line);
+ if(response.error)report(response.error.code);
+ if(response.event==='live_takeover'||response.event==='live_lost')report(response.event);
+ const request=started.get(response.id);
+ if(request){
+  started.delete(response.id);
+  report(request[0]+':'+(performance.now()-request[1]).toFixed(3)+':'+(response.ok?'ok':'wrong'));
+ }
+ console.log(line);
+});
 const input=require('node:readline').createInterface({input:process.stdin});
 input.on('line',line=>{
  const msg=JSON.parse(line);
+ if(['live_begin','live_observe','live_commit'].includes(msg.op))started.set(msg.id,[msg.op,performance.now()]);
  if(msg.op==='list_apps')console.log(JSON.stringify({id:msg.id,ok:true,result:{apps:[${JSON.stringify({ pid, name: 'Fixture', bundleId: app, active: true, windows: [{ windowId }] })}]}}));
  else child.stdin.write(line+'\\n');
 });
@@ -205,11 +219,21 @@ input.on('close',()=>child.stdin.end());
         else if (line === 'live-smoke verified') verified = true;
         else if (line.startsWith('live-smoke ')) {
           console.warn(line);
-          if (line.startsWith('live-smoke phase-')) editor.kill();
+          if (line.startsWith('live-smoke phase-')) {
+            editor.kill();
+            setTimeout(() => editor.kill('SIGKILL'), 1500).unref();
+          }
         }
       });
       await new Promise((resolve) => editor.once('exit', resolve));
       clearTimeout(timeout);
+      for (const tag of (await readFile(join(home, 'stages'), 'utf8').catch(() => ''))
+        .trim()
+        .split('\n')) {
+        const [name, ms, verdict] = tag.split(':');
+        if (name && ms) add(name, Number(ms), verdict);
+        else if (name) console.warn(name);
+      }
       const ok =
         verified &&
         (scenario === 'redirect' ? scores.length === 0 : scores.length === 1 && scores[0].correct);

@@ -380,7 +380,10 @@ export class ComputerPanel {
     this.#basis = ctx.fingerprint;
     this.#goal = text;
     this.#sentAt = performance.now();
-    const withPointer=ctx.pointer&&/这里|这个|指针|鼠标|here|this one|cursor/i.test(text)?JSON.stringify({text,pointerPixels:ctx.pointer}):text;
+    const withPointer =
+      ctx.pointer && /这里|这个|指针|鼠标|here|this one|cursor/i.test(text)
+        ? JSON.stringify({ text, pointerPixels: ctx.pointer })
+        : text;
     this.#channel.goal(epoch, withPointer, ctx.labels, ctx.image);
   }
   async handle(msg: LivePanelMessage) {
@@ -422,7 +425,12 @@ export class ComputerPanel {
         if (!ctx) return;
         if (this.#epoch !== epoch) return;
         this.#basis = ctx.fingerprint;
-        this.#channel?.goal(epoch,ctx.pointer?JSON.stringify({pointerPixels:ctx.pointer}):'',ctx.labels,ctx.image);
+        this.#channel?.goal(
+          epoch,
+          ctx.pointer ? JSON.stringify({ pointerPixels: ctx.pointer }) : '',
+          ctx.labels,
+          ctx.image,
+        );
         return;
       }
       if (!this.#gesture || performance.now() - this.#gesture > 1500) throw Error();

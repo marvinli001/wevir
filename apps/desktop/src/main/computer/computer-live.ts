@@ -175,8 +175,18 @@ export class LiveExecutor {
       ? await this.helper.frame(params)
       : { result: await this.helper.request('live_frame', params), image: undefined };
     this.check(token);
-    const pointer=Array.isArray(result.pointer)&&result.pointer.length===2&&result.pointer.every(Number.isInteger)?result.pointer.join(','):undefined;
-    return { labels: (result.labels ?? []) as string[], image, pointer,fingerprint: result.fingerprint };
+    const pointer =
+      Array.isArray(result.pointer) &&
+      result.pointer.length === 2 &&
+      result.pointer.every(Number.isInteger)
+        ? result.pointer.join(',')
+        : undefined;
+    return {
+      labels: (result.labels ?? []) as string[],
+      image,
+      pointer,
+      fingerprint: result.fingerprint,
+    };
   }
   async execute(
     token: string,
