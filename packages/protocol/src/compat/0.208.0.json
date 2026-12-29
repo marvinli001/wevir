@@ -1,0 +1,48 @@
+{
+  "protocolVersion": "0.208.0",
+  "methods": {
+    "computerLive.status": {
+      "params": [
+        {}
+      ],
+      "result": [
+        {
+          "enabled": true,
+          "localSpeech": false,
+          "providers": []
+        }
+      ]
+    },
+    "computerLive.open": {
+      "params": [
+        {
+          "mode": "guide",
+          "audio": false,
+          "image": false,
+          "labels": false,
+          "calls": 3
+        }
+      ],
+      "result": [
+        {
+          "runId": "69b73551-a85c-471a-a721-a016014af364",
+          "ticket": "0000000000000000000000000000000000000000000000000000000000000000",
+          "version": 1
+        }
+      ]
+    },
+    "computerLive.close": {
+      "params": [
+        {
+          "runId": "69b73551-a85c-471a-a721-a016014af364"
+        }
+      ],
+      "result": [
+        {}
+      ]
+    }
+  },
+  "notifications": {},
+  "errors": [],
+  "events": []
+}

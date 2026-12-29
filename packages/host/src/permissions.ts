@@ -86,7 +86,7 @@ export const PARAM_PERMISSION_RULES: ParamPermissionRules = {
 
 /** 只有本机连接能调的方法（0.107.0）：设备与配对的管理，以及远程监听的状态（0.109.0）。远程设备即使有 `host.manage` 也不行。 */
 export function isLocalOnlyMethod(method: MethodName): boolean {
-  return /^(device|pairing|remote)\./.test(method);
+  return /^(device|pairing|remote|computerLive)\./.test(method);
 }
 
 /** 方法本身要的权限里这条连接缺的（0 或 1 个）。 */

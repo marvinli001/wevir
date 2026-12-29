@@ -61,6 +61,7 @@ import {
   WorkspaceIdSchema,
 } from './common.js';
 import { ComputerRequestSchema, ComputerResponseSchema } from './computer.js';
+import { LiveOpenSchema, LiveStatusSchema, LiveTicketSchema } from './computer-live.js';
 import {
   ContextPackPreviewSchema,
   ContextSearchParamsSchema,
@@ -3527,6 +3528,21 @@ export const MethodSchemas = {
     permission: 'host.manage',
   },
 
+  'computerLive.status': {
+    params: EmptySchema,
+    result: LiveStatusSchema,
+    permission: 'host.manage',
+  },
+  'computerLive.open': {
+    params: LiveOpenSchema,
+    result: LiveTicketSchema,
+    permission: 'host.manage',
+  },
+  'computerLive.close': {
+    params: z.object({ runId: z.string().uuid() }),
+    result: EmptySchema,
+    permission: 'host.manage',
+  },
   'computer.register': {
     params: ComputerRegisterParamsSchema,
     result: EmptySchema,

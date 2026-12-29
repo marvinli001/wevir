@@ -203,6 +203,7 @@ import frozen02040 from './compat/0.204.0.json' with { type: 'json' };
 import frozen02050 from './compat/0.205.0.json' with { type: 'json' };
 import frozen02060 from './compat/0.206.0.json' with { type: 'json' };
 import frozen02070 from './compat/0.207.0.json' with { type: 'json' };
+import frozen02080 from './compat/0.208.0.json' with { type: 'json' };
 import {
   ErrorCode,
   type ErrorCodeName,
@@ -428,6 +429,7 @@ const frozenVersions: FrozenSamples[] = [
   frozen02050,
   frozen02060,
   frozen02070,
+  frozen02080,
   frozen01830,
   frozen01810,
   frozen01840,
