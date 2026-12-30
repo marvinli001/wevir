@@ -4,6 +4,7 @@ import anthropic from '@/assets/provider-logos/anthropic.svg';
 import antigravity from '@/assets/provider-logos/antigravity-color.svg';
 import azure from '@/assets/provider-logos/azure-color.svg';
 import bedrock from '@/assets/provider-logos/bedrock-color.svg';
+import chutes from '@/assets/provider-logos/chutes-color.png';
 import claude from '@/assets/provider-logos/claude-color.svg';
 import codebuddy from '@/assets/provider-logos/codebuddy-color.svg';
 import codex from '@/assets/provider-logos/codex-color.svg';
@@ -23,6 +24,7 @@ import kiro from '@/assets/provider-logos/kiro-color.svg';
 import meta from '@/assets/provider-logos/meta-color.svg';
 import minimax from '@/assets/provider-logos/minimax-color.svg';
 import mistral from '@/assets/provider-logos/mistral-color.svg';
+import nearai from '@/assets/provider-logos/nearai-color.svg';
 import nokeep from '@/assets/provider-logos/nokeep-color.svg';
 import nova from '@/assets/provider-logos/nova-color.svg';
 import ollama from '@/assets/provider-logos/ollama.svg';
@@ -30,6 +32,7 @@ import openai from '@/assets/provider-logos/openai.svg';
 import opencode from '@/assets/provider-logos/opencode.svg';
 import openference from '@/assets/provider-logos/openference-color.svg';
 import openrouter from '@/assets/provider-logos/openrouter.svg';
+import openuncensored from '@/assets/provider-logos/openuncensored-color.svg';
 import qwen from '@/assets/provider-logos/qwen-color.svg';
 import redpill from '@/assets/provider-logos/redpill-color.png';
 import routerhub from '@/assets/provider-logos/routerhub-color.svg';
@@ -83,6 +86,9 @@ const LOGOS = {
   computeCheap: { src: computeCheap, mono: false },
   routerhub: { src: routerhub, mono: false },
   silkcompute: { src: silkcompute, mono: false },
+  openuncensored: { src: openuncensored, mono: false },
+  chutes: { src: chutes, mono: false },
+  nearai: { src: nearai, mono: false },
   venice: { src: venice, mono: false },
   redpill: { src: redpill, mono: false },
   openrouter: { src: openrouter, mono: true },

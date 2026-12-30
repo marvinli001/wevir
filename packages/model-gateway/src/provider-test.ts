@@ -12,7 +12,10 @@ import { normalizeErrorBody, phalaRoutingError } from './errors.js';
 import { UPSTREAM_PROTOCOL_ERROR } from './messages/response.js';
 import {
   describeIssues,
+  isChutesHost,
+  isNearAIHost,
   isOllamaHost,
+  isOpenUncensoredHost,
   isTencentHost,
   isXaiHost,
   validateProvider,
@@ -199,6 +202,20 @@ export async function testProvider(
             code: routingError.error.code,
             message: routingError.error.message.slice(0, MAX_DETAIL_CHARS),
           },
+        };
+      }
+      const base = provider.baseURL ?? '';
+      if (
+        status === 402 &&
+        (isOpenUncensoredHost(base) || isChutesHost(base) || isNearAIHost(base))
+      ) {
+        return {
+          ...failure(
+            'rate_limited',
+            `余额不足，检查账户额度（HTTP 402）${detail(normalized.error.message, redact)}`,
+          ),
+          httpStatus: status,
+          latencyMs: latency(),
         };
       }
       // TokenHub 的 402 也可能是欠费，按官方业务码区分，不把“未开通”当成模型不存在或凭据无效。

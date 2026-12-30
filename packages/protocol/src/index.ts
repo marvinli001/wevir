@@ -30,6 +30,7 @@ export * from './portable.js';
 export * from './preview.js';
 export * from './processes.js';
 export * from './provider-models.js';
+export * from './public-models.js';
 export * from './push.js';
 export * from './quota.js';
 export * from './readiness.js';

@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { SYSTEM_AS_USER_NOTE, textOf } from '../chat/request.js';
 import { computeCheapMessagesMaxTokens } from '../compute-cheap.js';
-import { isAnthropicHost, isAzureHost } from '../providers.js';
+import { isAnthropicHost, isAzureHost, isOpenUncensoredHost } from '../providers.js';
 import { applyRouterHubMessagesParameters, routerHubMessagesMaxTokens } from '../routerhub.js';
 import {
   applySilkComputeMessagesParameters,
@@ -206,6 +206,12 @@ export function toMessagesRequest(
   Object.assign(request, thinkingParams(body, thinkingFormat, maxTokens, claudeDialect));
   applyRouterHubMessagesParameters(request, provider);
   applySilkComputeMessagesParameters(request, body, provider);
+  if (isOpenUncensoredHost(provider.baseURL ?? '')) {
+    if (isObject(body.routing)) request.routing = body.routing;
+    if (typeof body.stop === 'string') request.stop_sequences = [body.stop];
+    else if (Array.isArray(body.stop)) request.stop_sequences = body.stop;
+    delete request.output_config;
+  }
   for (const key of ['temperature', 'top_p'] as const) {
     if (typeof body[key] !== 'number') continue;
     if (claudeDialect && fixedSampling(body.model)) dropped.push(`field:${key}`);

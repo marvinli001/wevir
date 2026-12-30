@@ -81,6 +81,11 @@ export const PROVIDER_COMPAT_DEFAULTS: readonly {
   },
   { matches: isZaiHost, api: 'openai-completions', compat: { toolChoice: 'auto_only' } },
   {
+    matches: isOpenUncensoredHost,
+    api: 'openai-responses',
+    compat: { supportsNamespaceTools: false },
+  },
+  {
     matches: isOpenRouterHost,
     api: 'openai-responses',
     compat: { supportsCustomTools: false, supportsNamespaceTools: false, toolChoice: 'auto_only' },
@@ -381,6 +386,18 @@ export function isRouterHubHost(baseURL: string): boolean {
 
 export function isSilkComputeHost(baseURL: string): boolean {
   return exactHttpsEndpoint(baseURL, 'https://api.silkcompute.com', /^\/(?:v1\/*)?$/);
+}
+
+export function isOpenUncensoredHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://api.openuncensored.com', /^\/v1\/*$/);
+}
+
+export function isChutesHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://llm.chutes.ai', /^\/v1\/*$/);
+}
+
+export function isNearAIHost(baseURL: string): boolean {
+  return exactHttpsEndpoint(baseURL, 'https://cloud-api.near.ai', /^\/v1\/*$/);
 }
 
 export function isVeniceHost(baseURL: string): boolean {

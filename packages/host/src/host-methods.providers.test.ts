@@ -85,6 +85,34 @@ async function hostError(promise: Promise<unknown>): Promise<HostError> {
 }
 
 describe('Provider 桥接（Host 侧）', () => {
+  it('公开目录只读固定地址，忽略表单与已存密钥', async () => {
+    const { methods } = setup();
+    const baseURL = 'https://cloud-api.near.ai/v1';
+    const send = vi.fn<typeof fetch>(async () => Response.json({ data: [] }));
+    vi.stubGlobal('fetch', send);
+    try {
+      const apiKey = 'synthetic-catalog-key';
+      await methods['provider.upsert']({ ...qwen, baseURL, apiKey }, context);
+      for (const params of [{ baseURL, apiKey }, { providerId: qwen.id }]) {
+        expect(await methods['provider.discoverModels'](params, context)).toEqual({
+          ok: true,
+          models: [],
+        });
+      }
+      await expect(
+        methods['provider.discoverModels']({ baseURL: `${baseURL}?redirect=1`, apiKey }, context),
+      ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+      expect(send).toHaveBeenCalledTimes(2);
+      for (const [url, init] of send.mock.calls) {
+        expect(url).toBe(`${baseURL}/models`);
+        expect(init).toMatchObject({ redirect: 'error', credentials: 'omit' });
+        expect(new Headers(init?.headers).has('authorization')).toBe(false);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('discovers permitted Zuv models with the supplied or stored key and preserves protocols through storage and the engine bridge', async () => {
     const bridge = fakeBridge();
     const { methods, storage } = setup(bridge);

@@ -13,6 +13,9 @@
 | `routerhub-color.svg` | [RouterHub](https://routerhub.si/favicon.svg) |
 | `silkcompute-color.svg` | [Silk Compute](https://silkcompute.com/favicon.svg?v=3) |
 | `venice-color.png` | [Venice AI](https://venice.ai/favicon.png) |
+| `openuncensored-color.svg` | [OpenUncensored](https://openuncensored.com/icon.svg) |
+| `chutes-color.png` | [Chutes](https://chutes.ai/favicon.png) |
+| `nearai-color.svg` | [NEAR AI](https://near.ai/favicon.svg) |
 
 首次引导与 Provider 列表（`components/provider-logo.tsx`）用的其余标志，原样取自 [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) 的 npm 包 `@lobehub/icons-static-svg@1.95.1`（`icons/` 目录），文件内容未改（下面注明的浅色版除外）。许可证 MIT，`Copyright (c) 2023 LobeHub`，署名在仓库根目录的 `NOTICE` 第 9 节。各标志是对应公司的商标，只用来指认服务。
 

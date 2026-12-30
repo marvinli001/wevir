@@ -23,6 +23,7 @@ import {
   DEFAULT_REMOTE_SETTINGS,
   isOutputStyle,
   messageContentIssue,
+  publicModelCatalog,
   resolveProviderModels,
   SyncStatusSchema,
   ZUV_API_PROVIDER_ID,
@@ -85,6 +86,7 @@ import {
   type MemorySource,
   type MemoryStore,
 } from './memory.js';
+import { discoverPublicModels } from './model-catalog.js';
 import { OfficeConversionFailed, type OfficeService } from './office/service.js';
 import { discoverOllamaModels, ollamaOrigin } from './ollama-models.js';
 import type { PluginRegistry } from './plugins.js';
@@ -1379,6 +1381,8 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
               ['providerId'],
               'model discovery requires an OpenAI-compatible provider',
             );
+          const catalog = publicModelCatalog(provider.baseURL ?? '');
+          if (catalog) return { catalog };
           // Snapshot endpoint and credential under the same lock as provider.upsert.
           if (!isZuvApiBaseURL(provider.baseURL ?? '')) ollamaOrigin(provider.baseURL ?? '');
           return {
@@ -1387,10 +1391,13 @@ export function createHostMethods(options: HostMethodsOptions): HostMethods {
             modelId,
           };
         });
+        if (target.catalog) return discoverPublicModels(target.catalog, modelId);
         return isZuvApiBaseURL(target.baseURL)
           ? discoverZuvModels(modelId, fetch, target.apiKey ? { apiKey: target.apiKey } : undefined)
           : discoverOllamaModels(target);
       }
+      const catalog = publicModelCatalog(baseURL ?? '');
+      if (catalog) return discoverPublicModels(catalog, modelId);
       if (isZuvApiBaseURL(baseURL ?? ''))
         return discoverZuvModels(modelId, fetch, apiKey ? { apiKey } : undefined);
       return discoverOllamaModels({ baseURL: baseURL ?? '', apiKey, modelId });

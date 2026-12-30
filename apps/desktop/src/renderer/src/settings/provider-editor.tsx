@@ -17,7 +17,6 @@ import { formatTokens } from '@/layout/rail-model';
 import { platformApi } from '@/platform/platform';
 import { effortLabel } from '@/session/model-picker';
 import { ImageModelsField } from './image-models';
-import { OllamaModels } from './ollama-models';
 import { catalogEntry } from './provider-catalog';
 import {
   ASSUMED_CONTEXT_WINDOW,
@@ -33,6 +32,7 @@ import {
   toUpsertParams,
   validateForm,
 } from './provider-form';
+import { ProviderModelDiscovery } from './provider-model-discovery';
 import { FORM_APIS } from './provider-presets';
 import { VertexFields } from './vertex-fields';
 import { ZuvModels } from './zuv-models';
@@ -255,7 +255,7 @@ export function ProviderEditor({
               aria-invalid={!!urlError}
             />
           </FormField>
-          <OllamaModels client={client} form={form} onChange={update} />
+          <ProviderModelDiscovery client={client} form={form} onChange={update} />
           <ModelsField form={form} errors={errors} onChange={update} />
           {form.api === 'anthropic-messages' && (
             <ThinkingFormatField form={form} onChange={update} />

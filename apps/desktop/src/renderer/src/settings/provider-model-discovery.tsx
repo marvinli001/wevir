@@ -1,5 +1,5 @@
 import { hostSupports, type WevirClient } from '@wevir/client-sdk';
-import type { MethodResult } from '@wevir/protocol';
+import { type MethodResult, publicModelCatalog } from '@wevir/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,8 +13,7 @@ import {
 } from './ollama-model';
 import type { ProviderForm } from './provider-form';
 
-/** Shared by onboarding and settings. No renderer network permissions are needed. */
-export function OllamaModels({
+export function ProviderModelDiscovery({
   client,
   form,
   onChange,
@@ -23,13 +22,16 @@ export function OllamaModels({
   form: ProviderForm;
   onChange: (patch: Partial<ProviderForm>) => void;
 }) {
-  const endpoint = form.kind === 'openai-compatible' ? ollamaEndpoint(form.baseURL) : undefined;
+  const catalog = form.kind === 'openai-compatible' ? publicModelCatalog(form.baseURL) : undefined;
+  const endpoint =
+    form.kind === 'openai-compatible' ? (catalog ?? ollamaEndpoint(form.baseURL)) : undefined;
   const enabled =
     !!endpoint && !!client && hostSupports(client.hello.features, 'provider_model_discovery');
   const [result, setResult] = useState<MethodResult<'provider.discoverModels'>>();
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
-  const { id, baseURL, savedBaseURL, apiKey, editing } = form;
+  const { id, baseURL, savedBaseURL, editing } = form;
+  const apiKey = catalog ? '' : form.apiKey;
   const refresh = useCallback(async () => {
     if (!client || !enabled) return;
     const current = ++generation.current;
@@ -37,7 +39,9 @@ export function OllamaModels({
     try {
       const found = await client.request(
         'provider.discoverModels',
-        discoveryParams({ id, baseURL, savedBaseURL, apiKey, editing }),
+        catalog
+          ? { baseURL: baseURL.trim() }
+          : discoveryParams({ id, baseURL, savedBaseURL, apiKey, editing }),
       );
       if (current === generation.current) setResult(found);
     } catch {
@@ -45,7 +49,7 @@ export function OllamaModels({
     } finally {
       if (current === generation.current) setLoading(false);
     }
-  }, [client, enabled, id, baseURL, savedBaseURL, apiKey, editing]);
+  }, [client, enabled, catalog, id, baseURL, savedBaseURL, apiKey, editing]);
   useEffect(() => {
     setResult(undefined);
     setLoading(false);
@@ -58,9 +62,12 @@ export function OllamaModels({
   return (
     <fieldset
       className="space-y-2 rounded-lg border border-border px-3.5 py-3"
-      data-ollama-discovery
+      data-ollama-discovery={catalog ? undefined : true}
+      data-model-catalog={catalog}
     >
-      <legend className="px-1 text-sm font-medium">{t('provider.ollama.models')}</legend>
+      <legend className="px-1 text-sm font-medium">
+        {catalog ? t(`provider.catalog.${catalog}`) : t('provider.ollama.models')}
+      </legend>
       {!enabled ? (
         <p className="text-sm text-muted-foreground">{t('provider.ollama.upgradeHost')}</p>
       ) : (
@@ -76,7 +83,7 @@ export function OllamaModels({
           </Button>
           {result && !result.ok && (
             <p role="status" className="text-sm text-muted-foreground">
-              {result.reason === 'missing_key' || result.reason === 'auth'
+              {!catalog && (result.reason === 'missing_key' || result.reason === 'auth')
                 ? t('provider.ollama.keyRequired')
                 : t('provider.ollama.failed')}
             </p>
@@ -87,7 +94,7 @@ export function OllamaModels({
           {result?.ok && (
             <div className="max-h-64 space-y-2 overflow-y-auto">
               {result.models.map((entry) => {
-                const low = lowOllamaContext(entry);
+                const low = catalog ? undefined : lowOllamaContext(entry);
                 const incapable =
                   entry.capabilities !== undefined && !entry.capabilities.includes('tools');
                 return (

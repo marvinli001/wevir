@@ -14,6 +14,7 @@ import {
 import { MessagesStreamTranslator } from './messages/response.js';
 import { applyOpenferenceResponsesParameters } from './openference.js';
 import { isZuvApiHost, providerForModel, routeOf, toolSearchMode } from './providers.js';
+import { applyPublicResponsesParameters } from './public-models.js';
 import { applyRouterHubResponsesParameters } from './routerhub.js';
 import { applySilkComputeResponsesParameters } from './silkcompute.js';
 import { SseParser, sseEvent } from './sse.js';
@@ -78,6 +79,7 @@ export function prepareUpstream(
     body = applyRouterHubResponsesParameters(body, provider);
     body = applySilkComputeResponsesParameters(body, provider);
     body = applyVeniceResponsesParameters(body, provider);
+    body = applyPublicResponsesParameters(body, provider);
   }
   // Codex 的工具搜索：上游不认 `tool_search` 时先翻译成普通函数（三种协议共用），响应最后再还原。
   const search = toolSearchMode(provider) === 'native' ? undefined : dispatchToolSearch(body);

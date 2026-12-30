@@ -2,6 +2,7 @@
 // 协议、模型的初始值已填好；尖括号中的占位必须替换。地址与模型 ID 以官方文档为准，改了文档这里一起改。
 
 import type { ProviderApi, ProviderCompat, ProviderModel } from '@wevir/protocol';
+import { PUBLIC_MODEL_BASE_URLS, publicProviderModel } from '@wevir/protocol';
 import type { PlainMessageKey } from '@/i18n';
 
 /** `deepseek-official` 的路由名与 Profile ID 固定（providers.md §2.1）。 */
@@ -911,6 +912,109 @@ export const OPENAI_PRESETS: readonly OpenAIPreset[] = [
     defaultModelId: 'deepseek-v4-1-flash-1214-unrestricted',
     compat: { maxTokensField: 'max_completion_tokens' },
     docsURL: 'https://docs.venice.ai/guides/integrations/codex-cli',
+  },
+  {
+    id: 'openuncensored',
+    name: 'provider.catalog.openuncensored',
+    api: 'openai-completions',
+    baseURL: PUBLIC_MODEL_BASE_URLS.openuncensored,
+    models: [
+      { id: 'deepseek-v4.1-flash-1214-uncensored', contextWindow: 1000000, supportsImages: true },
+      {
+        id: 'deepseek-v4.1-flash-1214-uncensored-thinking',
+        contextWindow: 1000000,
+        supportsImages: true,
+      },
+      { id: 'deepseek-rsi', contextWindow: 1000000, supportsImages: true },
+      { id: 'kimi-k3.1-pro-uncensored', contextWindow: 1000000, supportsImages: true },
+      { id: 'glm-5.3-flash-uncensored', contextWindow: 1000000 },
+      { id: 'inkling-2-small-uncensored', contextWindow: 262144, supportsImages: true },
+    ].map((model) => publicProviderModel('openuncensored', model)),
+    defaultModelId: 'deepseek-v4.1-flash-1214-uncensored',
+    docsURL: 'https://openuncensored.com/docs',
+  },
+  {
+    id: 'chutes',
+    name: 'provider.catalog.chutes',
+    api: 'openai-completions',
+    baseURL: PUBLIC_MODEL_BASE_URLS.chutes,
+    models: [
+      {
+        id: 'deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE',
+        contextWindow: 1048576,
+        maxTokens: 393216,
+        supportsImages: true,
+      },
+      {
+        id: 'dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-TEE',
+        contextWindow: 1048576,
+        maxTokens: 393216,
+        supportsImages: true,
+      },
+      {
+        id: 'moonshotai/Kimi-K3.1-Pro-TEE',
+        contextWindow: 1048576,
+        maxTokens: 65535,
+        supportsImages: true,
+      },
+      { id: 'zai-org/GLM-5.3', contextWindow: 1048576, maxTokens: 131072 },
+      { id: 'zai-org/GLM-5.2-TEE', contextWindow: 1048576, maxTokens: 65535 },
+      {
+        id: 'Qwen/Qwen4-35B-A3B-TEE',
+        contextWindow: 1048576,
+        maxTokens: 65536,
+        supportsImages: true,
+      },
+      { id: 'Qwen/Qwen3.8-27B-TEE', contextWindow: 262144, maxTokens: 65536, supportsImages: true },
+      { id: 'Qwen/Qwen3-Coder-Next-TEE', contextWindow: 262144, maxTokens: 65536 },
+      { id: 'openai/gpt-oss-120b-TEE', contextWindow: 131072, maxTokens: 65536 },
+    ].map((model) => publicProviderModel('chutes', model)),
+    defaultModelId: 'deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE',
+    docsURL: 'https://chutes.ai/docs/getting-started/first-api-request/',
+  },
+  {
+    id: 'nearai',
+    name: 'provider.catalog.nearai',
+    api: 'openai-completions',
+    baseURL: PUBLIC_MODEL_BASE_URLS.nearai,
+    models: [
+      {
+        id: 'z-ai/glm-5.3-flash',
+        contextWindow: 1048576,
+        maxTokens: 1048576,
+        supportsImages: true,
+      },
+      { id: 'Qwen/Qwen3.8-27B', contextWindow: 262144, maxTokens: 65536, supportsImages: true },
+      { id: 'Qwen/Qwen3.6-35B-A3B-FP8', contextWindow: 262144, maxTokens: 8192 },
+      {
+        id: 'deepseek-ai/DeepSeek-V4.1-Flash-1214',
+        contextWindow: 1048576,
+        supportsImages: true,
+        capabilities: ['tools', 'reasoning'],
+      },
+      { id: 'moonshotai/kimi-k3.1-pro', contextWindow: 1048576, supportsImages: true },
+      {
+        id: 'anthropic/claude-opus-5-5',
+        contextWindow: 1000000,
+        maxTokens: 128000,
+        supportsImages: true,
+      },
+      {
+        id: 'anthropic/claude-sonnet-5-5',
+        contextWindow: 1000000,
+        maxTokens: 128000,
+        supportsImages: true,
+      },
+      { id: 'openai/gpt-5.6-sol', contextWindow: 1050000, maxTokens: 128000, supportsImages: true },
+      {
+        id: 'openai/gpt-5.6-luna',
+        contextWindow: 1050000,
+        maxTokens: 128000,
+        supportsImages: true,
+      },
+    ].map((model) => publicProviderModel('nearai', model)),
+    defaultModelId: 'z-ai/glm-5.3-flash',
+    docsURL: 'https://docs.near.ai/cloud/quickstart',
   },
   {
     // 公开 /api/v1/models（2026-10-25）：四款均声明 tools / tool_choice，力度取各自 supported_efforts；Responses 无状态，

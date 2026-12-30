@@ -6,12 +6,15 @@ import { applyNokeepChatParameters } from '../nokeep.js';
 import { applyOpenferenceChatParameters } from '../openference.js';
 import {
   effectiveCompat,
+  isChutesHost,
   isDeepSeekHost,
   isGeminiHost,
+  isNearAIHost,
   isOpenAIOfficial,
   isOpenferenceHost,
   isVeniceHost,
 } from '../providers.js';
+import { applyPublicChatParameters } from '../public-models.js';
 import { applyRouterHubChatParameters } from '../routerhub.js';
 import { applySilkComputeChatParameters } from '../silkcompute.js';
 import {
@@ -147,8 +150,15 @@ export function toChatRequest(
   const schema = isObject(format) && format.type === 'json_schema' ? format : undefined;
   // DeepSeek 的 Chat 端点不收 json_schema（400 `This response_format type is unavailable now`），只收 json_object：
   // Schema 改写进 instructions，json_object 还要求提示里出现 “json” 字样。Codex 的自动审批审查就靠这个格式。
-  const jsonObject = schema !== undefined && isDeepSeekHost(baseURL);
-  const messages = toChatMessages(jsonObject ? withSchemaInstructions(body, schema) : body, {
+  const features =
+    schema && (isChutesHost(baseURL) || isNearAIHost(baseURL))
+      ? provider.models.find((model) => model.id === body.model)?.capabilities
+      : undefined;
+  const promptSchema =
+    schema !== undefined &&
+    (isDeepSeekHost(baseURL) ||
+      (features !== undefined && !features.includes('structured_outputs')));
+  const messages = toChatMessages(promptSchema ? withSchemaInstructions(body, schema) : body, {
     names,
     dropped,
     mode: compat.systemMessageMode ?? 'inline',
@@ -180,7 +190,10 @@ export function toChatRequest(
   if (typeof body.max_output_tokens === 'number') {
     const field =
       compat.maxTokensField ??
-      (isOpenAIOfficial(baseURL) || isOpenferenceHost(baseURL) || isVeniceHost(baseURL)
+      (isOpenAIOfficial(baseURL) ||
+      isOpenferenceHost(baseURL) ||
+      isVeniceHost(baseURL) ||
+      isNearAIHost(baseURL)
         ? 'max_completion_tokens'
         : 'max_tokens');
     request[field] = body.max_output_tokens;
@@ -190,8 +203,10 @@ export function toChatRequest(
   for (const key of ['temperature', 'top_p'] as const) {
     if (typeof body[key] === 'number') request[key] = body[key];
   }
-  if (jsonObject) request.response_format = { type: 'json_object' };
-  else if (schema !== undefined) {
+  if (promptSchema) {
+    if (!features || features.includes('json_mode'))
+      request.response_format = { type: 'json_object' };
+  } else if (schema !== undefined) {
     request.response_format = {
       type: 'json_schema',
       json_schema: {
@@ -207,6 +222,7 @@ export function toChatRequest(
   applyRouterHubChatParameters(request, body, provider);
   applySilkComputeChatParameters(request, body, provider);
   applyVeniceChatParameters(request, body, provider);
+  applyPublicChatParameters(request, body, provider);
   for (const key of DROPPED_FIELDS) {
     if (body[key] === undefined) continue;
     if ((key === 'parallel_tool_calls' || key === 'prompt_cache_key') && request[key] !== undefined)
