@@ -24,6 +24,7 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -168,10 +169,12 @@ export function WorkGroup({
     for (const entry of shown) listed.current.add(entry.key);
   });
   const long = shown.length > 50 && !pinned;
-  const [start, setStart] = useState<number>();
-  const from = long ? Math.min(start ?? (live ? shown.length - 30 : 0), shown.length - 30) : 0;
+  // undefined 表示贴底。组后面接上正文时保留原来的窗口，只有新打开的历史组从头看。
+  const [start, setStart] = useState<number | undefined>(live ? undefined : 0);
+  const from = long ? Math.min(start ?? shown.length, shown.length - 30) : 0;
   const rows = long ? shown.slice(from, from + 30) : shown;
   const scroll = useRef<HTMLUListElement>(null);
+  const scrollTop = useRef(0);
   const heights = useRef(new Map<string, number>());
   const offsets = [0];
   if (long) {
@@ -181,10 +184,15 @@ export function WorkGroup({
       offsets.push(height);
     }
   }
+  // 收起会卸载列表，重新挂载时滚动位置要和保留下来的渲染窗口一起恢复。
+  useLayoutEffect(() => {
+    if (long && open && scroll.current) scroll.current.scrollTop = scrollTop.current;
+  }, [long, open]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 渲染窗口或条数变化后要重新观察实际挂载的行。
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = scroll.current;
     if (!list || !long || !open) return;
+    if (start === undefined) list.scrollTop = list.scrollHeight;
     const observer = new ResizeObserver((entries) => {
       for (const { target } of entries) {
         const row = target as HTMLElement;
@@ -197,20 +205,20 @@ export function WorkGroup({
     return () => observer.disconnect();
   }, [open, long, from, live, start, shown.length]);
 
+  const find = useEffectEvent((event: Event) => {
+    const list = scroll.current;
+    const i = shown.findIndex((entry) => entry.key === (event as CustomEvent).detail);
+    if (!list || i < 0) return;
+    // 先把窗口和滚动位置一起移到命中行，等正文挂载后再由会话查找精确居中。
+    list.scrollTop = offsets[i] ?? 0;
+    setStart(Math.max(0, i - 12));
+  });
   useEffect(() => {
     if (!long || !open) return;
-    const find = (event: Event) => {
-      const i = shown.findIndex((entry) => entry.key === (event as CustomEvent).detail);
-      if (i >= 0) setStart(Math.max(0, i - 12));
-    };
     const parent = scroll.current?.closest('[data-chat-message]');
     parent?.addEventListener('wevir-find-line', find);
     return () => parent?.removeEventListener('wevir-find-line', find);
-  }, [open, long, shown]);
-  useEffect(() => {
-    const el = scroll.current;
-    if (el && long && live && start === undefined && shown.length) el.scrollTop = el.scrollHeight;
-  }, [live, long, start, shown.length]);
+  }, [open, long]);
   const images = !open
     ? entries.flatMap((item) => (item.type === 'tool' ? (item.images ?? []) : []))
     : [];
@@ -287,22 +295,17 @@ export function WorkGroup({
             long
               ? (e) => {
                   const el = e.currentTarget;
+                  scrollTop.current = el.scrollTop;
                   if (live && el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
                     setStart(undefined);
                   else setStart(Math.max(0, offsets.findLastIndex((y) => y <= el.scrollTop) - 6));
                 }
               : undefined
           }
-          style={
-            long
-              ? {
-                  maxHeight: 'min(40dvh, 360px)',
-                  overflowY: 'auto',
-                }
-              : undefined
-          }
           className={cn(
             'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3 [&>li]:shrink-0',
+            // 两种列表共用节点，退出裁切时 useTailClip 会清掉内联 maxHeight。
+            long && 'max-h-[min(40dvh,360px)] overflow-y-auto',
             clipped &&
               'max-h-36 justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
           )}
