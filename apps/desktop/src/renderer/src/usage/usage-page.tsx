@@ -30,6 +30,7 @@ import { RecordDrawer } from './record-drawer';
 import { UsageChart } from './usage-chart';
 import {
   aggregateCost,
+  aggregateRequests,
   approxNote,
   type CustomRange,
   cacheHitRate,
@@ -175,11 +176,7 @@ export function UsagePage({ client }: { client: WevirClient }) {
               <Hero totals={summary.result.totals} locale={locale} />
               <UsageChart
                 data={summary}
-                metric={
-                  prefs.metric === 'requests' && summary.result.totals.modelRequests === null
-                    ? 'tokens'
-                    : prefs.metric
-                }
+                metric={prefs.metric}
                 onMetric={(metric) => usagePrefs.set((current) => ({ ...current, metric }))}
                 locale={locale}
               />
@@ -416,14 +413,12 @@ const Hero = memo(function Hero({ totals, locale }: { totals: UsageAggregate; lo
   const costTitle =
     totals.unpriced > 0
       ? t('usage.cost.unpriced', { count: totals.unpriced })
-      : cost === undefined
-        ? undefined
-        : new Intl.NumberFormat(locale, {
-            style: 'currency',
-            currency: 'USD',
-            currencyDisplay: 'narrowSymbol',
-            maximumFractionDigits: 6,
-          }).format(cost);
+      : new Intl.NumberFormat(locale, {
+          style: 'currency',
+          currency: 'USD',
+          currencyDisplay: 'narrowSymbol',
+          maximumFractionDigits: 6,
+        }).format(cost);
   const tokenStat = (label: PlainMessageKey, value: number) => (
     <Stat
       label={t(label)}
@@ -455,9 +450,7 @@ const Hero = memo(function Hero({ totals, locale }: { totals: UsageAggregate; lo
           <div>
             <div className="text-sm text-muted-foreground">{t('usage.requests')}</div>
             <div className="mt-1 text-xl font-semibold tabular-nums">
-              {totals.modelRequests === null
-                ? '—'
-                : formatInteger(totals.modelRequests ?? totals.requests, locale)}
+              {formatInteger(aggregateRequests(totals), locale)}
             </div>
           </div>
           <div>
@@ -466,7 +459,7 @@ const Hero = memo(function Hero({ totals, locale }: { totals: UsageAggregate; lo
               className="mt-1 flex items-baseline gap-1.5 text-xl font-semibold tabular-nums"
               title={costTitle}
             >
-              {cost === undefined ? '—' : formatCost(cost, locale)}
+              {formatCost(cost, locale)}
               {totals.unpriced > 0 && (
                 <CircleAlert className="size-3.5 self-center text-muted-foreground" aria-hidden />
               )}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '@/i18n/locales';
 import {
   aggregateCost,
+  aggregateRequests,
   approxNote,
   averageFirstToken,
   bucketEdges,
@@ -425,7 +426,7 @@ describe('重读的节流', () => {
   });
 });
 
-describe('aggregateCost', () => {
+describe('用量汇总', () => {
   const subtotal = {
     requests: 2,
     unpriced: 1,
@@ -439,9 +440,17 @@ describe('aggregateCost', () => {
       firstTokenMs: 0,
     },
   };
-  it('uses the complete estimate and distinguishes an incomplete total from a true zero', () => {
-    expect(aggregateCost({ ...subtotal, missingUsage: 1 })).toBeUndefined();
-    expect(aggregateCost({ ...subtotal, missingUsage: 0 })).toBeUndefined();
+  it('请求数保留已知值，只有旧 Host 省略字段时才使用记录数', () => {
+    expect(aggregateRequests({ ...subtotal, modelRequests: 4 })).toBe(4);
+    expect(aggregateRequests({ ...subtotal, modelRequests: 0 })).toBe(0);
+    expect(aggregateRequests({ ...subtotal, modelRequests: null })).toBe(0);
+    expect(aggregateRequests(subtotal)).toBe(2);
+  });
+
+  it('缺用量或价格时显示可估价的小计，全部缺失时显示 0', () => {
+    expect(aggregateCost({ ...subtotal, missingUsage: 1 })).toBe(1);
+    expect(aggregateCost({ ...subtotal, missingUsage: 0 })).toBe(1);
+    expect(aggregateCost({ ...subtotal, unpriced: 2, cost: 0, missingUsage: 0 })).toBe(0);
     expect(aggregateCost({ ...subtotal, missingUsage: 0, unpriced: 0, estimatedCost: 0 })).toBe(0);
     expect(aggregateCost(subtotal)).toBe(1);
   });

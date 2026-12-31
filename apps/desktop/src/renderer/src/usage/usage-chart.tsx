@@ -9,6 +9,7 @@ import { type PlainMessageKey, t } from '@/i18n';
 import { Segmented } from '@/settings/settings-ui';
 import {
   aggregateCost,
+  aggregateRequests,
   bucketLabel,
   bucketTitle,
   CHART_METRICS,
@@ -73,9 +74,7 @@ const TOOLTIP_HALF = 96;
 
 function metricValue(bucket: UsageAggregate, metric: ChartMetric): number {
   if (metric === 'tokens') return totalTokens(bucket.tokens);
-  return metric === 'requests'
-    ? (bucket.modelRequests ?? bucket.requests)
-    : (aggregateCost(bucket) ?? 0);
+  return metric === 'requests' ? aggregateRequests(bucket) : aggregateCost(bucket);
 }
 
 function useWidth<T extends HTMLElement>() {
@@ -131,9 +130,7 @@ export function UsageChart({
           label={t('usage.chart')}
           value={metric}
           onChange={onMetric}
-          options={CHART_METRICS.filter(
-            (value) => value !== 'requests' || data.result.totals.modelRequests !== null,
-          ).map((value) => ({ value, label: t(METRIC_LABEL[value]) }))}
+          options={CHART_METRICS.map((value) => ({ value, label: t(METRIC_LABEL[value]) }))}
         />
         {metric === 'tokens' && (
           <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -372,17 +369,13 @@ function BucketValues({
     return (
       <ValueRow
         label={t('usage.requests')}
-        value={formatInteger(bucket.modelRequests ?? bucket.requests, locale)}
+        value={formatInteger(aggregateRequests(bucket), locale)}
       />
     );
   }
-  const cost = aggregateCost(bucket);
   return (
     <>
-      <ValueRow
-        label={t('usage.cost')}
-        value={cost === undefined ? '—' : formatCost(cost, locale)}
-      />
+      <ValueRow label={t('usage.cost')} value={formatCost(aggregateCost(bucket), locale)} />
       {bucket.unpriced > 0 && (
         <p className="mt-1 text-muted-foreground">
           {t('usage.cost.unpriced', { count: bucket.unpriced })}

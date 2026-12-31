@@ -172,7 +172,7 @@ describe('UsageService', () => {
     );
   });
 
-  it('只提供完整金额，并区分价格缺失和订阅 API 价估算', async () => {
+  it('缺价时保留已知成本小计，省略完整估算', async () => {
     const { service } = await setup();
     service.record(claude, event());
     const priced = service.summary([0, T0 + 1], undefined).totals;
@@ -183,7 +183,12 @@ describe('UsageService', () => {
     });
     service.record(chatgpt, event({ model: 'unknown-model' }));
     const unpriced = service.summary([0, T0 + 1], undefined).totals;
-    expect(unpriced).toMatchObject({ unpriced: 1, missingUsage: 0 });
+    expect(unpriced).toMatchObject({
+      modelRequests: 2,
+      cost: priced.cost,
+      unpriced: 1,
+      missingUsage: 0,
+    });
     expect(unpriced).not.toHaveProperty('estimatedCost');
   });
 
@@ -242,8 +247,27 @@ describe('UsageService', () => {
     ).toEqual(['exact']);
     expect(service.summary([0, T0 + 1], { precision: 'turn' }).totals).toMatchObject({
       requests: 2,
-      modelRequests: null,
+      modelRequests: 4,
     });
+  });
+
+  it('汇总、分桶和分组分别累计已知请求数和成本，缺失项按 0 计', async () => {
+    const { service, at } = await setup();
+    service.record(claude, event({ granularity: 'turn' }));
+    service.record(chatgpt, event({ model: 'unknown-model' }));
+    at(T0 + HOUR);
+    service.record(claude, event({ requestId: 'next', granularity: 'turn', usageReported: false }));
+
+    const all = service.summary([T0, T0 + HOUR, T0 + 2 * HOUR], undefined);
+    const priced = { modelRequests: 0, cost: expect.closeTo(0.035) };
+    const unpriced = { modelRequests: 1, cost: 0 };
+    expect(all.totals).toMatchObject({ ...priced, modelRequests: 1, requests: 3, unpriced: 2 });
+    expect(all.buckets).toMatchObject([
+      { ...priced, modelRequests: 1 },
+      { modelRequests: 0, cost: 0 },
+    ]);
+    expect(all.byProvider).toMatchObject([priced, unpriced]);
+    expect(all.byModel).toMatchObject([priced, unpriced]);
   });
 
   it('成本：单价是每百万 token，没有缓存价时按输入价', () => {

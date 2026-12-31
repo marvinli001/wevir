@@ -17,6 +17,7 @@ import { useAccounts } from '@/data/workbench-data';
 import { t } from '@/i18n';
 import {
   aggregateCost,
+  aggregateRequests,
   averageFirstToken,
   cacheHitRate,
   formatCost,
@@ -265,9 +266,7 @@ function AggregateTable({
               <tr key={key} className="border-t border-border">
                 <td className={cn(TD, 'max-w-64')}>{name}</td>
                 <td className={cn(TD, NUM)}>
-                  {aggregate.modelRequests === null
-                    ? '—'
-                    : formatInteger(aggregate.modelRequests ?? aggregate.requests, locale)}
+                  {formatInteger(aggregateRequests(aggregate), locale)}
                 </td>
                 <td className={cn(TD, NUM)}>
                   {formatInteger(totalTokens(aggregate.tokens), locale)}
@@ -280,7 +279,7 @@ function AggregateTable({
                       : undefined
                   }
                 >
-                  {costText(aggregateCost(aggregate), locale)}
+                  {formatCost(aggregateCost(aggregate), locale)}
                 </td>
                 <td className={cn(TD, NUM)}>
                   {rate === undefined ? MISSING : formatPercent(rate, locale)}

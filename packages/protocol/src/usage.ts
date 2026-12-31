@@ -177,6 +177,7 @@ export type UsageTiming = z.infer<typeof UsageTimingSchema>;
 
 /** 一组请求的合计。 */
 export const UsageAggregateSchema = z.object({
+  /** 已知模型请求数之和，未报次数的回合按 0 计。旧 Host 可能返回 null 或省略。 */
   modelRequests: z.int().min(0).nullable().optional(),
   requests: z.int().min(0),
   tokens: UsageTokensSchema,

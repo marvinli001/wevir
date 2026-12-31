@@ -377,11 +377,15 @@ export function formatAxis(value: number, locale: string): string {
   return numberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
-export function aggregateCost(aggregate: UsageAggregate): number | undefined {
-  if (aggregate.missingUsage !== undefined) return aggregate.estimatedCost;
-  return aggregate.requests > 0 && aggregate.unpriced === aggregate.requests
-    ? undefined
-    : aggregate.cost;
+export function aggregateRequests(aggregate: UsageAggregate): number {
+  // 仅在旧 Host 没有该字段时沿用记录数，显式的 null 不能把回合当成请求。
+  return aggregate.modelRequests === undefined
+    ? aggregate.requests
+    : (aggregate.modelRequests ?? 0);
+}
+
+export function aggregateCost(aggregate: UsageAggregate): number {
+  return aggregate.estimatedCost ?? aggregate.cost;
 }
 
 /** 美元成本：1 美元以上两位小数，以下最多四位；比 0.0001 还小（但不是 0）的写“< $0.0001”。 */

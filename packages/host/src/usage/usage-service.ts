@@ -178,7 +178,7 @@ export class UsageService {
       if (selectedModels && !selectedModels.has(row.model)) continue;
       precisions.add(precision);
       if (!matchesPrecision) continue;
-      const requests = precision === 'turn' ? row.modelCalls : 1;
+      const requests = precision === 'turn' ? (row.modelCalls ?? 0) : 1;
       const priced = this.#price(row, baseURLs.get(row.providerId));
       while (bucket < buckets.length - 1 && row.at >= (edges[bucket + 1] as number)) bucket += 1;
       add(totals, row, priced, requests);
@@ -496,12 +496,10 @@ function add(
   target: UsageAggregate,
   row: UsageSummaryRow,
   priced: { cost: UsageCost } | undefined,
-  requests: number | undefined,
+  requests: number,
 ): void {
   target.requests += 1;
-  if (target.modelRequests !== null) {
-    target.modelRequests = requests === undefined ? null : (target.modelRequests ?? 0) + requests;
-  }
+  target.modelRequests = (target.modelRequests ?? 0) + requests;
   if (row.usageReported === false) {
     target.missingUsage = (target.missingUsage ?? 0) + 1;
   } else {
