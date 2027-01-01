@@ -12,6 +12,7 @@ import {
   Folder,
   FolderOpen,
   Library,
+  Pencil,
   Plus,
   Rows3,
   Search,
@@ -19,6 +20,7 @@ import {
   SlidersHorizontal,
   SquarePen,
   Undo2,
+  Ungroup,
 } from 'lucide-react';
 import { type KeyboardEvent, memo, type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
 import { NavLink, useLocation, useNavigate, useParams } from 'react-router';
@@ -78,10 +80,11 @@ import {
   useProjectDragId,
 } from './project-drag';
 import { RoleLabel } from './role-label';
-import { MenuItem, SessionContextMenuItems } from './session-context-menu';
+import { MenuItem, SessionContextMenuItems, ThreadGroupSub } from './session-context-menu';
 import { ExtraActions, Pressure, ReminderList, useHover } from './side-tools';
-import { PAGE_SIZE, type SidebarThread, type ThreadPage } from './sidebar-model';
+import { PAGE_SIZE, type SidebarGroup, type SidebarThread, type ThreadPage } from './sidebar-model';
 import { BatchSettle, SettleCurrent, useSidebarSessions } from './sidebar-sessions';
+import { dissolveThreadGroup, groupRequest, updateThreadGroup } from './sidebar-thread-groups';
 
 const PAGE_ICONS = {
   assistants: Bot,
@@ -523,17 +526,102 @@ function ThreadList({ list }: { list: ThreadPage }) {
   return (
     <MoreList
       list={list}
-      render={(thread) => (
-        <ThreadItem
-          key={thread.session.id}
-          workspaceId={thread.session.workspaceId}
-          thread={thread}
-          open={thread.open}
-          activeId={sessionId}
-          isUnread={(session) => isUnread(seen, session)}
-        />
-      )}
+      render={(thread) =>
+        'group' in thread ? (
+          <ThreadGroupItem key={thread.group.id} item={thread} />
+        ) : (
+          <ThreadItem
+            key={thread.session.id}
+            workspaceId={thread.session.workspaceId}
+            thread={thread}
+            open={thread.open}
+            activeId={sessionId}
+            isUnread={(session) => isUnread(seen, session)}
+          />
+        )
+      }
     />
+  );
+}
+
+function ThreadGroupItem({ item }: { item: SidebarGroup }) {
+  const { group, list, workspace } = item;
+  const listId = `thread-group-${list.id}`;
+  const menu = (
+    <>
+      <MenuItem id="rename-group" icon={<Pencil />} onClick={() => groupRequest.set({ group })}>
+        {t('sidebar.threadGroup.rename')}
+      </MenuItem>
+      <MenuItem
+        id="dissolve-group"
+        icon={<Ungroup />}
+        onClick={() => dissolveThreadGroup(group.id)}
+      >
+        {t('sidebar.threadGroup.dissolve')}
+      </MenuItem>
+    </>
+  );
+  return (
+    <li data-thread-group={group.id}>
+      <div className="group/thread-group relative">
+        <ContextMenu>
+          <ContextMenuTrigger render={<div />}>
+            <button
+              type="button"
+              className={cn(
+                ROW,
+                'h-8 gap-1.5 pr-9 text-sm',
+                group.collapsed && list.active && ROW_ACTIVE,
+              )}
+              aria-expanded={!group.collapsed}
+              aria-controls={listId}
+              onClick={() => updateThreadGroup(group.id, { collapsed: !group.collapsed })}
+            >
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  'size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-expand',
+                  group.collapsed && '-rotate-90',
+                )}
+              />
+              <span className="min-w-0 flex-1 truncate text-left font-medium" title={group.name}>
+                {group.name}
+              </span>
+              {workspace && (
+                <span className="max-w-[40%] truncate text-xs text-muted-foreground">
+                  {workspaceLabel(workspace)}
+                </span>
+              )}
+              <span className="absolute right-3 text-xs text-muted-foreground group-hover/thread-group:invisible group-focus-within/thread-group:invisible">
+                {list.items.length}
+              </span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuContent>{menu}</ContextMenuContent>
+        </ContextMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <IconButton
+                label={t('sidebar.more')}
+                size="icon-sm"
+                className="absolute top-0.5 right-1 text-muted-foreground opacity-0 group-hover/thread-group:opacity-100 group-focus-within/thread-group:opacity-100"
+              >
+                <Ellipsis />
+              </IconButton>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto">
+            {menu}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Collapse open={!group.collapsed} id={listId}>
+        <div className="ml-4 border-l border-foreground/15 pl-1">
+          <ThreadList list={list} />
+        </div>
+      </Collapse>
+    </li>
   );
 }
 
@@ -649,7 +737,7 @@ function MoreList({
   render,
 }: {
   list: ThreadPage;
-  render: (item: SidebarThread) => ReactNode;
+  render: (item: SidebarThread | SidebarGroup) => ReactNode;
 }) {
   const { show } = useSidebarSessions();
   const { items, visible, more, less } = list;
@@ -921,6 +1009,7 @@ const SessionRow = memo(function SessionRow({
             </MenuItem>
           )}
           <ExtraActions session={session} />
+          {!branch && !actions.pinned && !settled && <ThreadGroupSub session={session} />}
           <SessionContextMenuItems cwd={session.cwd} actions={actions} />
         </ContextMenuContent>
       </ContextMenu>

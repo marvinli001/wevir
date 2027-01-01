@@ -1,20 +1,23 @@
 import type { Session, SessionId } from '@wevir/protocol';
-import { MessagesSquare } from 'lucide-react';
+import { ListPlus, MessagesSquare } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
-import { useTranscript } from '@/data/workbench-data';
+import type { TranscriptState } from '@/data/transcript-store';
+import { useTranscript, useTranscriptSelector } from '@/data/workbench-data';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { insertQuote } from '@/session/composer';
+import { contextMergePair } from '@/session/context-merge';
+import { ContextMergeDialog } from '@/session/context-merge-dialog';
 import { SessionView } from '@/session/session-view';
 import { sideReturnText } from '@/session/side-session';
+import { PaneHeaderPortal } from '../pane-header';
+import type { PaneContext } from '../pane-registry';
 import type { PaneTab } from '../pane-state';
 
-/**
- * 支线窗格（U23.1，desktop-layout.md §17、desktop-tokens.md §30）：参数里的支线会话的完整会话视图——消息流、审批与提问、
- * 自己的输入框。支线不在左栏的列表里，会话本身经 `session.get` 读一次；状态、标题与消息都跟着它的事件流。
- */
-export function SessionPane({ tab }: { tab: PaneTab }) {
+/** 并排会话与支线共用窗格。支线不在左栏列表里，经 `session.get` 读会话，标题与消息跟随事件流。 */
+export function SessionPane({ tab, context }: { tab: PaneTab; context: PaneContext }) {
   const { client } = useHostConnection();
   const sessionId = tab.params?.sessionId as SessionId | undefined;
   const [session, setSession] = useState<Session>();
@@ -41,10 +44,59 @@ export function SessionPane({ tab }: { tab: PaneTab }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {session.side && session.forkedFrom && <ReturnToMain session={session} />}
+      {!session.side && (
+        <MergeContext key={context.sessionId} session={session} context={context} />
+      )}
       <div className="min-h-0 flex-1">
         <SessionView session={session} variant="pane" />
       </div>
     </div>
+  );
+}
+
+function mergeAccess(state: TranscriptState | undefined) {
+  if (state?.error) return 'mergeContext.unavailable';
+  if (!state?.caughtUp) return 'common.loading';
+  return state.transcript.readOnly ? 'session.readOnlyComposer' : undefined;
+}
+
+function MergeContext({ session, context }: { session: Session; context: PaneContext }) {
+  const { client, view } = useHostConnection();
+  const [open, setOpen] = useState(false);
+  const pair = contextMergePair(session, context);
+  const sourceIssue = useTranscriptSelector(session.id, mergeAccess);
+  const targetIssue = useTranscriptSelector(
+    'target' in pair ? pair.target.id : undefined,
+    mergeAccess,
+  );
+  const disabled =
+    'disabled' in pair
+      ? pair.disabled
+      : view.status !== 'connected' || !client?.can('session.read') || !client.can('session.write')
+        ? 'mergeContext.unavailable'
+        : (sourceIssue ?? targetIssue);
+  const label = t('mergeContext.title');
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+  return (
+    <>
+      <PaneHeaderPortal slot="actions">
+        <IconButton
+          size="icon-xs"
+          tooltipSide="bottom"
+          label={disabled ? `${label} · ${t(disabled)}` : label}
+          data-action="merge-context"
+          disabled={!!disabled}
+          onClick={() => setOpen(true)}
+        >
+          <ListPlus />
+        </IconButton>
+      </PaneHeaderPortal>
+      {open && !disabled && 'target' in pair && (
+        <ContextMergeDialog {...pair} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
 

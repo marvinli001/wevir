@@ -5,9 +5,10 @@ import {
   type SessionId,
   type SessionState,
   type UserImageMimeType,
+  type WorkspaceId,
 } from '@wevir/protocol';
 import { cn } from 'cn';
-import { BookOpen, ChevronDown, Folder, ListChecks, Send, X } from 'lucide-react';
+import { BookOpen, ChevronDown, Folder, ListChecks, MessagesSquare, Send, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   memo,
@@ -31,6 +32,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useWorkbenchSelector } from '@/data/workbench-data';
+import type { WorkbenchData } from '@/data/workbench-model';
 import { toRelativePath } from '@/files/file-path';
 import { type FileScope, useFileSearch, useFilesSupported } from '@/files/files-data';
 import { Beam } from '@/fx/beam';
@@ -69,6 +72,7 @@ import type { ComposerAttachmentPart } from './composer-images';
 import { useComposerInput } from './composer-input';
 import { markdownBreak, markdownSegments } from './composer-markdown';
 import { prepareImage, uploadAttachment, uploadDraft } from './composer-media';
+import { canMentionSession, mentionMatches, mentionReplacement } from './composer-mentions';
 import { ComposerMenu, type MenuEntry, menuOptionId } from './composer-menu';
 import { withDraftPastes } from './composer-pastes';
 import { ComposerPlusMenu } from './composer-plus-menu';
@@ -220,7 +224,7 @@ export function insertMention(draftKey: string, path: string): void {
  * 项目与本地环境，session/environment-bar.tsx）。
  *
  * U33 起照 T3 Code 与 Codex 桌面端：消息开头打 `/` 弹出斜杠命令（`commands`，由所在页面给出，有的带二级菜单），打 `@` 弹出
- * 文件（`fileScope` 的目录里按名字找），上下键选、回车或 Tab 确定、Esc 收起；底栏最左边是“+”菜单（文件和文件夹、提及文件、
+ * 同项目的会话与文件，上下键选、回车或 Tab 确定、Esc 收起；底栏最左边是“+”菜单（文件和文件夹、提及、
  * 命令与页面标为 `plus` 的命令）。
  *
  * 图片与文件可粘贴、拖放或从“+”菜单选择。输入历史、附件和未发出的文字按会话存在 IndexedDB。
@@ -253,6 +257,7 @@ export const Composer = memo(function Composer({
   commands: localCommands,
   allowDraftSkills = false,
   catalogProviderId,
+  workspaceId,
   fileScope,
   acceptImages = false,
   plan,
@@ -286,7 +291,9 @@ export const Composer = memo(function Composer({
   commands?: readonly ComposerCommand[];
   allowDraftSkills?: boolean;
   catalogProviderId?: string;
-  /** @ 提及与“文件和文件夹”的目录（U33）；省略时没有。 */
+  /** 可提及的会话所在的项目，不依赖 Host 的文件能力。 */
+  workspaceId: WorkspaceId | undefined;
+  /** 文件提及与“文件和文件夹”的目录（U33）；省略时没有。 */
   fileScope?: FileScope;
   /** 能带图片（0.28.0，`useAcceptsImages`）：Host 支持、模型收图片。 */
   acceptImages?: boolean;
@@ -391,9 +398,23 @@ export const Composer = memo(function Composer({
   const pendingCursor = useRef<number>(undefined);
   /** 按 Esc 收起的菜单：同一个触发（种类与位置）不再弹出，换了才弹。 */
   const [dismissed, setDismissed] = useState<string>();
-  const [active, setActive] = useState(0);
+  const [activeKey, setActiveKey] = useState<string>();
   const filesSupported = useFilesSupported();
-  const canMention = fileScope !== undefined && filesSupported;
+  const canMentionFiles = fileScope !== undefined && filesSupported;
+  const projectSessions = (data: WorkbenchData) =>
+    workspaceId && client?.can('session.read') && data.status === 'ready'
+      ? data.workspaces.find(
+          (entry) => entry.workspace.id === workspaceId && entry.workspace.kind === undefined,
+        )?.sessions
+      : undefined;
+  const canMentionSessions = useWorkbenchSelector((data) =>
+    projectSessions(data)?.some((session) => canMentionSession(session, sessionId)),
+  );
+  const mentionLabel = canMentionSessions
+    ? t(canMentionFiles ? 'composer.mentionFileOrSession' : 'composer.mentionSession')
+    : canMentionFiles
+      ? t('composer.mentionFile')
+      : undefined;
   const skillToken = detectMentionTrigger(text, cursor, '$');
   const catalog = useComposerCatalog(
     client,
@@ -416,7 +437,7 @@ export const Composer = memo(function Composer({
   );
   const slash =
     commands && commands.length > 0 ? slashMenuState(text, cursor, commands) : undefined;
-  const mention = !slash && canMention ? detectMentionTrigger(text, cursor) : null;
+  const mention = !slash && mentionLabel ? detectMentionTrigger(text, cursor) : null;
   const menuKey = slash
     ? `slash:${slash.level}:${slash.command?.name ?? ''}:${slash.rangeStart}`
     : skill
@@ -435,10 +456,24 @@ export const Composer = memo(function Composer({
   useEffect(() => {
     if (menuKey === undefined) setDismissed(undefined);
   }, [menuKey]);
-  const mentionSearch = useFileSearch(
-    menuOpen && mention ? fileScope : undefined,
-    menuOpen && mention ? mention.query : undefined,
-    { limit: 30 },
+  const mentionQuery = menuOpen ? mention?.query : undefined;
+  const fileSearch = useFileSearch(canMentionFiles ? fileScope : undefined, mentionQuery, {
+    limit: 30,
+  });
+  const sessions = useWorkbenchSelector((data) =>
+    mentionQuery !== undefined ? projectSessions(data) : undefined,
+  );
+  const mentions = useMemo(
+    () =>
+      mentionQuery === undefined
+        ? []
+        : mentionMatches(
+            sessions ?? [],
+            sessionId,
+            mentionQuery,
+            canMentionFiles && !fileSearch.pending ? fileSearch.entries : [],
+          ),
+    [sessions, sessionId, mentionQuery, canMentionFiles, fileSearch.pending, fileSearch.entries],
   );
   const query = slash?.query ?? skill?.query ?? mention?.query ?? '';
 
@@ -484,21 +519,39 @@ export const Composer = memo(function Composer({
         ...(entry.description && { detail: entry.description }),
       }));
     if (mention) {
-      return mentionSearch.entries.map((entry) => {
+      return mentions.map((entry) => {
+        if (entry.kind === 'session') {
+          return {
+            key: `session:${entry.id}`,
+            icon: <MessagesSquare />,
+            label: entry.label,
+            detail: t('pane.kind.session'),
+            hint: entry.id.slice(4).slice(-6),
+            title: `${entry.label} · ${entry.id}`,
+          };
+        }
         const { name, dir } = splitPath(entry.path);
         const Icon = entry.kind === 'directory' ? Folder : fileIcon(entry.path);
-        return { key: entry.path, icon: <Icon />, label: name, detail: dir };
+        return { key: `file:${entry.path}`, icon: <Icon />, label: name, detail: dir };
       });
     }
     return [];
-  }, [slash?.level, slashResults, mention, mentionSearch.entries, skill, skillMatches]);
+  }, [slash?.level, slashResults, mention, mentions, skill, skillMatches]);
 
+  // 会话有新活动时列表会重排，手动高亮跟着同一项走。
+  const active = Math.max(
+    0,
+    entries.findIndex((entry) => entry.key === activeKey),
+  );
+  const setActive = (index: number) => setActiveKey(entries[index]?.key);
   // 换了触发或查询：高亮回到第一项；二级菜单刚打开时停在当前选中的那项（一级里打勾的是开着的开关，如 `/status`，不跳过去）。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只跟着触发与查询。
   useEffect(() => {
-    const checked =
-      query === '' && slash?.level === 'items' ? entries.findIndex((entry) => entry.checked) : -1;
-    setActive(Math.max(0, checked));
+    setActiveKey(
+      query === '' && slash?.level === 'items'
+        ? entries.find((entry) => entry.checked)?.key
+        : undefined,
+    );
   }, [menuKey, query]);
 
   // 菜单替换文字之后放光标。
@@ -613,9 +666,9 @@ export const Composer = memo(function Composer({
       return;
     }
     if (mention) {
-      const entry = mentionSearch.entries[index];
+      const entry = mentions[index];
       if (!entry) return;
-      replaceRange(mention.rangeStart, mention.rangeEnd, `${mentionText(entry.path)} `);
+      replaceRange(mention.rangeStart, mention.rangeEnd, `${mentionReplacement(entry)} `);
     }
   };
 
@@ -651,12 +704,13 @@ export const Composer = memo(function Composer({
     if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (entries.length === 0) return false;
-      setActive((current) => nudge(current, event.key === 'ArrowDown' ? 1 : -1, entries.length));
+      setActive(nudge(active, event.key === 'ArrowDown' ? 1 : -1, entries.length));
       return true;
     }
-    if ((event.key === 'Enter' || event.key === 'Tab') && entries.length > 0) {
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      if (entries.length === 0) return fileSearch.pending;
       if (event.repeat) return true;
-      selectEntry(Math.min(active, entries.length - 1));
+      selectEntry(active);
       return true;
     }
     return false;
@@ -841,14 +895,14 @@ export const Composer = memo(function Composer({
     // 菜单（U33）画在最外层：光束那一层裁掉溢出（overflow: hidden），放在里面会被裁掉。
     // biome-ignore lint/a11y/noStaticElementInteractions: 拖放图片（0.28.0）只是“+”菜单“图片”的快捷方式。
     <div className="relative" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {menuOpen && (entries.length > 0 || slash !== undefined || !mentionSearch.pending) && (
+      {menuOpen && (entries.length > 0 || slash !== undefined || !fileSearch.pending) && (
         <ComposerMenu
           listId={listId}
           label={
             skill
               ? t('rail.context.cat.skills')
-              : mention
-                ? t('composer.mentionFile')
+              : mention && mentionLabel
+                ? mentionLabel
                 : t('composer.commands')
           }
           entries={entries}
@@ -860,7 +914,7 @@ export const Composer = memo(function Composer({
             })}
           empty={
             mention
-              ? t('files.noMatches')
+              ? t(canMentionSessions ? 'search.empty' : 'files.noMatches')
               : (catalog.error ??
                 (catalog.loading
                   ? t('common.loading')
@@ -1030,7 +1084,9 @@ export const Composer = memo(function Composer({
                 <ComposerPlusMenu
                   commands={commands ?? []}
                   disabled={disabled}
-                  canMention={canMention}
+                  {...(mentionLabel && {
+                    mention: { label: mentionLabel, run: () => insertAtCursor('@') },
+                  })}
                   canAttachFiles={input.canAttach}
                   onHistory={input.onHistory}
                   onSkill={catalog.available ? () => insertAtCursor('$') : undefined}
@@ -1039,7 +1095,6 @@ export const Composer = memo(function Composer({
                   onAttachImages={input.onImages}
                   canCommand={(commands?.length ?? 0) > 0 && text.trim() === ''}
                   onAttach={input.onAttach}
-                  onMention={() => insertAtCursor('@')}
                   onCommand={() => replaceRange(0, text.length, '/')}
                   onRun={(command) => runCommand(command)}
                   onClosed={() => window.setTimeout(() => textareaRef.current?.focus(), 0)}

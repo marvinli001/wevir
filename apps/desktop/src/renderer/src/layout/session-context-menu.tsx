@@ -1,14 +1,19 @@
+import type { Session } from '@wevir/protocol';
 import { cn } from 'cn';
 import {
   CalendarClock,
+  Check,
   Copy,
   Eye,
   FolderGit2,
   FolderOpen,
   GitBranch,
+  Layers,
   Pencil,
+  Plus,
   SquareArrowOutUpRight,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { COMPACT_ICON, COMPACT_ITEM } from '@/components/compact-menu';
@@ -21,13 +26,61 @@ import {
   ContextMenuSubTrigger,
 } from '@/components/ui/context-menu';
 import type { SessionActions } from '@/data/session-actions';
+import { useWorkbenchData } from '@/data/workbench-data';
+import { isChats } from '@/data/workbench-model';
 import { openInEditor, useEditors } from '@/files/files-store';
 import { t } from '@/i18n';
 import { IS_MAC } from '@/lib/shortcuts';
 import { type SessionMenuItem, sessionMenuGroups } from './context-menu-model';
+import { groupRequest, moveThread, threadGroups } from './sidebar-thread-groups';
 
 /** 子菜单里的项比一级菜单窄一点。 */
 const SUB_CONTENT = 'min-w-40';
+
+export function ThreadGroupSub({ session }: { session: Session }) {
+  const data = useWorkbenchData();
+  const groups = threadGroups.use().filter((group) => group.workspaceId === session.workspaceId);
+  const workspace =
+    data.status === 'ready' &&
+    data.workspaces.find((entry) => entry.workspace.id === session.workspaceId)?.workspace;
+  if (!workspace || isChats(workspace)) return null;
+  const current = groups.find((group) => group.sessionIds.includes(session.id));
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger className={COMPACT_ITEM} data-menu-item="thread-group">
+        <Layers className={COMPACT_ICON} />
+        {t('sidebar.threadGroup')}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className={cn(SUB_CONTENT, 'max-w-64')}>
+        <MenuItem id="new-group" icon={<Plus />} onClick={() => groupRequest.set({ session })}>
+          {t('sidebar.threadGroup.new')}
+        </MenuItem>
+        {groups.length > 0 && <ContextMenuSeparator />}
+        {groups.map((group) => (
+          <ContextMenuItem
+            key={group.id}
+            className={COMPACT_ITEM}
+            disabled={group === current}
+            onClick={() => moveThread(session, { id: group.id })}
+          >
+            <span className="min-w-0 flex-1 truncate" title={group.name}>
+              {group.name}
+            </span>
+            {group === current && <Check className={COMPACT_ICON} />}
+          </ContextMenuItem>
+        ))}
+        {current && (
+          <>
+            <ContextMenuSeparator />
+            <MenuItem id="leave-group" icon={<X />} onClick={() => moveThread(session)}>
+              {t('sidebar.threadGroup.leave')}
+            </MenuItem>
+          </>
+        )}
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  );
+}
 
 /**
  * 会话行右键菜单的内容（Codex 桌面端的版式：组之间一道分隔线，分组与取舍在 context-menu-model.ts）：重命名、置顶、标记为未读 |

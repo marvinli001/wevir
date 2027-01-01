@@ -1332,6 +1332,7 @@ export function SessionView({
             key={session.id}
             draftKey={session.id}
             sessionId={session.id}
+            workspaceId={session.workspaceId}
             catalogProviderId={session.providerId}
             state={sessionState}
             disabled={!client || readOnly !== undefined}
@@ -1718,6 +1719,7 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
             key={workspaceId}
             variant="home"
             draftKey={draftKey}
+            workspaceId={workspaceId}
             state="idle"
             disabled={!client || !choice}
             onStart={startWithPlan}

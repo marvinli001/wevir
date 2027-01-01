@@ -393,7 +393,6 @@ export function AssistantComposer({
                   <ComposerPlusMenu
                     commands={[]}
                     disabled={false}
-                    canMention={false}
                     canAttachFiles={input.canAttach}
                     onHistory={input.onHistory}
                     onPaths={input.onPaths}
@@ -401,7 +400,6 @@ export function AssistantComposer({
                     canCommand={false}
                     onAttach={input.onAttach}
                     onAttachImages={input.onImages}
-                    onMention={() => {}}
                     onCommand={() => {}}
                     onRun={() => {}}
                     onClosed={() => window.setTimeout(() => inputRef.current?.focus(), 0)}

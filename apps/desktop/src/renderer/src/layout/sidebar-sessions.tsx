@@ -3,6 +3,7 @@ import type { Session } from '@wevir/protocol';
 import { Check, CheckCheck } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { useDismissedWrapUps } from '@/data/dismissed-wrap-ups';
 import { usePinnedSessions } from '@/data/session-actions';
 import { reviewSessions, sessionReviews } from '@/data/session-review';
@@ -33,6 +35,13 @@ import { router } from '@/routes/router';
 import { layoutPrefs } from './layout-state';
 import { useAwake } from './side-tools';
 import { adjacentSession, sidebarModel } from './sidebar-model';
+import {
+  GROUP_NAME_MAX,
+  groupRequest,
+  moveThread,
+  threadGroups,
+  updateThreadGroup,
+} from './sidebar-thread-groups';
 
 function useSessionList() {
   const data = useAwake();
@@ -52,6 +61,7 @@ function useSessionList() {
     pinnedProjects,
     projectOrder,
     reviews,
+    threadGroups: threadGroups.use(),
     shown,
   });
   const show = (id: string, count: number) => setShown((current) => ({ ...current, [id]: count }));
@@ -120,7 +130,67 @@ const SidebarContext = createContext<ReturnType<typeof useSessionList> | null>(n
 // 停靠、浮层和边缘预览共用展开进度与一份快捷键监听。
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const list = useSessionList();
-  return <SidebarContext value={list}>{children}</SidebarContext>;
+  return (
+    <SidebarContext value={list}>
+      {children}
+      <ThreadGroupDialog />
+    </SidebarContext>
+  );
+}
+
+function ThreadGroupDialog() {
+  const request = groupRequest.use();
+  const groups = threadGroups.use();
+  const group = request && 'group' in request ? request.group : undefined;
+  const [name, setName] = useState('');
+  useLayoutEffect(() => {
+    if (request) setName('group' in request ? request.group.name : '');
+  }, [request]);
+  const workspaceId =
+    request && ('session' in request ? request.session : request.group).workspaceId;
+  const trimmed = name.trim();
+  const duplicate = groups.some(
+    (g) => g.workspaceId === workspaceId && g.id !== group?.id && g.name === trimmed,
+  );
+  const title = t(group ? 'sidebar.threadGroup.rename' : 'sidebar.threadGroup.new');
+  const close = () => groupRequest.set(undefined);
+  return (
+    <Dialog open={!!request} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!request || !trimmed || duplicate) return;
+            if ('group' in request) updateThreadGroup(request.group.id, { name: trimmed });
+            else moveThread(request.session, { name: trimmed });
+            close();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          <Input
+            autoFocus
+            aria-label={title}
+            value={name}
+            maxLength={GROUP_NAME_MAX}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setName(event.target.value)}
+          />
+          {duplicate && <ErrorNote>{t('sidebar.threadGroup.duplicate')}</ErrorNote>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={!trimmed || duplicate} data-confirm>
+              {t('session.renameSave')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function useSidebarSessions() {

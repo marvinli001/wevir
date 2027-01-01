@@ -32,6 +32,7 @@ import { useAccounts, useWorkbenchProviders } from '@/data/workbench-data';
 import { phalaErrorPresentation } from '@/host/phala-error';
 import { currentLocale, t } from '@/i18n';
 import { modelLogo } from '@/settings/model-logo';
+import { sessionMentions } from './composer-mentions';
 import { CopyButton } from './copy-button';
 import { EngineNoticeView } from './engine-notice-view';
 import { FindingsCard } from './findings-card';
@@ -253,7 +254,15 @@ function UserBubble({ text }: { text: string }) {
         data-user-message-bubble=""
         data-quotable=""
       >
-        {text}
+        {text.includes('](wevir://session/')
+          ? sessionMentions(text).map((part) =>
+              typeof part === 'string' ? (
+                part
+              ) : (
+                <SessionLink key={part.start} sessionId={part.id} fallback={part.raw} />
+              ),
+            )
+          : text}
       </div>
       {foldable && (
         <button
