@@ -924,18 +924,15 @@ export class TranscriptProjection {
         const { modelId, reasoningEffort, fast } = event.payload;
         const next = { providerId: previous.providerId, modelId, reasoningEffort, fast };
         this.#configuration = next;
-        // 用户自己只改思考强度不在消息流里提示；自动路由（带 reason）改的仍然提示。
-        if (
-          previous.modelId !== modelId ||
-          (previous.fast === true) !== (fast === true) ||
-          (event.payload.reason !== undefined && previous.reasoningEffort !== reasoningEffort)
-        ) {
+        // 手动选择只影响下一回合。额度路由仍要关联原来的错误卡片并保留详情。
+        const routing = this.#routingNotice(event.payload, next);
+        if (routing.reason !== undefined) {
           this.#notice(event, {
             kind: 'configured',
             at: event.ts,
             from: previous,
             to: next,
-            ...this.#routingNotice(event.payload, next),
+            ...routing,
           });
         }
         return;

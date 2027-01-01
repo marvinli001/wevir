@@ -184,23 +184,66 @@ describe('groupTurns / turnStart', () => {
     expect(turnStart(messages, 6)).toBe(5);
   });
 
-  it('只说引擎会话已恢复的系统消息不进消息流', () => {
+  it('开局和恢复的回执保留在事件投影中，不占消息行和未读位置', () => {
     const s = session();
+    const receipt: WevirEventPayload<'session.context'> = {
+      occasion: 'session_start',
+      engineSession: 'new',
+      channel: 'instructions',
+      bytes: 7016,
+      budgetBytes: 8000,
+      hash: '0'.repeat(64),
+      included: [],
+      omitted: [],
+    };
+    s.add('session.context', receipt);
     s.turn();
     s.say(TURN, '好的。');
     s.finish(TURN, 'completed');
+    const after = s.list.length;
     s.add('session.resumed', { engineVersion: 'rust-v0.165.0' });
+    s.add('session.context', { ...receipt, engineSession: 'resumed_frozen' });
     s.turn(TURN2);
+    const sent = s.list.length;
+    s.say(TURN2, '继续。');
     const { messages } = s.project();
-    expect(messages.some((m) => m.role === 'system')).toBe(true);
+    expect(messages.filter((m) => m.role === 'system')).toHaveLength(2);
     expect(groupTurns(messages).map((b) => b.kind)).toEqual(['turn', 'turn']);
+    expect(firstUnreadBlock(messages, after)).toBeUndefined();
+    expect(firstUnreadBlock(messages, sent)).toBe(TURN2);
+    expect(messages[messageIndexForSeq(messages, 1)]?.id).toBe(TURN);
+    expect(messages[messageIndexForSeq(messages, after + 1)]?.id).toBe(TURN2);
   });
 
-  it('回合中途的模型切换提示保留在插话之前，折叠后仍显示', () => {
+  it('异步提问的回答送达后不占插话行，保留前后输出', () => {
+    const s = session();
+    s.turn();
+    s.say(TURN, '提问');
+    s.add('user.steered', {
+      turnId: TURN,
+      pendingId: PENDING,
+      content: [{ type: 'text', text: '选项一' }],
+      sentBy: self,
+      from: { sessionId: SES, kind: 'report', question: { questionId: 'qst_1' } },
+    });
+    s.say(TURN, '继续');
+    const [turn] = groupTurns(s.project().messages);
+    expect(turn).toMatchObject({
+      kind: 'turn',
+      messages: [
+        { role: 'user' },
+        { role: 'assistant', parts: [{ text: '提问' }] },
+        { role: 'assistant', parts: [{ text: '继续' }] },
+      ],
+    });
+  });
+
+  it('运行中开关快速模式和切换模型不打断当前回合，下一回合使用新模型', () => {
     const s = session();
     s.add('session.created', { workspaceId: 'ws_1', cwd: '/w', providerId: 'p', modelId: 'm' });
     s.turn();
     s.run(TURN, 'x1', { kind: 'shell', command: 'ls' });
+    s.add('session.configured', { modelId: 'm', fast: true });
     s.add('session.configured', { modelId: 'other' });
     s.add('user.steered', {
       turnId: TURN,
@@ -230,11 +273,12 @@ describe('groupTurns / turnStart', () => {
     );
     const [turn] = blocks;
     if (turn?.kind !== 'turn') throw new Error('missing turn');
+    expect(turn.engine?.modelId).toBe('m');
+    expect(blocks[1]).toMatchObject({ engine: { modelId: 'other' } });
     const fold = foldTurn(turn.messages, false, false);
     expect(fold.defaultFolded).toBe(true);
     expect(turn.messages.flatMap((message) => foldedParts(message, fold))).toMatchObject([
       { type: 'text', text: '改一下' },
-      { type: 'notice', notice: { kind: 'configured', to: { modelId: 'other' } } },
       { type: 'text', text: '顺便跑测试' },
       { type: 'text', text: '好的。' },
     ]);
@@ -373,14 +417,16 @@ describe('handoffAfterLastTurn（0.25.0）', () => {
     omittedItems: 0,
   });
 
-  it('最后一个回合之后的最早一次接力；之后又有回合时没有', () => {
+  it('手动接力只显示已递交的那次，未发送时仍可追溯额度来源', () => {
     const s = session();
     s.turn();
     s.say(TURN, '一');
     s.finish(TURN, 'failed');
     expect(handoffAfterLastTurn(s.project())).toBeUndefined();
     s.add('session.handoff', handoff('a', 'b'));
-    s.add('session.handoff', handoff('b', 'c'));
+    s.add('session.handoff', { ...handoff('b', 'c'), context: 'first' });
+    s.add('session.handoff', { ...handoff('c', 'd'), context: 'last' });
+    expect(groupTurns(s.project().messages)).toHaveLength(1);
     expect(handoffAfterLastTurn(s.project())).toMatchObject({
       fromProviderId: 'a',
       fromModelId: 'a-m',
@@ -390,6 +436,11 @@ describe('handoffAfterLastTurn（0.25.0）', () => {
     s.say(TURN2, '二');
     s.finish(TURN2, 'completed');
     expect(handoffAfterLastTurn(s.project())).toBeUndefined();
+    expect(groupTurns(s.project().messages)).toMatchObject([
+      { kind: 'turn' },
+      { kind: 'message', message: { parts: [{ notice: { providerId: 'd' } }] } },
+      { kind: 'turn' },
+    ]);
   });
 });
 

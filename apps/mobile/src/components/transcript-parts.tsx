@@ -25,7 +25,6 @@ const LINE_ICONS: Record<LineIcon, IconName> = {
   done: { ios: 'checkmark.circle', android: 'check_circle' },
   failed: { ios: 'xmark.circle', android: 'cancel' },
   info: { ios: 'info.circle', android: 'info' },
-  context: { ios: 'tray.full', android: 'inventory_2' },
 };
 
 const CHEVRON_RIGHT: IconName = { ios: 'chevron.right', android: 'chevron_right' };

@@ -1476,7 +1476,6 @@ export const messages: Messages = {
   'engineError.hint.session_unavailable': 'Reinténtalo más tarde',
   'engineError.hint.unknown': 'Detalles en logs/host.log',
 
-  'notice.resumed': 'Sesión del motor reanudada',
   'notice.readOnly': 'Sesión de solo lectura: {reason}',
   'notice.closed': 'Sesión cerrada',
   'session.engineTrail': 'Fuentes',

@@ -568,7 +568,6 @@ export const ja: Messages = {
   'question.timedOut': 'タイムアウト、推奨の回答を選択',
   'notice.mcpFailed': 'MCP サーバー {server} の起動に失敗',
   'notice.buffering': 'モデルの出力を待機中',
-  'notice.resumed': 'エンジンセッションを再開しました',
   'notice.readOnly': 'セッションは読み取り専用: {reason}',
   'notice.closed': 'セッションは終了しました',
   'notice.movedToWorktree': 'ワークツリーへ移動しました',
@@ -579,7 +578,6 @@ export const ja: Messages = {
   'readOnly.engine_session_incompatible':
     'エンジンのバージョンがこのセッションと互換性がありません',
   'readOnly.engine_session_corrupted': 'エンジンセッションのログが破損しています',
-  'context.receipt.title': '開始時のコンテキスト',
   'subagent.untitled': 'サブエージェント',
   'subagent.marker.started': '{title} を起動',
   'subagent.marker.completed': '{title} が完了',

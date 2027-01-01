@@ -4,9 +4,11 @@
 // 来源提交 ec1313c8f8333292506f05a355bb72d308a455d8；开头说明列出省掉的条目照 9f1e97de60e4757a091898dd112fa282f1ed7611；原生命令照 packages/provider-acp/src/server/adapter.ts
 // bd438fb315ffae6cb42e03d24291983ebe4e75bb；只发 /compact 不算用户指令照 5d530b31062d40515fc6a6fc6c23fe221f037874（#58638），
 // 挤满时保留最后一条文件改动照 4c2519d0d4aa6bcb2bd04cd21ab380a11f2a7ec7（#54975），历史里的斜杠命令加词连接符照 a42329e46c73b29c096d71fecf3b01113ada87c2（#49005）
+// handoffBudget.ts 的用户指令优先照 78d78dc924cd083e0953d2847075b0d6c2bb1c1a、13ac287af8b7cb4aafca8b27510fa65bb480b83b，
+// ContextHandoffDelivery.ts 的 DEL 处理照 8998948892063d3d3e8aaa2213f79f4b71ac5cc9。
 // Copyright (c) 2026 T3 Tools Inc.
 // 修改：从 Wevir 的事件库整理历史（用户消息、助手回答、命令、改动的文件、回合错误、清单、之前的接力），不用 Effect；预算
-// （16 000 字节）、条目的取舍顺序（最近的用户消息、最近的回答、第一条用户消息，再从新到旧）与两种方式照 T3；每条文本照 T3
+// （16 000 字节）、条目的取舍顺序（用户最新和最初的指令优先）与两种方式照 T3；每条文本照 T3
 // 的文档折叠空白、截到 240 字（T3 的代码只在分支合并时截，接力时整条保留），完整的经 `read_session_history` 读；摘要的
 // 措辞与读历史的工具是 Wevir 的。
 //
@@ -57,6 +59,7 @@ export interface HistoryItem {
   text: string;
   /** 只是 `/compact` 的本地压缩命令，不算用户的新指令。 */
   compactionCommand?: true;
+  promptSource?: 'automatic' | 'resume';
 }
 
 const COMPACT_COMMAND = '/compact';
@@ -102,6 +105,10 @@ export function historyItems(
       case 'user.steered': {
         const text = contentText(event.payload.content);
         if (text !== '') {
+          const { from, sentBy } = event.payload;
+          const automatic =
+            sentBy?.clientId === 'wevir-automations' ||
+            (from && !from.question && !from.opinion && from.channel?.kind !== 'relay');
           items.push({
             itemId: id(event),
             seq: event.seq,
@@ -109,6 +116,9 @@ export function historyItems(
             role: 'user',
             kind: 'user_message',
             text,
+            ...(automatic && {
+              promptSource: from?.usageLimit || from?.retry ? 'resume' : 'automatic',
+            }),
             ...(isBareCompactCommand(event.payload.content) && {
               compactionCommand: true as const,
             }),
@@ -247,13 +257,17 @@ export function historyItems(
       }
     }
   }
+  // Claude Code 遇到原始 DEL 可能截断请求。摘要与读历史工具共用这里的文本，不改事件原文。
+  for (const item of items) item.text = item.text.replaceAll('\u007f', '␡');
   return items;
 }
 
 /** 折叠空白、截到 `max` 个字符（T3 的 `compactText`：超出时留前 max-3 个再加 `...`）。按码点算，不切开代理对。 */
 export function compactText(text: string, max = HANDOFF_ITEM_CHARS): string {
   const compacted = text.replace(/\s+/g, ' ').trim();
-  const chars = Array.from(compacted);
+  if (compacted.length <= max) return compacted;
+  // 一个码点至多占两个 UTF-16 码元，只需判定是否存在第 max + 1 个码点。
+  const chars = Array.from(compacted.slice(0, max * 2 + 1));
   if (chars.length <= max) return compacted;
   return `${chars.slice(0, max - 3).join('')}...`;
 }
@@ -327,8 +341,7 @@ export type HandoffAssembly =
 /**
  * 整理交给新引擎的材料（0.59.0 起预览与正式递交共用，纯函数：同样的输入得到逐字节相同的材料）。开头说明之后先放用户标为必须携带的
  * 约束（原样整条），再放用户选入的笔记（整条），它们与开头说明一起先扣预算，放不下时返回 `over_budget`，绝不截短或省掉；剩下的
- * 预算照 T3 的 `selectHistory` 挑历史条目：最近的用户消息、最近的回答、第一条用户消息、然后从新到旧，放不下的整条省掉，挑中的
- * 按原来的先后排。
+ * 预算优先留给用户最新和最初的指令。放不下的整条省掉，挑中的按原来的先后排。
  */
 export function assembleHandoff(input: HandoffInput): HandoffAssembly {
   const { items } = input;
@@ -439,8 +452,14 @@ function assembleSections(
         })),
         select: () => {
           const isInstruction = (item: HistoryItem) =>
-            item.kind === 'user_message' && item.compactionCommand !== true;
+            item.kind === 'user_message' &&
+            !item.compactionCommand &&
+            item.promptSource !== 'resume';
+          const isUserInstruction = (item: HistoryItem) =>
+            isInstruction(item) && item.promptSource !== 'automatic';
           return [
+            items.findLastIndex(isUserInstruction),
+            items.findIndex(isUserInstruction),
             items.findLastIndex(isInstruction),
             items.findLastIndex((item) => item.kind === 'assistant_message'),
             items.findIndex(isInstruction),

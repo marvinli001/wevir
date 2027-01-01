@@ -24,13 +24,7 @@ function sourceLabel(source: ContextSourceRef): string {
   }
 }
 
-export function ContextReceipt({
-  receipt,
-  inline = false,
-}: {
-  receipt: ContextPackReceipt;
-  inline?: boolean;
-}) {
+export function ContextReceipt({ receipt }: { receipt: ContextPackReceipt }) {
   const [open, setOpen] = useState(false);
   const label = t('context.receipt.counts', {
     notes: receipt.included.filter((source) => source.kind === 'memory').length,
@@ -38,7 +32,7 @@ export function ContextReceipt({
     bytes: receipt.bytes,
   });
   return (
-    <div className={inline ? 'inline-flex' : 'my-0.5 flex justify-center'}>
+    <div className="inline-flex">
       <button
         type="button"
         className="outline-none focus-visible:focus-ring flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground hover:bg-muted"

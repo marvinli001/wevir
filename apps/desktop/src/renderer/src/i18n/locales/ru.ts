@@ -1486,7 +1486,6 @@ export const messages: Messages = {
   'engineError.hint.session_unavailable': 'Повторите позже',
   'engineError.hint.unknown': 'Подробности в logs/host.log',
 
-  'notice.resumed': 'Сессия движка восстановлена',
   'notice.readOnly': 'Сессия только для чтения: {reason}',
   'notice.closed': 'Сессия закрыта',
   'session.engineTrail': 'Источники',

@@ -1456,7 +1456,6 @@ export const messages: Messages = {
   'engineError.hint.session_unavailable': 'Retry later',
   'engineError.hint.unknown': 'See logs/host.log',
 
-  'notice.resumed': 'Engine session resumed',
   'notice.readOnly': 'Read-only session: {reason}',
   'notice.closed': 'Session closed',
   'session.engineTrail': 'Sources',

@@ -1410,7 +1410,7 @@ function PlanReadyBanner({ title }: { title: string | null }) {
 }
 
 /**
- * 已有会话的模型与思考力度（U8）：只在会话的 Provider 里换，经 `session.configure`（0.9.0）从下一个回合起生效；Host 不支持
+ * 已有会话的模型与思考力度（U8）：经 `session.configure` 从下一个回合起生效，跨来源按住 Shift 选择可预览接力材料。Host 不支持
  * （没有 `session_configure`）或会话只读、是子会话时只显示。会话的新值经 `session.configured` 回到列表（workbench-store）。
  */
 function SessionModelPicker({
@@ -1425,7 +1425,9 @@ function SessionModelPicker({
   const { client, view } = useHostConnection();
   const providers = useWorkbenchProviders() ?? NO_PROVIDERS;
   const supported =
-    view.status === 'connected' && hostSupports(view.hello.features, 'session_configure');
+    view.status === 'connected' &&
+    hostSupports(view.hello.features, 'session_configure') &&
+    session.parentSessionId === undefined;
   const switchable = useHandoffTargets(session);
   const value: ModelChoice = {
     providerId: session.providerId,
@@ -1466,10 +1468,8 @@ function SessionModelPicker({
         effortShortcuts={effortShortcuts}
         {...(switchable && { switchable })}
         readOnly={!supported || !client || session.readOnly !== undefined}
-        onChange={(next) => {
-          if (previewSupported && next.providerId !== session.providerId) setPending(next);
-          else void configure(next);
-        }}
+        onChange={(next) => void configure(next)}
+        {...(previewSupported && { onPreview: setPending })}
       />
       {pending && (
         <HandoffPreviewDialog

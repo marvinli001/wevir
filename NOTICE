@@ -410,6 +410,8 @@ Antigravity 1.4.5 的会话元信息与回合错误：ab8e488e10d883fa880b0ddcf0
          docs/internals/context-handoffs.md
          （/compact、最后一条文件改动与斜杠命令照 5d530b31062d40515fc6a6fc6c23fe221f037874、
          4c2519d0d4aa6bcb2bd04cd21ab380a11f2a7ec7、a42329e46c73b29c096d71fecf3b01113ada87c2）
+         （用户指令优先和 DEL 处理照 78d78dc924cd083e0953d2847075b0d6c2bb1c1a、
+         13ac287af8b7cb4aafca8b27510fa65bb480b83b、8998948892063d3d3e8aaa2213f79f4b71ac5cc9）
   packages/host/src/app-tools.ts、app-mcp.ts（做法）
       <- apps/server/src/mcp/toolkits/orchestrator/tools.ts
          apps/server/src/mcp/OrchestratorMcpService.ts

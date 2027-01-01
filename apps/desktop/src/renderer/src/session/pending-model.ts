@@ -30,6 +30,8 @@ export function groupPending(pending: readonly PendingMessage[]): PendingGroups 
   for (const message of pending) {
     if (message.status === 'held') groups.held.push(message);
     else if (message.status === 'waiting') {
+      // 选择结果已在原问题显示。暂停时仍要保留上面的“继续发送”入口。
+      if (message.from?.question !== undefined) continue;
       if (message.from !== undefined) groups.notices.push(message);
       else (message.delivery === 'steer' ? groups.steer : groups.queue).push(message);
     }

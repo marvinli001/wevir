@@ -61,6 +61,19 @@ describe('待发区（R11）', () => {
     expect(groups.held.map((p) => p.id.at(-1))).toEqual(['4']);
   });
 
+  it('异步回答等待插话或排队时不画待送达回报，暂停后仍能继续发送', () => {
+    const from = { sessionId: 'ses_X', kind: 'report', question: { questionId: 'qst_1' } } as const;
+    const held = pending(3, { status: 'held', from });
+    const report = pending(4, { from: { sessionId: 'ses_X', kind: 'report' } });
+    const waiting = [pending(1, { delivery: 'steer', from }), pending(2, { from })];
+    expect(groupPending([...waiting, held, report])).toEqual({
+      steer: [],
+      queue: [],
+      held: [held],
+      notices: [report],
+    });
+  });
+
   it('通知的说明：回报、来自会话、进程退出与匹配', () => {
     const base = { sessionId: 'ses_X' } as const;
     expect(noticeLabel({ ...base, kind: 'report' }, '子任务')).toBe('“子任务”的回报');

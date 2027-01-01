@@ -85,6 +85,47 @@ it('keeps the latest decision below the finished reply, includes changed turns, 
 });
 
 describe('手机接力与额度部件', () => {
+  it('忽略开局回执、引擎恢复和未递交的手动接力', () => {
+    const parts = [
+      {
+        type: 'notice',
+        key: 'n:1',
+        notice: {
+          kind: 'context',
+          receipt: {
+            occasion: 'session_start',
+            engineSession: 'new',
+            channel: 'instructions',
+            bytes: 7016,
+            budgetBytes: 8000,
+            hash: '0'.repeat(64),
+            included: [],
+            omitted: [],
+          },
+        },
+      },
+      { type: 'notice', key: 'n:2', notice: { kind: 'resumed' } },
+      {
+        type: 'notice',
+        key: 'n:3',
+        notice: {
+          kind: 'handoff',
+          fromProviderId: 'api',
+          fromModelId: 'n',
+          providerId: 'claude',
+          modelId: 'm',
+          strategy: 'full_thread_summary',
+          resumed: false,
+          items: 1,
+          omittedItems: 0,
+          delivery: { status: 'prepared' },
+        },
+      },
+    ] satisfies ChatPart[];
+    const history = transcript([{ id: 'system', role: 'system', parts, seqRange: [1, 3] }]);
+    expect(sessionItems(history, LABELS)).toEqual([]);
+  });
+
   it('保留接力、模型配置与额度错误，不改成普通错误', () => {
     const parts = [
       {

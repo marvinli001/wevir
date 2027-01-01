@@ -1442,7 +1442,6 @@ export const messages: Messages = {
   'engineError.hint.session_unavailable': '잠시 후 다시 시도',
   'engineError.hint.unknown': '자세한 내용은 logs/host.log 참조',
 
-  'notice.resumed': '엔진 세션 복원됨',
   'notice.readOnly': '읽기 전용 세션: {reason}',
   'notice.closed': '세션 닫힘',
   'session.engineTrail': '소스',

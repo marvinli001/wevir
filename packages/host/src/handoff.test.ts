@@ -291,7 +291,48 @@ describe('assembleHandoff', () => {
     expect(context).not.toContain('read_session_history');
   });
 
-  it('超出预算时先留最近的用户消息、最近的回答与第一条用户消息，再从新到旧，省掉的整条不要', () => {
+  it('预算只够两条时保留最初要求与最新插话，不让长回答、自动输入或继续消息挤掉它们', () => {
+    const input = { ...base, strategy: FULL_THREAD_SUMMARY, historyTool: false } as const;
+    const prompt = (text: string) => ({
+      turnId: 'trn_1',
+      content: [{ type: 'text', text: text.repeat(180) }],
+      sentBy: identity,
+    });
+    const items = historyItems([
+      event('user.message', prompt('甲')),
+      event('user.steered', prompt('乙')),
+      event('assistant.message', { turnId: 'trn_1', text: 'x'.repeat(4000) }),
+      event('user.message', { ...prompt('丙'), from: { kind: 'report', sessionId: SESSION } }),
+      event('user.message', {
+        ...prompt('丁'),
+        sentBy: { ...identity, clientId: 'wevir-automations' },
+      }),
+      event('user.message', {
+        ...prompt('戊'),
+        from: { kind: 'report', sessionId: SESSION, usageLimit: { turnId: 'trn_1' } },
+      }),
+    ]);
+    const budget = material(assembleHandoff({ ...input, items: items.slice(0, 2) })).bytes;
+    const result = material(assembleHandoff({ ...input, items, budget }));
+    expect(result.items).toBe(2);
+    expect(result.context).toContain('甲甲');
+    expect(result.context).toContain('乙乙');
+    expect(result.bytes).toBeLessThanOrEqual(budget);
+  });
+
+  it('读历史和接力材料中的 DEL 显示为符号，事件文本不变', () => {
+    const text = 'before\u007fafter';
+    const payload = { turnId: 'trn_1', text };
+    const items = historyItems([event('assistant.message', payload)]);
+    expect(items[0]?.text).toBe('before␡after');
+    const result = material(
+      assembleHandoff({ ...base, strategy: FULL_THREAD_SUMMARY, items, historyTool: true }),
+    );
+    expect(result.context).toContain('before␡after');
+    expect(payload.text).toBe(text);
+  });
+
+  it('超出预算时先留最近与第一条用户消息、最近的回答和操作，省掉的整条不要', () => {
     const items = [
       item(1, 'user_message', `最早的要求 ${'a'.repeat(200)}`),
       item(2, 'assistant_message', `早的回答 ${'b'.repeat(200)}`),

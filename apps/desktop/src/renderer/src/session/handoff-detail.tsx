@@ -87,7 +87,7 @@ export function HandoffDetailDialog({
             </div>
           ))}
         </dl>
-        {notice.contextPack && <ContextReceipt receipt={notice.contextPack} inline />}
+        {notice.contextPack && <ContextReceipt receipt={notice.contextPack} />}
         {context !== undefined && (
           <div className="grid gap-1.5">
             <div className="flex items-center justify-between">

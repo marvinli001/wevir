@@ -2,13 +2,14 @@
 // 助手正文之间的全部过程收进一行“已处理 2 分 31 秒”，只留最后的回答、错误与插话；回答下面是“N 个文件已更改 +a −d”。
 // 出错、被停止、被中断的回合不自动折叠，那一行写“出错 · 用时”等。工作组（一串思考与工具调用）的分组在 tool-model.ts。
 
-import type {
-  ChatMessage,
-  ChatPart,
-  SessionNotice,
-  TranscriptEngineSegment,
-  TurnEngine,
-  UserChatMessage,
+import {
+  type ChatMessage,
+  type ChatPart,
+  type SessionNotice,
+  type TranscriptEngineSegment,
+  type TurnEngine,
+  timelineNotice,
+  type UserChatMessage,
 } from '@wevir/client-sdk';
 import type { ProviderProfile, SessionState, TurnId, TurnOutcome } from '@wevir/protocol';
 import { sourceOf } from '@/data/sources';
@@ -33,19 +34,12 @@ export type TranscriptBlock =
   | { kind: 'turn'; key: string; turnId: TurnId; messages: ChatMessage[]; engine?: TurnEngine }
   | { kind: 'message'; key: string; message: ChatMessage };
 
-/**
- * 只说“引擎会话已恢复”的系统消息：恢复是 Host 的常规动作（重启、切回会话都会发生），对用户没有信息量，不进消息流。带着接力
- * 材料回执的恢复照常显示。
- */
-function isPlainResume(message: ChatMessage): boolean {
+function hiddenMessage(message: ChatMessage): boolean {
+  if (message.role === 'user') return message.steered === true && !!message.from?.question;
   return (
+    message.role === 'system' &&
     message.parts.length > 0 &&
-    message.parts.every(
-      (part) =>
-        part.type === 'notice' &&
-        part.notice.kind === 'resumed' &&
-        part.notice.contextPack === undefined,
-    )
+    message.parts.every((part) => part.type === 'notice' && !timelineNotice(part.notice))
   );
 }
 
@@ -57,7 +51,7 @@ export function groupTurns(messages: readonly ChatMessage[]): TranscriptBlock[] 
   const blocks: TranscriptBlock[] = [];
   let current: Extract<TranscriptBlock, { kind: 'turn' }> | undefined;
   for (const message of messages) {
-    if (message.role === 'system' && isPlainResume(message)) continue;
+    if (hiddenMessage(message)) continue;
     if (message.role === 'system') {
       blocks.push({ kind: 'message', key: message.id, message });
     } else if (current?.turnId === message.turnId) {
@@ -191,13 +185,21 @@ export function messageIndexForSeq(
   sourceEvents?: ReadonlyMap<number, string>,
 ): number {
   const target = sourceEvents?.get(seq);
-  if (target !== undefined) return messages.findIndex((message) => message.id === target);
   // 自动继续会扩展旧额度卡片的范围；精确的消息起点仍属于接力芯片或新消息。
-  const start = messages.findIndex((message) => message.seqRange[0] === seq);
-  if (start !== -1) return start;
+  const start = messages.findIndex((message) =>
+    target === undefined ? message.seqRange[0] === seq : message.id === target,
+  );
+  if (start !== -1) {
+    if (!hiddenMessage(messages[start] as ChatMessage)) return start;
+    const next = messages.findIndex((message, i) => i > start && !hiddenMessage(message));
+    return next === -1 ? messages.findLastIndex((message) => !hiddenMessage(message)) : next;
+  }
+  if (target !== undefined) return -1;
   let before = -1;
   for (let index = 0; index < messages.length; index += 1) {
-    const [first, last] = (messages[index] as ChatMessage).seqRange;
+    const message = messages[index] as ChatMessage;
+    if (hiddenMessage(message)) continue;
+    const [first, last] = message.seqRange;
     if (first <= seq && seq <= last) return index;
     if (first <= seq) before = index;
   }

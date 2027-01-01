@@ -273,62 +273,20 @@ describe('TranscriptProjection：增量与已提交消息（domain-model §6.3�
     });
     expect(live.activeTurn).toBeUndefined();
   });
-  it('模型、档位与速度的变更在时间线留一行，权限变更与重复配置不留行', () => {
-    const { list, add } = events();
+  it('发送前多次换模型只采用最后的配置，回放不产生切换消息', () => {
+    const { list, add, turn } = events();
     add('session.configured', { modelId: 'deepseek-chat', permissionMode: 'full_access' });
+    add('session.configured', { modelId: 'deepseek-v4-pro', reasoningEffort: 'high', fast: true });
+    add('session.configured', { modelId: 'deepseek-chat', fast: false });
     expect(projectTranscript(list).messages).toEqual([]);
-    const changed = add('session.configured', {
-      modelId: 'deepseek-v4-pro',
-      reasoningEffort: 'high',
-      fast: true,
+    turn();
+    expect(projectTranscript(list).messages[0]).toMatchObject({
+      role: 'user',
+      engine: { providerId: 'deepseek-official', modelId: 'deepseek-chat' },
     });
-    add('session.configured', {
-      modelId: 'deepseek-v4-pro',
-      reasoningEffort: 'high',
-      fast: true,
-      permissionMode: 'on_request',
-    });
-    add('session.configured', { modelId: 'deepseek-v4-pro' });
-    add('session.configured', { modelId: 'deepseek-v4-pro', fast: false });
-    const transcript = projectTranscript(list);
-    expect(transcript.messages).toHaveLength(2);
-    expect(transcript.messages[0]).toMatchObject({
-      role: 'system',
-      id: `system:${changed.seq}`,
-      parts: [
-        {
-          type: 'notice',
-          notice: {
-            kind: 'configured',
-            from: { providerId: 'deepseek-official', modelId: 'deepseek-chat' },
-            to: {
-              providerId: 'deepseek-official',
-              modelId: 'deepseek-v4-pro',
-              reasoningEffort: 'high',
-              fast: true,
-            },
-          },
-        },
-      ],
-    });
-    expect(transcript.messages[1]?.parts).toMatchObject([
-      {
-        notice: {
-          kind: 'configured',
-          from: { reasoningEffort: 'high', fast: true },
-          to: { reasoningEffort: undefined, fast: undefined },
-        },
-      },
-    ]);
-    const projection = new TranscriptProjection();
-    for (const event of list) projection.apply(event);
-    expect(projection.snapshot()).toEqual(transcript);
-    projection.reset();
-    for (const event of list) projection.apply(event);
-    expect(projection.snapshot()).toEqual(transcript);
   });
 
-  it('回合中的速度切换留在后续输出与插话之前，空闲时仍独立显示', () => {
+  it('运行中和空闲时开关快速模式都不拆分输出、不插入提示，重放一致', () => {
     const { list, add, turn } = events();
     turn();
     add('assistant.message', { turnId: TURN, messageId: 'before', text: '切换前', replaces: [] });
@@ -337,12 +295,7 @@ describe('TranscriptProjection：增量与已提交消息（domain-model §6.3�
     const before = projection.snapshot();
     for (const fast of [true, false, true]) {
       projection.apply(add('session.configured', { modelId: 'deepseek-chat', fast }));
-      const live = projection.snapshot();
-      expect(live.messages).toHaveLength(2);
-      expect(live.messages[1]?.parts.at(-1)).toMatchObject({
-        type: 'notice',
-        notice: { kind: 'configured', to: { fast } },
-      });
+      expect(projection.snapshot().messages).toBe(before.messages);
     }
     expect(before.messages[1]?.parts).toHaveLength(1);
     projection.apply(
@@ -372,20 +325,13 @@ describe('TranscriptProjection：增量与已提交消息（domain-model §6.3�
       'assistant',
       'user',
       'assistant',
-      'system',
     ]);
     expect(transcript.messages[1]?.parts).toMatchObject([
       { type: 'text', text: '切换前' },
-      { type: 'notice', notice: { to: { fast: true } } },
-      { type: 'notice', notice: { to: { fast: false } } },
-      { type: 'notice', notice: { to: { fast: true } } },
       { type: 'text', text: '切换后' },
     ]);
     expect(transcript.messages[2]?.parts).toMatchObject([{ text: '是卡住了吗？' }]);
     expect(transcript.messages[3]?.parts).toMatchObject([{ text: '没有卡住。' }]);
-    expect(transcript.messages[4]?.parts).toMatchObject([
-      { type: 'notice', notice: { to: { fast: false } } },
-    ]);
     expect(projectTranscript(list)).toEqual(transcript);
     projection.reset();
     for (const event of list) projection.apply(event);
@@ -408,7 +354,13 @@ describe('TranscriptProjection：增量与已提交消息（domain-model §6.3�
     expect(projectTranscript(list).messages).toHaveLength(1);
     add('session.configured', { modelId: 'opus', reasoningEffort: 'low', fast: true });
     expect(projectTranscript(list).messages).toHaveLength(1);
-    add('session.configured', { modelId: 'sonnet', reasoningEffort: 'low', fast: true });
+    add('session.configured', {
+      modelId: 'sonnet',
+      reasoningEffort: 'low',
+      fast: true,
+      reason: 'usage_limit',
+      failover: { originTurnId: TURN, attempt: 1 },
+    });
     expect(projectTranscript(list).messages[1]?.parts).toMatchObject([
       {
         notice: {
@@ -2861,8 +2813,7 @@ describe('重连进度与额度卡片（0.119.0）', () => {
       expect(projection.snapshot()).toEqual(after);
       const manual = add('session.configured', { modelId: 'manual' });
       projection.apply(manual);
-      expect(projection.snapshot().messages.at(-1)?.parts[0]).not.toHaveProperty('notice.skipped');
-      expect(projection.snapshot().messages.at(-1)?.parts[0]).not.toHaveProperty('notice.reason');
+      expect(projection.snapshot().messages).toEqual(after.messages);
     },
   );
 

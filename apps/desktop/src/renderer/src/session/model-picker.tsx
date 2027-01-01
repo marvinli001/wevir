@@ -93,6 +93,7 @@ export function ModelPicker({
   readOnly = false,
   effortShortcuts = false,
   onChange,
+  onPreview,
 }: {
   providers: readonly ProviderProfile[];
   value: ModelChoice;
@@ -102,8 +103,11 @@ export function ModelPicker({
   readOnly?: boolean;
   effortShortcuts?: boolean;
   onChange: (next: ModelChoice) => void;
+  onPreview?: (next: ModelChoice) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [view, setView] = useState<'effort' | 'models'>('effort');
+  const returnToComposer = useRef(false);
   const accounts = useAccounts();
   const provider = providers.find((candidate) => candidate.id === value.providerId);
   const model = provider && modelsOf(provider).find((candidate) => candidate.id === value.modelId);
@@ -119,12 +123,6 @@ export function ModelPicker({
   const source = provider && sourceOf(provider);
   // 同一来源有多个账号时（0.63.0）芯片在标志后面带账号的角标；没设标签时与只有一个账号一样。
   const account = provider && accountOfProvider(provider, accounts);
-  // 列表：能选的 Provider（停用的、订阅没登录的不列，当前用的照列），订阅来源在前（0.19.0，data/sources.ts）。
-  const listed = pickerOrder(
-    providers.filter(
-      (candidate) => candidate.id === value.providerId || isPickable(candidate, accounts),
-    ),
-  );
 
   // 快速模式的闪电在芯片最前面；弹层定位到闪电之后的部分（anchorRef）。芯片都靠右放，开关快速模式时这部分不动，弹层与滑块
   // 也就不跟着芯片变宽而平移。
@@ -171,17 +169,33 @@ export function ModelPicker({
     );
   }
 
-  const choose = (next: ModelChoice) => {
-    onChange(next);
-    setView('effort');
+  const choose = (providerId: string, next: ProviderModel, preview: boolean) => {
+    setOpen(false);
+    const showPreview = preview && onPreview && providerId !== value.providerId;
+    returnToComposer.current = !showPreview;
+    if (providerId === value.providerId && next.id === value.modelId) return;
+    const effort = carryEffort(value.reasoningEffort, next.reasoningEfforts);
+    const choice = {
+      providerId,
+      modelId: next.id,
+      ...(effort !== undefined && { reasoningEffort: effort }),
+      ...(fast && next.supportsFast && { fast: true }),
+    };
+    if (showPreview) onPreview(choice);
+    else onChange(choice);
   };
 
   return (
     <Popover
+      open={open}
+      onOpenChangeComplete={(open) => !open && setView('effort')}
       onOpenChange={(open) => {
-        if (open && anchorRef.current)
-          openingWidth.current = anchorRef.current.getBoundingClientRect().width;
-        if (!open) setView('effort');
+        if (open) {
+          returnToComposer.current = false;
+          if (anchorRef.current)
+            openingWidth.current = anchorRef.current.getBoundingClientRect().width;
+        }
+        setOpen(open);
       }}
     >
       <PopoverTrigger
@@ -208,6 +222,11 @@ export function ModelPicker({
         align="center"
         sideOffset={8}
         anchor={anchorRef}
+        finalFocus={() =>
+          returnToComposer.current
+            ? (anchorRef.current?.closest('[data-composer]')?.querySelector('textarea') ?? true)
+            : true
+        }
         // 按钮靠右，换档时补偿中心点的偏移，避免滑块在指针下移动。
         alignOffset={({ anchor }) => (anchor.width - openingWidth.current) / 2}
         className="w-72 gap-0 p-0"
@@ -263,7 +282,11 @@ export function ModelPicker({
           </div>
         ) : (
           <ModelList
-            providers={listed}
+            providers={pickerOrder(
+              providers.filter(
+                (candidate) => candidate.id === value.providerId || isPickable(candidate, accounts),
+              ),
+            )}
             locked={(candidate) =>
               lockProvider &&
               candidate.id !== value.providerId &&
@@ -271,27 +294,7 @@ export function ModelPicker({
             }
             value={value}
             onBack={() => setView('effort')}
-            onChoose={(providerId, next) => {
-              const effort = carryEffort(value.reasoningEffort, next.reasoningEfforts);
-              choose(
-                next.id === value.modelId && providerId === value.providerId
-                  ? value
-                  : // 换模型时思考力度沿用（新模型没有这一档取最接近的，effort.ts）；开着的快速模式沿用（新模型支持时），否则
-                    // 取新模型的默认，同 Host（0.148.0）。
-                    {
-                      providerId,
-                      modelId: next.id,
-                      ...(effort !== undefined && { reasoningEffort: effort }),
-                      ...(fast &&
-                      supportsFast(
-                        listed.find((candidate) => candidate.id === providerId),
-                        next.id,
-                      )
-                        ? { fast: true }
-                        : {}),
-                    },
-              );
-            }}
+            onChoose={choose}
           />
         )}
       </PopoverContent>
@@ -387,7 +390,7 @@ export function ModelList({
   exhausted?: ReadonlySet<string>;
   value: ModelChoice;
   onBack?: () => void;
-  onChoose: (providerId: string, model: ProviderModel) => void;
+  onChoose: (providerId: string, model: ProviderModel, preview: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   const accounts = useAccounts();
@@ -414,6 +417,28 @@ export function ModelList({
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== 'Escape') return;
+            if (
+              event.nativeEvent.isComposing ||
+              event.keyCode === 229 ||
+              event.repeat ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey
+            ) {
+              event.stopPropagation();
+              return;
+            }
+            // 额度卡片复用列表，选择会直接发送继续消息，须明确点选。
+            if (event.key !== 'Enter' || !needle || !onBack) return;
+            event.preventDefault();
+            const matches = groups.filter(({ provider }) => !isLocked(provider));
+            const [group] = matches;
+            if (matches.length === 1 && group?.models.length === 1 && group.models[0])
+              onChoose(group.provider.id, group.models[0], false);
+          }}
           placeholder={t('model.picker.search')}
           aria-label={t('model.picker.search')}
           className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground"
@@ -452,7 +477,7 @@ export function ModelList({
                         aria-pressed={selected}
                         disabled={locked}
                         data-model-id={model.id}
-                        onClick={() => onChoose(provider.id, model)}
+                        onClick={(event) => onChoose(provider.id, model, event.shiftKey)}
                         className={cn(
                           'h-8 w-full justify-start gap-2 px-2 text-left',
                           selected && 'font-medium',

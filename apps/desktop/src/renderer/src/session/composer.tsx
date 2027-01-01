@@ -808,7 +808,7 @@ export const Composer = memo(function Composer({
       )}
       {/* 底板与内容分两层叠放：光束只包不带内容的底板（底色、描边、阴影），内容叠在上面。光束的动画每一帧都让它包住的子树重算
           样式（fx/beam.tsx），包住整个输入框时文本框、芯片与按钮都跟着算。 */}
-      <div className={cn('group/composer grid w-full', disabled && 'opacity-70')}>
+      <div data-composer className={cn('group/composer grid w-full', disabled && 'opacity-70')}>
         <Beam
           preset={home ? 'focus' : 'composer'}
           active={home ? focused && !disabled : busy && state !== 'awaiting_approval' && !disabled}

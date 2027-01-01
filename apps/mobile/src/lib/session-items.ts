@@ -11,6 +11,7 @@ import {
   type ContinuityNotice,
   reportBody,
   type Transcript,
+  timelineNotice,
 } from '@wevir/client-sdk';
 import type {
   EngineErrorCategory,
@@ -31,7 +32,7 @@ import type {
   UserImagePart,
   WrapUpAction,
 } from '@wevir/protocol';
-import { formatBytes, type MessageKey, t } from '../i18n';
+import { type MessageKey, t } from '../i18n';
 import { type ApprovalContext, approvalView, type BotPost } from './bots';
 import { isBusy } from './session-actions';
 import { failureSummary } from './tool-detail';
@@ -42,15 +43,7 @@ export type ToolState = 'awaiting' | 'running' | 'done' | 'failed' | 'skipped' |
 export type NoticeIcon = 'process' | 'repair' | 'opinion' | 'report' | 'message';
 
 /** 标记行的图标。 */
-export type LineIcon =
-  | 'retry'
-  | 'guardrail'
-  | 'hook'
-  | 'agent'
-  | 'done'
-  | 'failed'
-  | 'info'
-  | 'context';
+export type LineIcon = 'retry' | 'guardrail' | 'hook' | 'agent' | 'done' | 'failed' | 'info';
 
 /** 进行中的回合正在做什么（同桌面端的当前动作）：停止中、等审批、等回答、在跑的工具，都不是时在思考。 */
 export type LiveAction =
@@ -450,7 +443,8 @@ function messageItems(
         );
         break;
       case 'notice': {
-        const notice = part.notice;
+        const notice = timelineNotice(part.notice);
+        if (!notice) break;
         if (notice.kind === 'handoff' || notice.kind === 'configured') {
           out.push({ kind: 'handoff', key: part.key, notice });
         } else out.push(noticeLine(part.key, notice));
@@ -571,7 +565,7 @@ function messageItems(
 /** 会话级提示（恢复、只读、关闭、换目录、开局上下文）：居中的一行。 */
 function noticeLine(
   key: string,
-  notice: Exclude<ChatPartOf<'notice'>['notice'], { kind: 'handoff' | 'configured' }>,
+  notice: Exclude<ReturnType<typeof timelineNotice>, ContinuityNotice | undefined>,
 ): SessionItem {
   switch (notice.kind) {
     case 'engine': {
@@ -611,17 +605,6 @@ function noticeLine(
         ...(detail.rationale && { detail: detail.rationale }),
       };
     }
-    case 'context':
-      return {
-        kind: 'line',
-        key,
-        icon: 'context',
-        text: t('context.receipt.title'),
-        target: formatBytes(notice.receipt.bytes),
-        center: true,
-      };
-    case 'resumed':
-      return { kind: 'line', key, icon: 'info', text: t('notice.resumed'), center: true };
     case 'read_only':
       return {
         kind: 'line',

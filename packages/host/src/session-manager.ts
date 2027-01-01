@@ -3543,7 +3543,13 @@ export class SessionManager {
     const seen = previous?.seenSeq ?? 0;
     const toSeq = this.#snapshot(runtime).session.lastSeq;
     const describe = (provider: string, model: string) => this.#describeModel(provider, model);
-    const items = historyItems(this.#events.readSince(runtime.id, seen), describe);
+    const items = historyItems(
+      this.#events.readTypes(runtime.id, HISTORY_EVENT_TYPES, {
+        afterSeq: seen,
+        omitToolOutput: true,
+      }),
+      describe,
+    );
     const historyTool = features?.historyTool === true && this.#historyDir !== undefined;
     const strategy = seen === 0 ? FULL_THREAD_SUMMARY : DELTA_SINCE_TARGET_LAST_SEEN;
     const covered = { fromSeq: seen + 1, toSeq };

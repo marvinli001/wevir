@@ -494,6 +494,7 @@ export class EventStore {
     sessionId: SessionId,
     types: readonly WevirEventType[],
     options?: {
+      afterSeq?: number;
       turnId?: TurnId;
       omitToolOutput?: boolean;
     },

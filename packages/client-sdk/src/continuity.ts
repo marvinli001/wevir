@@ -5,6 +5,19 @@ export type HandoffNoticeOf = Extract<SessionNotice, { kind: 'handoff' }>;
 export type ConfigurationNoticeOf = Extract<SessionNotice, { kind: 'configured' }>;
 export type ContinuityNotice = HandoffNoticeOf | ConfigurationNoticeOf;
 
+/** 开局回执留在投影里。手动接力只在实际递交后显示，自动路由和移动目录仍可追溯。 */
+export function timelineNotice(notice: SessionNotice) {
+  if (notice.kind === 'context' || notice.kind === 'resumed') return undefined;
+  if (
+    notice.kind === 'handoff' &&
+    !notice.reason &&
+    notice.providerId !== notice.fromProviderId &&
+    notice.delivery.status !== 'delivered'
+  )
+    return undefined;
+  return notice;
+}
+
 export type RoutingReasonKey =
   | 'routing.reason.attempt_limit'
   | 'routing.reason.node_disabled'

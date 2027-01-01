@@ -3,6 +3,7 @@ import {
   type ChatPartOf,
   reportBody,
   type SystemChatMessage,
+  timelineNotice,
   type UserChatMessage,
 } from '@wevir/client-sdk';
 import type { PendingMessage, ProviderProfile, TurnCommand } from '@wevir/protocol';
@@ -31,7 +32,6 @@ import { useAccounts, useWorkbenchProviders } from '@/data/workbench-data';
 import { phalaErrorPresentation } from '@/host/phala-error';
 import { currentLocale, t } from '@/i18n';
 import { modelLogo } from '@/settings/model-logo';
-import { ContextReceipt } from './context-receipt';
 import { CopyButton } from './copy-button';
 import { EngineNoticeView } from './engine-notice-view';
 import { FindingsCard } from './findings-card';
@@ -157,7 +157,15 @@ function PlainUserMessage({ message }: { message: UserChatMessage }) {
       )}
       {/* 悬停时消息下方靠右出现时间、“复制”（U36）、最后一条消息的“编辑”（0.38.0）与插话的“回退”，照 Codex 与 Claude 桌面端。 */}
       {(texts.length > 0 || editable || message.steered) && (
-        <GlideGroup className="flex h-6 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 focus-within:opacity-100">
+        <GlideGroup className="flex h-6 max-w-full items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 focus-within:opacity-100">
+          {message.engine && !message.steered && (
+            <span
+              className="mr-1 max-w-48 truncate text-xs text-muted-foreground"
+              title={message.engine.modelId}
+            >
+              {message.engine.modelId}
+            </span>
+          )}
           <MessageTime ts={message.ts} />
           {text && <CopyButton text={text} className="text-muted-foreground" />}
           {editable && (
@@ -808,28 +816,19 @@ function ErrorPart({ part }: { part: ChatPartOf<'error'> }) {
 }
 
 function NoticePart({ part }: { part: ChatPartOf<'notice'> }) {
-  const { notice } = part;
+  const notice = timelineNotice(part.notice);
+  if (!notice) return null;
   if (notice.kind === 'engine') return <EngineNoticeView detail={notice.detail} />;
-  if (notice.kind === 'context') return <ContextReceipt receipt={notice.receipt} />;
   if (notice.kind === 'handoff' || notice.kind === 'configured')
     return <ModelSwitchNotice notice={notice} />;
-  if (notice.kind === 'resumed' && notice.contextPack)
-    return (
-      <div className="my-0.5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-        <span>{t('notice.resumed')}</span>
-        <ContextReceipt receipt={notice.contextPack} inline />
-      </div>
-    );
   const text =
     notice.kind === 'moved'
       ? [t(notice.to === 'local' ? 'notice.movedToLocal' : 'notice.movedToWorktree'), notice.branch]
           .filter(Boolean)
           .join(' · ')
-      : notice.kind === 'resumed'
-        ? t('notice.resumed')
-        : notice.kind === 'read_only'
-          ? t('notice.readOnly', { reason: t(`readOnly.${notice.reason}`) })
-          : t('notice.closed');
+      : notice.kind === 'read_only'
+        ? t('notice.readOnly', { reason: t(`readOnly.${notice.reason}`) })
+        : t('notice.closed');
   return (
     <p className="my-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
       <Info aria-hidden className="size-3.5" />
@@ -872,11 +871,7 @@ function ModelSwitchNotice({ notice }: { notice: ConfigurationNoticeOf | Handoff
           className="inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1 py-0.5 text-2xs leading-4 text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
           aria-label={hint}
           onClick={() => setOpen(true)}
-          data-testid={
-            notice.kind === 'configured' && !notice.reason
-              ? 'configuration-notice'
-              : 'handoff-notice'
-          }
+          data-testid="handoff-notice"
           data-provider={to.providerId}
           data-delivery={notice.kind === 'handoff' ? notice.delivery.status : undefined}
           data-reason={notice.reason}

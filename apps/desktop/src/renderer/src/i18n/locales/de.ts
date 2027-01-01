@@ -1471,7 +1471,6 @@ export const messages: Messages = {
   'engineError.hint.session_unavailable': 'Später erneut versuchen',
   'engineError.hint.unknown': 'Siehe logs/host.log',
 
-  'notice.resumed': 'Engine-Sitzung wiederhergestellt',
   'notice.readOnly': 'Sitzung schreibgeschützt: {reason}',
   'notice.closed': 'Sitzung geschlossen',
   'session.engineTrail': 'Quellen',

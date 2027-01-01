@@ -76,6 +76,7 @@ describe('按需历史与完整历史的对照', () => {
       replaces: [],
     });
     append('turn.finished', { turnId: 'trn_old', outcome: 'completed', durationMs: 1 });
+    const seen = storage.events.lastSeq(SES);
     append('turn.started', { turnId: TURN });
     append('user.message', { turnId: TURN, content: [{ type: 'text', text: 'Task from user' }] });
     append('user.steered', { turnId: TURN, content: [{ type: 'text', text: 'Correction' }] });
@@ -115,6 +116,14 @@ describe('按需历史与完整历史的对照', () => {
       replaces: [],
     });
     append('turn.finished', { turnId: TURN, outcome: 'completed', durationMs: 10 });
+    const delta = events.readTypes(SES, HISTORY_EVENT_TYPES, {
+      afterSeq: seen,
+      omitToolOutput: true,
+    });
+    expect(historyItems(delta)).toEqual(historyItems(events.readSince(SES, seen)));
+    expect(delta.find((event) => event.type === 'tool.finished')?.payload).not.toHaveProperty(
+      'output',
+    );
     for (const type of ['turn.undone', 'turn.redone', 'turn.rewound'] as const) {
       append(type, { turnId: TURN });
       compare();
