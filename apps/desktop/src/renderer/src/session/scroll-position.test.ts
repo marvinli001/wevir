@@ -7,7 +7,7 @@ function surface(top: number, blocks: { id: string; top: number; height: number 
     getBoundingClientRect: () => ({ top: 40 }),
   } as HTMLElement;
   const content = {
-    dataset: { renderStart: 'first-message' },
+    dataset: { renderStart: 'first-message', renderEnd: 'last-message' },
     querySelectorAll: () =>
       blocks.map((block) => ({
         dataset: { messageId: block.id },
@@ -31,6 +31,7 @@ describe('session reading position', () => {
     expect(captureScrollPosition(container, content)).toEqual({
       top: 350,
       start: 'first-message',
+      end: 'last-message',
       anchor: { id: 'reading', offset: -50 },
     });
   });

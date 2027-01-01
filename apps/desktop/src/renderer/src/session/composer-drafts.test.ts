@@ -46,6 +46,20 @@ describe('session composer drafts', () => {
       }),
     ).toBeDefined();
   });
+  it('releases the exact draft synchronously and keeps a newer dispatch, even with identical text', async () => {
+    const source = draftFor('continuous');
+    await source.loaded;
+    const sent = { text: 'first', attachments: [pdf], pastes: [paste] };
+    source.edit(() => sent);
+    const released = source.release(sent);
+    expect(source.get().draft).toEqual(blank);
+    source.edit(() => ({ ...sent }));
+    source.release(sent);
+    expect(source.get().draft).not.toBe(released);
+    expect(source.get().draft).toEqual(sent);
+    await draftFor('ses_later').history.append(sent);
+    expect(source.get().draft).toEqual(sent);
+  });
   it('records the first input in the created session and keeps changes typed while sending', async () => {
     const initial = { text: 'review', pastes: [paste], attachments: [pdf] };
     const newSession = draftFor('ses_created');

@@ -24,7 +24,7 @@ import type {
 } from '@wevir/protocol';
 import { cn } from 'cn';
 import { ListChecks, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useBrowserReveal } from '@/browser/browser-store';
 import { useCheckpoints } from '@/changes/changes-data';
@@ -70,7 +70,7 @@ import {
   restoreDraft,
   setDraft,
 } from './composer';
-import { useComposerScope } from './composer-drafts';
+import { type ComposerDraft, useComposerScope } from './composer-drafts';
 import type { ComposerAttachmentPart } from './composer-images';
 import { expandPastes } from './composer-pastes';
 import { ContextMeter } from './context-meter';
@@ -195,6 +195,7 @@ export function SessionView({
     [filesEnabled, panes, session.origin?.kind],
   );
   const transcriptRef = useRef<TranscriptViewHandle>(undefined);
+  const viewRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<string>();
   const [reviewTarget, setReviewTarget] = useState<'commit' | 'custom'>();
   const [fromHistoryOpen, setFromHistoryOpen] = useState(false);
@@ -222,8 +223,16 @@ export function SessionView({
   useBrowserReveal(session.id, variant === 'main' ? panes : undefined);
   // agent attach 了模拟器（0.122.0，`simulator.show`）：同样只在主会话里打开模拟器窗格。
   useSimulatorReveal(session.id, variant === 'main' ? panes : undefined);
-  const sessionState = transcript?.state ?? session.state;
   const readOnly = transcript?.readOnly ?? session.readOnly;
+  const awaitingInput = !!state?.awaitingApproval || !!transcript?.pendingQuestions.length;
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (variant !== 'main' || awaitingInput || document.activeElement !== document.body) return;
+    if (readOnly && !state?.caughtUp) return;
+    const target = readOnly ? '[data-message-scroll]' : '[data-composer] textarea:enabled';
+    view?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+  }, [awaitingInput, variant, readOnly, state?.caughtUp]);
+  const sessionState = transcript?.state ?? session.state;
   const summaryClient =
     view.status === 'connected' &&
     hostSupports(view.hello.features, 'work_group_summaries') &&
@@ -364,14 +373,13 @@ export function SessionView({
           case 'show':
             return goal !== undefined;
           case 'set': {
-            const done = await runGoal(() =>
+            transcriptRef.current?.jumpToLatest('auto');
+            return runGoal(() =>
               client.request('session.setGoal', {
                 sessionId: session.id,
                 objective: goalCommand.objective,
               }),
             );
-            if (done) transcriptRef.current?.jumpToLatest('auto');
-            return done;
           }
           case 'pause':
           case 'resume':
@@ -397,6 +405,7 @@ export function SessionView({
         }
       }
       try {
+        transcriptRef.current?.jumpToLatest('auto');
         // 出错或已关闭的会话先恢复（领域模型 §4.2：send 在这两个状态下回 INVALID_STATE）。
         if (sessionState === 'error' || sessionState === 'closed') {
           await client.request('session.resume', { sessionId: session.id });
@@ -405,7 +414,6 @@ export function SessionView({
         setUnread((previous) =>
           previous.id === session.id ? { id: session.id, after: undefined } : previous,
         );
-        transcriptRef.current?.jumpToLatest('auto');
         return true;
       } catch (error) {
         setNotice(sendError(error));
@@ -1145,7 +1153,7 @@ export function SessionView({
   );
 
   return (
-    <div data-session-view="" className="flex h-full min-h-0 flex-col">
+    <div ref={viewRef} data-session-view="" className="flex h-full min-h-0 flex-col">
       {reviewTarget && client && (
         <ReviewTargetDialog
           target={reviewTarget}
@@ -1335,9 +1343,11 @@ export function SessionView({
               hostSettings.editable && { onBusyDeliveryChange: changeBusyDelivery })}
             onSend={async (text, delivery, images, sendNext) => {
               const sent = await send(text, delivery, images);
-              if (sent && sendNext) void navigate(paths.draft(session.workspaceId));
+              if (sent && sendNext && viewRef.current)
+                void navigate(paths.draft(session.workspaceId));
               return sent;
             }}
+            onBrowse={(direction) => transcriptRef.current?.browse(direction)}
             onStop={stop}
             acceptImages={acceptImages && readOnly === undefined}
             variant={variant === 'main' ? 'session' : 'pane'}
@@ -1585,11 +1595,9 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
   const permissions = usePermissionModes();
   const environment = useActiveEnvironment(workspaceId);
   const worktree = useWorktreeChoice(workspaceId);
-  const {
-    start: send,
-    error,
-    goals,
-  } = useStartSession(
+  const draftKey = newSessionDraftKey(workspaceId);
+  const { start: send, goals } = useStartSession(
+    draftKey,
     workspaceId,
     choice,
     movePanes,
@@ -1615,11 +1623,10 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
   const filesEnabled =
     view.status === 'connected' && hostSupports(view.hello.features, 'workspace_files');
   // 计划模式（0.36.0）：草稿也能选，按选的模型所在的引擎；第一条消息带上它。
-  const draftKey = newSessionDraftKey(workspaceId);
   const plan = usePlanControl(draftKey, providers ?? NO_PROVIDERS, choice?.providerId);
   const startWithPlan = useCallback(
-    async (text: string, images?: readonly ComposerAttachmentPart[], sendNext = false) => {
-      const started = await send(text, undefined, images, plan.mode, sendNext);
+    (input: ComposerDraft | string, sendNext = false) => {
+      const started = send(input, sendNext, plan.mode);
       if (started && sendNext && origin) void navigate(paths.draft(workspaceId), { replace: true });
       if (started && plan.active) plan.set(false);
       return started;
@@ -1671,7 +1678,6 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
       hero={<NewSessionHero current={entry} workspaces={workspaces} onSelect={selectProject} />}
       footer={
         <>
-          {error && <ErrorNote className="mb-2 text-sm">{error}</ErrorNote>}
           {origin && (
             <p
               data-testid="draft-from-history"
@@ -1714,7 +1720,7 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
             draftKey={draftKey}
             state="idle"
             disabled={!client || !choice}
-            onSend={(text, _delivery, images, sendNext) => startWithPlan(text, images, sendNext)}
+            onStart={startWithPlan}
             {...(planCommand && { plan: planCommand })}
             acceptImages={acceptImages}
             leading={

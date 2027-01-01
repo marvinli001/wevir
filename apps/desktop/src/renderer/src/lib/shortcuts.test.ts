@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatShortcut,
   getShortcut,
+  isComposingKey,
   matchesShortcut,
   menuAccelerator,
   SHORTCUTS,
@@ -20,6 +21,14 @@ const key = (
   ctrlKey: modifiers.ctrl === true,
   altKey: modifiers.alt === true,
   shiftKey: modifiers.shift === true,
+});
+
+it('合成期间、选词以及合成刚结束的 229 都不交给快捷键', () => {
+  const enter = { keyCode: 13, isComposing: false };
+  expect(isComposingKey(enter, true)).toBe(true);
+  expect(isComposingKey({ ...enter, isComposing: true })).toBe(true);
+  expect(isComposingKey({ ...enter, keyCode: 229 })).toBe(true);
+  expect(isComposingKey(enter)).toBe(false);
 });
 
 describe('matchesShortcut', () => {

@@ -22,7 +22,7 @@ export interface TranscriptState {
 }
 
 /** 同时保留订阅的会话数（当前会话 + 最近切走的几个）。界面上同时显示的更多时，显示着的都留着、只是不再多留没人看的。 */
-const KEEP_ALIVE = 4;
+const KEEP_ALIVE = 10;
 
 /** engine.raw 只在开发模式投影（domain-model §8；T5.3 第 7 条）。 */
 const INCLUDE_RAW = import.meta.env.DEV;

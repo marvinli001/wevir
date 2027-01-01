@@ -61,10 +61,17 @@ afterEach(() => {
 });
 
 describe('TranscriptCache', () => {
-  it('没人看时按最近使用留 4 个', () => {
+  it('十个会话反复切换不重播，只淘汰最久没看的投影', () => {
     const { client, closed } = fakeClient();
     const cache = new TranscriptCache(client);
-    for (let n = 1; n <= 6; n++) cache.get(id(n));
+    const stores = Array.from({ length: 10 }, (_, i) => cache.get(id(i + 1)));
+    for (let round = 0; round < 3; round++) {
+      vi.runOnlyPendingTimers();
+      for (const [index, store] of stores.entries()) expect(cache.get(id(index + 1))).toBe(store);
+    }
+    expect(closed.size).toBe(0);
+    cache.get(id(11));
+    cache.get(id(12));
     vi.runOnlyPendingTimers();
     expect([...closed]).toEqual([id(1), id(2)]);
     cache.dispose();
@@ -74,12 +81,11 @@ describe('TranscriptCache', () => {
     const { client, closed } = fakeClient();
     const cache = new TranscriptCache(client);
     const unsubscribe: (() => void)[] = [];
-    // 五个同时显示（主会话、窗格与卡片里的子会话），再看一个新的。
-    for (let n = 1; n <= 5; n++) unsubscribe.push(cache.get(id(n)).subscribe(() => {}));
-    cache.get(id(6));
+    for (let n = 1; n <= 11; n++) unsubscribe.push(cache.get(id(n)).subscribe(() => {}));
+    cache.get(id(12));
     vi.runOnlyPendingTimers();
     expect(closed.size).toBe(0);
-    // 关掉两个窗格：它们没人看了，最久没用的先换掉，直到回到 4 个。
+    // 关掉两个窗格：它们没人看了，最久没用的先换掉，直到回到 10 个。
     unsubscribe[0]?.();
     unsubscribe[1]?.();
     vi.runOnlyPendingTimers();
@@ -90,10 +96,10 @@ describe('TranscriptCache', () => {
   it('刚取的那个即使还没订阅也不换掉', () => {
     const { client, closed } = fakeClient();
     const cache = new TranscriptCache(client);
-    for (let n = 1; n <= 4; n++) cache.get(id(n)).subscribe(() => {});
-    const latest = cache.get(id(5));
+    for (let n = 1; n <= 10; n++) cache.get(id(n)).subscribe(() => {});
+    const latest = cache.get(id(11));
     vi.runOnlyPendingTimers();
-    expect(closed.has(id(5))).toBe(false);
+    expect(closed.has(id(11))).toBe(false);
     latest.subscribe(() => {});
     cache.dispose();
   });

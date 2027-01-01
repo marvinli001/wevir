@@ -1,9 +1,11 @@
 import type { WevirClient } from '@wevir/client-sdk';
 import type { Session, TerminalId, WorkspaceId } from '@wevir/protocol';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import parallelModels from '@/assets/parallel-models.svg';
 import { ErrorNote } from '@/components/error-note';
+import { IconButton } from '@/components/icon-button';
 import { ProviderLogo } from '@/components/provider-logo';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -18,6 +20,7 @@ import { paths } from '@/routes/paths';
 import { modelLogo } from '@/settings/model-logo';
 import { currentComposerScope } from './composer-drafts';
 import { type ModelChoice, ModelGroupHeader, modelGroups, modelsOf } from './model-picker';
+import type { SessionStarts } from './start-session-model';
 
 export const alternatives = createStore<{ id: WorkspaceId; models: ModelChoice[] } | undefined>(
   undefined,
@@ -143,6 +146,57 @@ export function WorktreeStart({
         })}
       </PopoverContent>
     </Popover>
+  );
+}
+
+export function StartProgress({ focus }: { focus(): void }) {
+  const store = useWorkbenchStore();
+  return store && <LaunchList starts={store.starts} focus={focus} />;
+}
+
+function LaunchList({ starts, focus }: { starts: SessionStarts; focus(): void }) {
+  const jobs = starts.jobs.use();
+  if (!jobs.length) return null;
+  return (
+    <div className="mb-1 max-h-[min(20vh,9rem)] overflow-y-auto px-2 text-xs">
+      {jobs.map(({ id, title, model, failure }) => (
+        <div key={id} className="flex items-center gap-2 py-1" data-start-model={model.modelId}>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate" title={title}>
+              {model.providerId} · {model.modelId} · {title}
+            </span>
+            {failure && <ErrorNote>{failure.reason}</ErrorNote>}
+          </span>
+          {failure ? (
+            <>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  focus();
+                  failure.retry();
+                }}
+              >
+                {t('files.retry')}
+              </Button>
+              <IconButton
+                label={t('common.close')}
+                onClick={() => {
+                  focus();
+                  failure.dismiss();
+                }}
+              >
+                <X />
+              </IconButton>
+            </>
+          ) : (
+            <span role="status" className="text-muted-foreground">
+              {t('terminal.starting')}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

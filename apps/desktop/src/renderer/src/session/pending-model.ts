@@ -6,6 +6,7 @@ import type {
   TurnId,
 } from '@wevir/protocol';
 import { t } from '@/i18n';
+import { IS_MAC } from '@/lib/shortcuts';
 import { isActiveTurn } from './turn-model';
 
 // 回合进行中发消息（R11，domain-model §3.3.2、§4.6）的纯逻辑：待发区的分组、说法与输入框的按键。
@@ -122,6 +123,7 @@ export function composerKeyAction(
     /** 能开关计划模式（0.36.0）。 */
     planToggle?: boolean;
   },
+  mac = IS_MAC,
 ): ComposerKeyAction {
   if (key.composing) return 'none';
   if (
@@ -134,9 +136,10 @@ export function composerKeyAction(
   ) {
     return 'toggle-plan';
   }
-  if (key.key === 'Enter' && !key.shiftKey) {
-    if (context.sendShortcut !== 'mod-enter') return 'send';
-    return key.metaKey || key.ctrlKey ? 'send' : 'none';
+  if (key.key === 'Enter' && !key.shiftKey && !key.altKey) {
+    const mod = mac ? key.metaKey && !key.ctrlKey : key.ctrlKey && !key.metaKey;
+    if (mod || (context.sendShortcut !== 'mod-enter' && !key.ctrlKey && !key.metaKey))
+      return 'send';
   }
   const plain = !key.shiftKey && !key.altKey && !key.ctrlKey && !key.metaKey;
   if (key.key === 'Tab' && plain && context.busy && context.pendingEnabled && context.hasText) {

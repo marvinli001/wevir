@@ -1,9 +1,8 @@
 import { hostSupports } from '@wevir/client-sdk';
-import type { PendingDelivery, Session, SessionId } from '@wevir/protocol';
+import type { Session, WorkspaceId } from '@wevir/protocol';
 import { Plus } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Link, Navigate, useLocation, useOutletContext } from 'react-router';
-import { ErrorNote } from '@/components/error-note';
 import { useWorkbenchData } from '@/data/workbench-data';
 import type { WorkspaceEntry } from '@/data/workbench-model';
 import { useWorkspaceManagement } from '@/data/workspace-actions';
@@ -18,8 +17,7 @@ import { needsWelcome } from '@/onboarding/welcome-model';
 import { useChatsSupported } from '@/projects/chats';
 import { openCreateProject } from '@/projects/create-project';
 import { Composer } from '@/session/composer';
-import { draftFor, finishComposerSend } from '@/session/composer-drafts';
-import type { ComposerAttachmentPart } from '@/session/composer-images';
+import type { ComposerDraft } from '@/session/composer-drafts';
 import { EnvironmentBar } from '@/session/environment-bar';
 import { engineFeaturesOf } from '@/session/handoff-model';
 import { useAcceptsImages } from '@/session/image-attachments';
@@ -91,7 +89,8 @@ function Home({
     },
     [workspaceId],
   );
-  const { start, error, goals, ready } = useStartSession(
+  const { start, goals, ready } = useStartSession(
+    HOME_DRAFT,
     workspace?.id,
     choice,
     movePanes,
@@ -111,26 +110,19 @@ function Home({
   );
 
   // 没选项目：Host 能建对话时就建对话（0.39.0）；否则先建项目（维护者 2026-10-14 定），建好后在它里面接着发。
-  const send = async (
-    text: string,
-    _delivery?: PendingDelivery,
-    images?: readonly ComposerAttachmentPart[],
-    sendNext = false,
-  ): Promise<SessionId | false> => {
-    const mode = plan.mode;
-    const done = (started: SessionId | false) => {
+  const send = (input: ComposerDraft | string, sendNext = false) => {
+    const dispatch = (target?: WorkspaceId) => {
+      const started = start(input, sendNext, plan.mode, target);
       if (started && plan.active) plan.set(false);
       return started;
     };
-    if (workspace || chats) return done(await start(text, undefined, images, mode, sendNext));
-    if (!manage.create) return false;
-    const sentDraft = draftFor(HOME_DRAFT).get().draft;
-    openCreateProject({
-      onCreated: async (created) => {
-        const id = done(await start(text, created.id, images, mode, sendNext));
-        if (id) await finishComposerSend(HOME_DRAFT, sentDraft, id);
-      },
-    });
+    if (workspace || chats) return dispatch();
+    if (manage.create)
+      openCreateProject({
+        onCreated: (created) => {
+          dispatch(created.id);
+        },
+      });
     return false;
   };
   const acceptImages = useAcceptsImages(choice);
@@ -174,7 +166,6 @@ function Home({
       hero={<NewSessionHero current={entry} workspaces={workspaces} onSelect={rememberWorkspace} />}
       footer={
         <>
-          {error && <ErrorNote className="mb-2 px-3 text-sm">{error}</ErrorNote>}
           <NewSessionQuota providers={providers} choice={choice} choose={choose} />
           <Composer
             variant="home"
@@ -216,7 +207,7 @@ function Home({
                 />
               )
             }
-            onSend={send}
+            onStart={send}
             onStop={() => {}}
             autoFocus
             allowDraftSkills={

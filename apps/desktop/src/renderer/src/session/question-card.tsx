@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
-import { IS_MAC } from '@/lib/shortcuts';
+import { IS_MAC, isComposingKey } from '@/lib/shortcuts';
 import { formatDuration } from './format';
 import { Kbd } from './kbd';
 
@@ -65,6 +65,8 @@ function QuestionCard({
   // 换题时把焦点放回卡片，数字键与 ⌘↵ 照常可用。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在换题时。
   useEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement && active.value) return;
     if (!collapsed) cardRef.current?.focus({ preventScroll: true });
   }, [index]);
 
@@ -117,7 +119,9 @@ function QuestionCard({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    if (isComposingKey(event.nativeEvent)) return;
+    const mod = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (event.key === 'Enter' && mod && !event.shiftKey && !event.altKey && !event.repeat) {
       event.preventDefault();
       next();
       return;

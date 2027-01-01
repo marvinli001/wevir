@@ -15,6 +15,7 @@ import {
 import type { ProviderProfile, Session, SessionId, WevirEvent, Workspace } from '@wevir/protocol';
 import { describe } from '@/host/host-connection';
 import { frameBatcher } from '@/lib/frame';
+import { SessionStarts } from '@/session/start-session-model';
 import { recordBaselines } from './seen-sessions';
 import { initializeReviews } from './session-review';
 import {
@@ -39,6 +40,7 @@ export const QUIET_PUBLISH_MS = 1000;
 export type SessionEventListener = (event: WevirEvent, session: Session) => void;
 
 export class WorkbenchStore {
+  readonly starts = new SessionStarts();
   readonly #client: WevirClient;
   #workspaces: Workspace[] | undefined;
   #providers: ProviderProfile[] = [];

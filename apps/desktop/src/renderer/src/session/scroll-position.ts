@@ -3,6 +3,7 @@ import { LruMap } from '@/lib/lru';
 interface ScrollPosition {
   top: number;
   start?: string;
+  end?: string;
   anchor?: { id: string; offset: number };
 }
 
@@ -20,6 +21,7 @@ export function captureScrollPosition(
   return {
     top: container.scrollTop,
     ...(content.dataset.renderStart && { start: content.dataset.renderStart }),
+    ...(content.dataset.renderEnd && { end: content.dataset.renderEnd }),
     ...(anchor && {
       anchor: {
         id: anchor.dataset.messageId as string,

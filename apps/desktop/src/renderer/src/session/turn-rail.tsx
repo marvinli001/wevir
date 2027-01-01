@@ -1,10 +1,22 @@
 import type { ChatMessage } from '@wevir/client-sdk';
 import { cn } from 'cn';
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Hint } from '@/components/hint';
 import { t } from '@/i18n';
-import { getShortcut, matchesShortcut } from '@/lib/shortcuts';
+import { getShortcut, isComposingKey, matchesShortcut } from '@/lib/shortcuts';
 import { turnPreview, turnStops } from './turn-model';
+
+// 与 min-h-2 一致，长会话只为视口附近的刻度挂载提示浮层。
+const MARK_HEIGHT = 8;
+const OVERSCAN = 8;
 
 export function TurnRail({
   messages,
@@ -25,6 +37,7 @@ export function TurnRail({
   const [current, setCurrent] = useState<string>();
   const requested = useRef<string | undefined>(undefined);
   const rail = useRef<HTMLElement>(null);
+  const [range, setRange] = useState({ start: 0, end: 0 });
   const jump = (index: number) => {
     const stop = stops[index];
     if (!stop) return;
@@ -33,7 +46,7 @@ export function TurnRail({
     onJump(stop.index);
   };
   const keydown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.defaultPrevented || isComposingKey(event) || event.repeat) return;
     const prev = matchesShortcut(event, getShortcut('previousTurn'));
     if (!prev && !matchesShortcut(event, getShortcut('nextTurn'))) return;
     const container = containerRef.current;
@@ -101,25 +114,52 @@ export function TurnRail({
       window.removeEventListener('keydown', onKey);
     };
   }, [containerRef, hasLater, focusPin]);
-  useEffect(() => {
-    if (!current) return;
+  const count = compact ? 0 : stops.length;
+  const currentIndex = current ? stops.findIndex((stop) => stop.id === current) : count - 1;
+  useLayoutEffect(() => {
     const list = rail.current;
-    const mark = list?.querySelector<HTMLElement>('[aria-current]');
-    if (!list || !mark) return;
-    if (
-      mark.offsetTop < list.scrollTop ||
-      mark.offsetTop + mark.offsetHeight > list.scrollTop + list.clientHeight
-    )
-      list.scrollTop = mark.offsetTop - list.clientHeight / 2;
-  }, [current]);
-  if (compact || stops.length < 5) return null;
+    if (!list) return;
+    const measure = () => {
+      if (!list.clientHeight) return;
+      const start = Math.max(0, Math.floor(list.scrollTop / MARK_HEIGHT) - OVERSCAN);
+      const end = Math.min(
+        count,
+        Math.ceil((list.scrollTop + list.clientHeight) / MARK_HEIGHT) + OVERSCAN,
+      );
+      setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+    };
+    const reveal = () => {
+      const top = currentIndex * MARK_HEIGHT;
+      if (
+        currentIndex >= 0 &&
+        list.clientHeight &&
+        count * MARK_HEIGHT > list.clientHeight &&
+        (top < list.scrollTop || top + MARK_HEIGHT > list.scrollTop + list.clientHeight)
+      )
+        list.scrollTop = top - list.clientHeight / 2;
+      measure();
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    list.addEventListener('scroll', measure, { passive: true });
+    reveal();
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', measure);
+    };
+  }, [currentIndex, count]);
+  if (count < 5) return null;
   return (
     <nav
       ref={rail}
       aria-label={t('changes.scope.turns')}
       className="absolute top-14 right-1 bottom-14 flex w-5 flex-col overflow-y-auto overscroll-contain [scrollbar-width:none] @max-[42rem]/transcript:hidden"
     >
-      {stops.map((stop, index) => {
+      {range.start > 0 && (
+        <span aria-hidden className="shrink-0" style={{ height: range.start * MARK_HEIGHT }} />
+      )}
+      {stops.slice(range.start, range.end).map((stop, offset) => {
+        const index = range.start + offset;
         const label = t('changes.scope.turnN', { number: index + 1 });
         return (
           <Hint
@@ -155,6 +195,13 @@ export function TurnRail({
           </Hint>
         );
       })}
+      {range.end < count && (
+        <span
+          aria-hidden
+          className="shrink-0"
+          style={{ height: (count - range.end) * MARK_HEIGHT }}
+        />
+      )}
     </nav>
   );
 }

@@ -142,6 +142,14 @@ export function setShortcut(id: ShortcutId, value: Shortcut): void {
   shortcutOverrides.set(updated);
 }
 
+/** 部分输入法在确认候选词的按键到来前已结束合成，但仍报告 229。 */
+export function isComposingKey(
+  event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>,
+  active = false,
+) {
+  return active || event.isComposing || event.keyCode === 229;
+}
+
 export function matchesShortcut(event: KeyState, shortcut: Shortcut, mac = IS_MAC): boolean {
   const meta = mac && shortcut.mod === true;
   const ctrl = shortcut.ctrl === true || (!mac && shortcut.mod === true);

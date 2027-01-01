@@ -15,6 +15,7 @@ import { useScrollFade } from '@/components/scroll-fade';
 import { Button } from '@/components/ui/button';
 import { turnOrb } from '@/fx/orb-state';
 import { t } from '@/i18n';
+import { isComposingKey } from '@/lib/shortcuts';
 import { RunClock } from './agent-status';
 import { CHAPTER_NAV_MIN } from './chapter-model';
 import { ChapterNav } from './chapter-nav';
@@ -62,6 +63,7 @@ export { RENDER_WINDOW } from './transcript-window';
 
 export interface TranscriptViewHandle {
   jumpToLatest(behavior?: ScrollBehavior): void;
+  browse(direction: -1 | 1): void;
   /** 滚到某个事件所在的消息并短暂高亮（任务回顾的出处，0.76.0）。消息流里找不到时返回 false。 */
   revealSeq(seq: number): boolean;
 }
@@ -122,9 +124,17 @@ export function TranscriptView({
   const { messages } = transcript;
   // 渲染从哪条消息开始。贴底时不固定：只渲染最后 RENDER_WINDOW 条，新消息进来时窗口随之后移，DOM 不随会话
   // 增长；手动阅读时固定起点并裁掉远处的底部，双向翻页保持当前可见回合。
-  const [pinnedStart, setPinnedStart] = useState(() => scrollPositions.get(sessionId)?.start);
+  const [saved] = useState(() => scrollPositions.get(sessionId));
+  const [pinnedStart, setPinnedStart] = useState(saved?.start);
   // 翻页后渲染到哪条消息之前（不含）；null 是一直到末尾，undefined 由起点算出（transcriptWindowEnd）。
-  const [pinnedEnd, setPinnedEnd] = useState<string | null>();
+  const [pinnedEnd, setPinnedEnd] = useState<string | null | undefined>(() => {
+    // 折叠的回合很矮时窗口可能超过两页，只用起点重算会漏掉原来的锚点。
+    if (!saved?.end) return;
+    const last = messages.findIndex((m) => m.id === saved.end);
+    return last < 0 || turnStart(messages, last + 1) !== last + 1
+      ? undefined
+      : messages[last + 1]?.id;
+  });
   // 跳到搜索结果（transcript-focus.ts）：那条消息一直在渲染的一段里，直到回到贴底。
   const [focusPin, setFocusPin] = useState<string>();
   const pinnedIndex = pinnedStart ? messages.findIndex((m) => m.id === pinnedStart) : -1;
@@ -158,14 +168,15 @@ export function TranscriptView({
   const lastTurn = messages.findLast((message) => message.role !== 'system');
   const checks = useMemo(() => checksByTurn(transcript.verification), [transcript.verification]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 只在切换模式与换会话时固定或放开。
-  useEffect(() => {
-    setPinnedStart(sticky ? undefined : firstRendered);
-    setPinnedEnd(undefined);
-  }, [sticky, sessionId]);
-  useEffect(() => {
-    if (sticky) setFocusPin(undefined);
-  }, [sticky]);
+  useLayoutEffect(() => {
+    if (sticky) {
+      setPinnedStart(undefined);
+      setPinnedEnd(undefined);
+      setFocusPin(undefined);
+    } else if (!pinnedStart) {
+      setPinnedStart(firstRendered);
+    }
+  }, [sticky, firstRendered, pinnedStart]);
 
   // 跳到某个事件（任务回顾的出处 `revealSeq`，0.76.0；搜索结果 transcript-focus.ts，0.77.0）：转为手动阅读、把它所在的消息
   // 放进渲染的一段，下一帧起滚过去（scrollToFocus）。
@@ -264,7 +275,27 @@ export function TranscriptView({
       for (const type of inputs) container.removeEventListener(type, cancel);
     };
   }, [focusTick]);
-  useEffect(() => onReady?.({ jumpToLatest, revealSeq }), [onReady, jumpToLatest, revealSeq]);
+  useLayoutEffect(() => {
+    onReady?.({
+      jumpToLatest,
+      revealSeq,
+      browse(direction) {
+        const stream = containerRef.current;
+        if (!stream) return;
+        if (focusTarget.current) focusTarget.current.cancelled = true;
+        stream.focus({ preventScroll: true });
+        if (direction === -1 && stream.scrollTop <= 0) return;
+        release();
+        stream.scrollTop += direction * stream.clientHeight * 0.9;
+        if (
+          direction === 1 &&
+          !hasLaterRef.current &&
+          stream.scrollHeight - stream.scrollTop - stream.clientHeight <= 2
+        )
+          jumpToLatest('auto');
+      },
+    });
+  }, [onReady, jumpToLatest, revealSeq, release]);
   // 新到的块（U10）：贴底时末尾新出现的块淡入上移；首次渲染、向前展开的旧消息不动。在渲染时记下每块第一次出现的时刻，
   // 动画播完之前的重画（回合开始、第一段输出都在这 300 ms 里）留着 block-enter，去掉类名会把动画截断在半路。
   const seen = useRef<{ sessionId: string; keys: Map<string, number> }>(undefined);
@@ -366,6 +397,26 @@ export function TranscriptView({
       <section
         ref={containerRef}
         data-message-scroll=""
+        onKeyDown={(event) => {
+          if (
+            event.target !== event.currentTarget ||
+            event.defaultPrevented ||
+            event.key !== 'Enter' ||
+            event.shiftKey ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            isComposingKey(event.nativeEvent)
+          )
+            return;
+          const input = event.currentTarget
+            .closest('[data-session-view]')
+            ?.querySelector<HTMLTextAreaElement>('[data-composer] textarea:enabled');
+          if (input) {
+            event.preventDefault();
+            input.focus({ preventScroll: true });
+          }
+        }}
         aria-label={t('transcript.label')}
         // 可聚焦，键盘也能滚动（滚动控制器据此识别导航键）。
         // biome-ignore lint/a11y/noNoninteractiveTabindex: 可滚动区域需要能用键盘滚动。
@@ -376,6 +427,7 @@ export function TranscriptView({
           ref={contentRef}
           data-render-start={firstRendered}
           data-render-end={messages[end - 1]?.id}
+          data-session-id={sessionId}
           className={cn(
             'mx-auto w-full max-w-content pb-4',
             showChapters ? 'pt-12' : 'pt-6',
@@ -410,6 +462,8 @@ export function TranscriptView({
                             ? 'pt-0'
                             : 'pt-6',
                         fresh && 'block-enter',
+                        (index >= blocks.length - 2 || block.key === saved?.anchor?.id) &&
+                          '[content-visibility:visible]',
                       )}
                       data-message-id={block.key}
                       data-seq-first={seqFirst}

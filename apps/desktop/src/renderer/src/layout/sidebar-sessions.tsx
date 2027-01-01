@@ -16,10 +16,17 @@ import {
 import { useDismissedWrapUps } from '@/data/dismissed-wrap-ups';
 import { usePinnedSessions } from '@/data/session-actions';
 import { reviewSessions, sessionReviews } from '@/data/session-review';
+import { useAdjacentTranscripts } from '@/data/workbench-data';
 import { canSettle, taskStatus } from '@/data/workbench-model';
 import { usePinnedWorkspaces, useProjectOrder } from '@/data/workspace-actions';
 import { t } from '@/i18n';
-import { formatShortcut, getShortcut, matchesShortcut, useKeybindings } from '@/lib/shortcuts';
+import {
+  formatShortcut,
+  getShortcut,
+  isComposingKey,
+  matchesShortcut,
+  useKeybindings,
+} from '@/lib/shortcuts';
 import { workspaceLabel } from '@/projects/chats';
 import { paths } from '@/routes/paths';
 import { router } from '@/routes/router';
@@ -49,6 +56,10 @@ function useSessionList() {
   });
   const show = (id: string, count: number) => setShown((current) => ({ ...current, [id]: count }));
   const current = model.current;
+  useAdjacentTranscripts(
+    current && adjacentSession(model.visible, current.id, -1)?.id,
+    current && adjacentSession(model.visible, current.id, 1)?.id,
+  );
   const settle = (sessions: Session[]) => {
     const advance = sessions.some((s) => s.id === sessionId);
     const next =
@@ -60,7 +71,10 @@ function useSessionList() {
         (s) => !sessions.includes(s) && taskStatus(s, reviews) === 'needsYou',
       );
     reviewSessions(sessions, true);
-    if (advance) void navigate(next ? paths.session(next.workspaceId, next.id) : paths.home());
+    if (advance)
+      void navigate(next ? paths.session(next.workspaceId, next.id) : paths.home(), {
+        flushSync: true,
+      });
   };
   const settleCurrent =
     current && canSettle(current) && taskStatus(current, reviews) !== 'settled'
@@ -69,11 +83,15 @@ function useSessionList() {
 
   useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || isComposingKey(event)) return;
       const previous = matchesShortcut(event, getShortcut('previousSession'));
       const finish = matchesShortcut(event, getShortcut('settleNext'));
       if (!finish && !previous && !matchesShortcut(event, getShortcut('nextSession'))) return;
-      if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]'))
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden]), [role="menu"][data-open]',
+        )
+      )
         return;
       // 连续按键时，路由可能已切到下一条，而 React 仍在提交上一条的视图。
       const currentId = router.state.matches.at(-1)?.params.sessionId;
@@ -86,7 +104,8 @@ function useSessionList() {
       const target = adjacentSession(model.visible, currentId, previous ? -1 : 1);
       if (target) {
         event.preventDefault();
-        void navigate(paths.session(target.workspaceId, target.id));
+        // 流式增量会持续打断过渡渲染，键盘切换要先提交目标会话和它的焦点。
+        void navigate(paths.session(target.workspaceId, target.id), { flushSync: true });
       }
     };
     window.addEventListener('keydown', onKeyDown);

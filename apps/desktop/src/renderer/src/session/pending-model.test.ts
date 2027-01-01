@@ -118,8 +118,18 @@ describe('输入框按键（R11）', () => {
     // U35：⌘ / Ctrl + Enter 发送时单按 Enter 换行。
     const mod = { ...busy, sendShortcut: 'mod-enter' as const };
     expect(composerKeyAction(key('Enter'), mod)).toBe('none');
-    expect(composerKeyAction(key('Enter', { metaKey: true }), mod)).toBe('send');
-    expect(composerKeyAction(key('Enter', { ctrlKey: true }), mod)).toBe('send');
+    for (const mac of [true, false]) {
+      expect(composerKeyAction(key('Enter', { metaKey: true }), mod, mac)).toBe(
+        mac ? 'send' : 'none',
+      );
+      expect(composerKeyAction(key('Enter', { ctrlKey: true }), mod, mac)).toBe(
+        mac ? 'none' : 'send',
+      );
+      expect(composerKeyAction(key('Enter', { altKey: true }), busy, mac)).toBe('none');
+      expect(composerKeyAction(key('Enter', { ctrlKey: true, metaKey: true }), mod, mac)).toBe(
+        'none',
+      );
+    }
     expect(composerKeyAction(key('Tab'), busy)).toBe('send-other');
     expect(composerKeyAction(key('Tab', { shiftKey: true }), busy)).toBe('none');
     expect(composerKeyAction(key('Tab'), { ...busy, busy: false })).toBe('none');

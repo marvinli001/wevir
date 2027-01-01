@@ -195,6 +195,11 @@ function makeDraft(key: string) {
   };
   return {
     ...state,
+    release(sent: ComposerDraft) {
+      // 创建项目的对话框可能晚于下一次编辑才返回。
+      edit((current) => (current === sent ? { text: '', pastes: [], attachments: [] } : current));
+      return state.get().draft;
+    },
     exchange(index?: number) {
       if (!ready || !alive) return;
       const { draft, stash = [] } = state.get();

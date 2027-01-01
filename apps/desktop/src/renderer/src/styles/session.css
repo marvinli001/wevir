@@ -1,6 +1,39 @@
 /* 会话视图（T5.3）里 Tailwind 工具类不好表达的部分。 */
 
 @layer components {
+  /* 装饰层和原生输入框保持相同字宽、折行和滚动条占位，选区、光标和 IME 均由 textarea 绘制。 */
+  .composer-source {
+    line-height: 1.5;
+    letter-spacing: var(--arc-tracking-body);
+    overflow-wrap: break-word;
+    scrollbar-gutter: stable;
+  }
+  .composer-source [data-mark] {
+    border-radius: var(--radius-sm);
+    box-decoration-break: clone;
+    background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+  .composer-source [data-mark="reference"] {
+    border-radius: var(--radius-md);
+    background-color: color-mix(in oklab, var(--running) 14%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--running) 25%, transparent);
+  }
+  .composer-source :is([data-mark="heading"], [data-mark="strong"], [data-mark="list"]) {
+    background: linear-gradient(
+      transparent 65%,
+      color-mix(in oklab, var(--running) 22%, transparent) 65%
+    );
+  }
+  .composer-source [data-mark="link"] {
+    background: none;
+    text-decoration: underline var(--running);
+  }
+  @media (forced-colors: active) {
+    .composer-source[aria-hidden] {
+      display: none;
+    }
+  }
+
   @media (forced-colors: none) {
     .effort-ultra {
       background-image: linear-gradient(

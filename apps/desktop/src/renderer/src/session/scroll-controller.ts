@@ -15,6 +15,7 @@
 // 还在长时让它滚完再贴底，不在下一帧改成瞬移。
 
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { isComposingKey } from '@/lib/shortcuts';
 import { captureScrollPosition, restoreScrollPosition, scrollPositions } from './scroll-position';
 
 /** 距底部不超过这么多像素算在底部。 */
@@ -51,6 +52,18 @@ export function shouldResnap(distanceFromBottom: number, upwardDetached = false)
   return (
     !upwardDetached && distanceFromBottom > BOTTOM_GAP_PX && distanceFromBottom <= RESNAP_GAP_PX
   );
+}
+
+/** 拖滚动条和触摸没有滚轮方向，用实际位移区分手动上滑与回到底部。 */
+export function gestureDetached(
+  detached: boolean,
+  delta: number,
+  direction: 'up' | 'down' | 'unknown',
+  atBottom: boolean,
+): boolean {
+  if (delta < 0 && direction !== 'down') return true;
+  if (delta > 0 && direction !== 'up' && atBottom) return false;
+  return detached;
 }
 
 /** “跳到最新”是否显示：手动模式且离底部够远。 */
@@ -170,11 +183,13 @@ export function useStickToBottom(
     };
     const hasGesture = () => pointerDown || performance.now() - lastGestureAt < GESTURE_WINDOW_MS;
     const atBottom = () => !hasLaterRef?.current && distance() <= BOTTOM_GAP_PX;
-    let upwardDetached = false;
-    let downwardGesture = false;
+    let upwardDetached = saved !== undefined;
+    let direction: 'up' | 'down' | 'unknown' = 'unknown';
     const jumpTo = (behavior: ScrollBehavior) => {
       stopRestoring();
       upwardDetached = false;
+      held = false;
+      window.clearTimeout(settleTimer);
       lastGestureAt = Number.NEGATIVE_INFINITY;
       parked = false;
       if (hasLaterRef) hasLaterRef.current = false;
@@ -234,6 +249,15 @@ export function useStickToBottom(
 
     const reconcile = () => {
       restore();
+      // 滚动和尺寸变化可能发生在同一帧，不能在收到 scroll 之前把用户拉回底部。
+      if (
+        !restoring &&
+        mode === 'sticky' &&
+        !smoothJump &&
+        container.scrollTop < lastKnownTop &&
+        !atBottom()
+      )
+        onScroll();
       settleHold();
       if (
         mode === 'sticky' &&
@@ -255,29 +279,32 @@ export function useStickToBottom(
         lastGestureAt = performance.now();
         smoothJump = false;
         parked = false;
+        upwardDetached = gestureDetached(
+          upwardDetached,
+          top - lastKnownTop,
+          pointerDown ? 'unknown' : direction,
+          atBottom(),
+        );
         // 贴底时往下移不算离开底部：内容刚长了一截、滚轮又往下推了一点，离底部可能暂时超过 BOTTOM_GAP_PX。
         const stillSticky = mode === 'sticky' && top > lastKnownTop;
-        if (atBottom() && top > lastKnownTop && (downwardGesture || pointerDown))
-          upwardDetached = false;
         setMode((!upwardDetached && atBottom()) || stillSticky ? 'sticky' : 'manual');
         settleGesture();
       } else if (smoothJump) {
         if (atBottom()) smoothJump = false;
       } else if (mode === 'sticky' && top < lastKnownTop && !atBottom()) {
         // 没有滚动手势却往上移了：键盘焦点等把旧内容滚进视野，用户在读它，不要在下一个片段到达时拉回去。
+        parked = true;
         setMode('manual');
-      } else if (mode === 'manual' && !upwardDetached && atBottom() && !parked) {
-        // 别的方式（查找、焦点移动）把视图带到了底部：同样回到贴底。
-        setMode('sticky');
       }
       lastKnownTop = container.scrollTop;
       updateJump();
     };
 
     const markGesture = (upward: boolean, touch = false) => {
-      downwardGesture = touch || !upward;
+      window.clearTimeout(settleTimer);
+      direction = touch ? 'unknown' : upward ? 'up' : 'down';
       if (upward && !touch) upwardDetached = true;
-      if (!upward && atBottom() && upwardDetached) {
+      if (!upward && atBottom() && (upwardDetached || parked)) {
         upwardDetached = false;
         setMode('sticky');
       }
@@ -298,7 +325,14 @@ export function useStickToBottom(
     // 触摸的方向要等 scroll 事件才知道，按可能往上算。
     const onTouchMove = () => markGesture(true, true);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        event.defaultPrevented ||
+        isComposingKey(event) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
       if (
         event.target instanceof Element &&
         event.target.closest('input, textarea, select, [contenteditable="true"]')
@@ -313,6 +347,7 @@ export function useStickToBottom(
       if (event.isPrimary && event.button === 0) {
         stopRestoring();
         pointerDown = true;
+        direction = 'unknown';
       }
     };
     const onPointerUp = () => {

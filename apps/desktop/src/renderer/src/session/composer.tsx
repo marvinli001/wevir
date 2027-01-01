@@ -41,6 +41,7 @@ import {
   formatShortcut,
   getShortcut,
   IS_MAC,
+  isComposingKey,
   matchesShortcut,
   useKeybindings,
 } from '@/lib/shortcuts';
@@ -56,6 +57,7 @@ import {
   slashMenuState,
 } from './composer-commands';
 import {
+  type ComposerDraft,
   type DraftAttachment,
   draftFor,
   draftIssue,
@@ -65,6 +67,7 @@ import {
 } from './composer-drafts';
 import type { ComposerAttachmentPart } from './composer-images';
 import { useComposerInput } from './composer-input';
+import { markdownBreak, markdownSegments } from './composer-markdown';
 import { prepareImage, uploadAttachment, uploadDraft } from './composer-media';
 import { ComposerMenu, type MenuEntry, menuOptionId } from './composer-menu';
 import { withDraftPastes } from './composer-pastes';
@@ -79,6 +82,7 @@ import { ghostText, isAcceptKey } from './prompt-suggestion';
 import { appendQuote } from './selection-model';
 import { Stash } from './stash';
 import { useDictation } from './use-dictation';
+import { StartProgress } from './worktree-start';
 
 /** 有回合在进行（含正在取消）：没有字时按钮是“停止”；Host 不支持待发消息时不能再发送。 */
 export function isBusy(state: SessionState | undefined): boolean {
@@ -203,7 +207,7 @@ export function insertMention(draftKey: string, path: string): void {
 /**
  * 输入框：Enter 发送、Shift+Enter 换行、输入法合成期间不发送（openwork-notes §3.7）。回合进行中（R11）：给了
  * `busyDelivery`（Host 支持待发消息）时照常可以发，Enter 与发送键按 `busyDelivery`（“回合进行中按回车”的设置），Tab 用
- * 另一种；没给时不允许再发送（旧 Host 会回 SESSION_BUSY）。`onSend` 返回 true 或新会话 ID 表示已发出，清空输入框；失败时保留文字。
+ * 另一种；没给时不允许再发送（旧 Host 会回 SESSION_BUSY）。新会话由 `onStart` 当场接收草稿；已有会话等 `onSend` 成功再清空。
  *
  * U3 起照方向稿 A 静器（维护者 2026-10-14 定）：右下角是圆形的金属按钮，有字时发送，回合进行中没有字（或不能再发）时
  * 变成停止（金属淡到 0.55），Esc 也可以停止；回合进行中按钮左边是“插话 | 排队”切换（改的就是那项 Host 设置）。回合
@@ -240,6 +244,8 @@ export const Composer = memo(function Composer({
   busyDelivery,
   onBusyDeliveryChange,
   onSend,
+  onStart,
+  onBrowse,
   onStop,
   autoFocus = false,
   variant = 'session',
@@ -270,13 +276,7 @@ export const Composer = memo(function Composer({
   busyDelivery?: PendingDelivery;
   /** 改“回合进行中按回车”（Host 设置）；给了才显示切换。 */
   onBusyDeliveryChange?: (delivery: PendingDelivery) => void;
-  /** 新会话发送成功时返回其 ID，首条消息写入该会话的输入历史。 */
-  onSend: (
-    text: string,
-    delivery?: PendingDelivery,
-    attachments?: readonly ComposerAttachmentPart[],
-    sendNext?: boolean,
-  ) => Promise<boolean | SessionId>;
+  onBrowse?: (direction: -1 | 1) => void;
   onStop: () => void;
   autoFocus?: boolean;
   variant?: 'session' | 'pane' | 'home';
@@ -304,12 +304,25 @@ export const Composer = memo(function Composer({
    * 不显示“插话 | 排队”。
    */
   redirect?: boolean;
-}) {
+} & (
+  | { onStart: (draft: ComposerDraft, sendNext: boolean) => boolean; onSend?: never }
+  | {
+      onStart?: never;
+      onSend: (
+        text: string,
+        delivery?: PendingDelivery,
+        attachments?: readonly ComposerAttachmentPart[],
+        sendNext?: boolean,
+      ) => Promise<boolean>;
+    }
+)) {
   const [sending, setSending] = useState(false);
   const sendInFlight = useRef(false);
   const [focused, setFocused] = useState(false);
   const home = variant === 'home';
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const composing = useRef(false);
   const busy = isBusy(state);
   const pendingEnabled = busyDelivery !== undefined;
 
@@ -337,6 +350,7 @@ export const Composer = memo(function Composer({
     dragging,
   } = input;
   const { text, attachments, pastes } = draft;
+  const segments = useMemo(() => markdownSegments(text), [text]);
   // 消息里选中文字的“添加到对话”：追加引用、聚焦、光标放到末尾。
   const latestText = useRef(text);
   latestText.current = text;
@@ -493,7 +507,7 @@ export const Composer = memo(function Composer({
     const textarea = textareaRef.current;
     if (target === undefined || !textarea) return;
     pendingCursor.current = undefined;
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     textarea.setSelectionRange(target, target);
     // 光标在末尾时把末尾滚进视野（追加了一段长引用）。
     if (target >= textarea.value.length) textarea.scrollTop = textarea.scrollHeight;
@@ -535,7 +549,7 @@ export const Composer = memo(function Composer({
   useEffect(() => {
     if (!dictating) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
       event.preventDefault();
       dictation.cancel();
     };
@@ -630,20 +644,18 @@ export const Composer = memo(function Composer({
   /** 菜单开着时的按键：返回 true 表示已处理。 */
   const onMenuKey = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     if (!menuOpen || menuKey === undefined) return false;
-    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-    if (composing) return false;
     if (event.key === 'Escape') {
       setDismissed(menuKey);
       return true;
     }
+    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (entries.length === 0) return false;
       setActive((current) => nudge(current, event.key === 'ArrowDown' ? 1 : -1, entries.length));
       return true;
     }
-    const plainEnter =
-      event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey;
-    if ((plainEnter || (event.key === 'Tab' && !event.shiftKey)) && entries.length > 0) {
+    if ((event.key === 'Enter' || event.key === 'Tab') && entries.length > 0) {
+      if (event.repeat) return true;
       selectEntry(Math.min(active, entries.length - 1));
       return true;
     }
@@ -666,14 +678,16 @@ export const Composer = memo(function Composer({
   useEffect(() => {
     if (!busy || disabled) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
+      const scope = event.target instanceof Element && event.target.closest('[data-session-view]');
+      if (scope ? !scope.contains(textareaRef.current) : variant === 'pane') return;
       if (document.querySelector('[role="dialog"]')) return;
       event.preventDefault();
       onStop();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, disabled, onStop]);
+  }, [busy, disabled, onStop, variant]);
 
   // 转写的文字已经在这一次渲染的 `text` 里。
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只跟着排队的发送。
@@ -689,7 +703,16 @@ export const Composer = memo(function Composer({
       followUp.onImplement();
       return;
     }
-    if (!canSend || sendInFlight.current) return;
+    if (!canSend || sendInFlight.current || input.store.get().draft !== draft) return;
+    textareaRef.current?.focus({ preventScroll: true });
+    if (onStart) {
+      if (onStart(draft, sendNext)) {
+        resetHistory();
+        input.setError(undefined);
+        setCursor(0);
+      }
+      return;
+    }
     sendInFlight.current = true;
     setSending(true);
     const sent = draft;
@@ -699,7 +722,7 @@ export const Composer = memo(function Composer({
       const result = await onSend(body, busy ? delivery : undefined, parts, sendNext);
       if (result) {
         if (input.store !== draftFor(draftKey)) return;
-        await finishComposerSend(draftKey, sent, typeof result === 'string' ? result : undefined);
+        await finishComposerSend(draftKey, sent);
         resetHistory();
         input.setError(undefined);
       }
@@ -708,7 +731,6 @@ export const Composer = memo(function Composer({
     } finally {
       sendInFlight.current = false;
       setSending(false);
-      textareaRef.current?.focus();
     }
   };
 
@@ -719,8 +741,11 @@ export const Composer = memo(function Composer({
 
   const offerNext = variant !== 'pane' && !busy && !redirect && !dictationBar && !implementReady;
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isComposingKey(event.nativeEvent, composing.current)) {
+      event.stopPropagation();
+      return;
+    }
     if (offerNext && matchesShortcut(event, bindings.sendNext)) {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (!event.repeat) void send(undefined, true);
       return;
@@ -737,7 +762,7 @@ export const Composer = memo(function Composer({
         altKey: event.altKey,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
-        composing: event.nativeEvent.isComposing || event.keyCode === 229,
+        composing: false,
       })
     ) {
       event.preventDefault();
@@ -755,13 +780,43 @@ export const Composer = memo(function Composer({
         altKey: event.altKey,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
-        // 输入法合成中按的回车是选词，不发送（Safari 等合成结束时 keyCode 为 229）。
-        composing: event.nativeEvent.isComposing || event.keyCode === 229,
+        composing: false,
       },
       { busy, pendingEnabled, hasText: hasContent, sendShortcut, planToggle: plan !== undefined },
     );
-    if (action === 'none') return;
+    if (action === 'none') {
+      const field = event.currentTarget;
+      if (event.metaKey || event.ctrlKey || event.altKey || menuOpen) return;
+      if (
+        onBrowse &&
+        !hasContent &&
+        !text &&
+        !event.shiftKey &&
+        (event.key === 'PageUp' || event.key === 'PageDown')
+      ) {
+        event.preventDefault();
+        onBrowse(event.key === 'PageUp' ? -1 : 1);
+        return;
+      }
+      if (event.key !== 'Enter' || field.selectionStart !== field.selectionEnd) return;
+      const edit = markdownBreak(text, field.selectionStart);
+      if (
+        !edit ||
+        text.length - (field.selectionStart - edit.start) + edit.insert.length > field.maxLength
+      )
+        return;
+      event.preventDefault();
+      const end = field.selectionStart;
+      field.setSelectionRange(edit.start, end);
+      // 原生编辑保留撤销栈。
+      if (!document.execCommand(edit.insert ? 'insertText' : 'delete', false, edit.insert)) {
+        replaceRange(edit.start, end, edit.insert);
+        resetHistory();
+      }
+      return;
+    }
     event.preventDefault();
+    if (event.repeat) return;
     if (action === 'toggle-plan') plan?.onToggle();
     else if (action === 'send') void send();
     else if (busyDelivery !== undefined) void send(otherDelivery(busyDelivery));
@@ -778,6 +833,10 @@ export const Composer = memo(function Composer({
         ? 'redirect'
         : busyDelivery;
 
+  const typography = cn(
+    'composer-source px-4 pb-1 text-base max-sm:px-3 max-sm:pt-2.5',
+    home ? 'pt-4 md:text-base' : 'pt-3.5 md:text-sm',
+  );
   return (
     // 菜单（U33）画在最外层：光束那一层裁掉溢出（overflow: hidden），放在里面会被裁掉。
     // biome-ignore lint/a11y/noStaticElementInteractions: 拖放图片（0.28.0）只是“+”菜单“图片”的快捷方式。
@@ -812,6 +871,9 @@ export const Composer = memo(function Composer({
           onActive={setActive}
           onSelect={selectEntry}
         />
+      )}
+      {variant !== 'pane' && (
+        <StartProgress focus={() => textareaRef.current?.focus({ preventScroll: true })} />
       )}
       {tray && (
         // 环境栏比输入框各窄 12 px，下沿垫在输入框下面（-mb-4 与 pb-5），看上去是从输入框背后伸出来的一条（Codex）。
@@ -864,8 +926,36 @@ export const Composer = memo(function Composer({
             </ErrorNote>
           )}
           <div className="relative">
+            <div
+              ref={backdrop}
+              aria-hidden
+              className={cn(
+                typography,
+                'pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap text-transparent',
+              )}
+            >
+              {segments.map((part) =>
+                part.mark ? (
+                  <span data-mark={part.mark} key={part.start}>
+                    {part.text}
+                  </span>
+                ) : (
+                  part.text
+                ),
+              )}
+              {text.endsWith('\n') && '\u200b'}
+            </div>
             <Textarea
               ref={textareaRef}
+              onScroll={(event) => {
+                if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
+              }}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
               value={text}
               maxLength={Math.max(0, MESSAGE_TEXT_MAX_LENGTH - (textLength(draft) - text.length))}
               onChange={(event) => {
@@ -885,7 +975,10 @@ export const Composer = memo(function Composer({
                 menuOpen && entries[active] ? menuOptionId(listId, entries[active].key) : undefined
               }
               onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
+              onBlur={() => {
+                composing.current = false;
+                setFocused(false);
+              }}
               disabled={disabled}
               autoFocus={autoFocus}
               aria-label={t('session.composerPlaceholder')}
@@ -899,10 +992,11 @@ export const Composer = memo(function Composer({
                     t('session.composerPlaceholder'))
               }
               className={cn(
-                'max-h-60 resize-none rounded-none border-0 bg-transparent px-4 pb-1 shadow-none focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent',
+                typography,
+                'relative max-h-60 resize-none rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent',
                 // 原语在 md 以上是 text-sm；首页大一档（方向稿 composer-big 比会话的输入框大 1px）。
-                home ? 'min-h-19 pt-4 text-base md:text-base' : 'min-h-13 pt-3.5 text-base',
-                'max-sm:max-h-[min(12rem,30dvh)] max-sm:min-h-11 max-sm:px-3 max-sm:pt-2.5',
+                home ? 'min-h-19' : 'min-h-13',
+                'max-sm:max-h-[min(12rem,30dvh)] max-sm:min-h-11',
               )}
             />
             {ghost !== undefined && (

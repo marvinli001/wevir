@@ -25,7 +25,7 @@ export class ComposerHistory {
     private readonly active: () => boolean,
     private readonly unavailable: () => void,
   ) {}
-  async append(draft: ComposerDraft, updateDraft: (table: IDBObjectStore) => void) {
+  async append(draft: ComposerDraft, updateDraft?: (table: IDBObjectStore) => void) {
     sequence = Math.max(sequence + 1, Date.now() * 1000);
     const id = `${sequence}-${crypto.randomUUID()}`;
     const text = draft.text || draft.pastes[0]?.text || '';
@@ -46,7 +46,7 @@ export class ComposerHistory {
         const table = tx.objectStore('composer');
         table.put(record, [this.scope, 'history-index', id]);
         table.put(draft, [this.scope, 'history-body', id]);
-        updateDraft(table);
+        updateDraft?.(table);
         await new Promise<void>((resolve, reject) => {
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);

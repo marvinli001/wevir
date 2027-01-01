@@ -45,7 +45,7 @@ import { useSession, useWorkbenchProviders } from '@/data/workbench-data';
 import { Beam } from '@/fx/beam';
 import { describe, useCan, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
-import { IS_MAC } from '@/lib/shortcuts';
+import { IS_MAC, isComposingKey } from '@/lib/shortcuts';
 import { platformApi } from '@/platform/platform';
 import { OtherApprovalDecisions } from './approval-decisions';
 import {
@@ -303,7 +303,7 @@ function ApprovalCard({
     }
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (busy || event.defaultPrevented || event.isComposing || noting) return;
+    if (busy || event.defaultPrevented || isComposingKey(event) || noting) return;
     const target = event.target instanceof Element ? event.target : null;
     const card = cardRef.current;
     const scope = target?.closest('[data-keyboard-scope]');
@@ -337,7 +337,7 @@ function ApprovalCard({
     let index = -1;
     if (
       key === 'Enter' &&
-      (event.metaKey || event.ctrlKey) &&
+      (IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
       !event.shiftKey &&
       !event.altKey &&
       layout.allow
@@ -472,7 +472,7 @@ function ApprovalCard({
             data-testid="approval-feedback"
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (isComposingKey(event.nativeEvent)) return;
               if (event.key === 'Escape') {
                 event.preventDefault();
                 closeNote();

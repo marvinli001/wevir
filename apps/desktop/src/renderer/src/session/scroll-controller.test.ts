@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  gestureDetached,
   JUMP_VISIBLE_GAP_PX,
   jumpVisible,
   RESNAP_GAP_PX,
@@ -18,6 +19,15 @@ describe('re-sticking after a gesture', () => {
     expect(shouldResnap(RESNAP_GAP_PX, true)).toBe(false);
     expect(shouldResnap(8, false)).toBe(true);
   });
+  it('keeps a small upward drag detached through resizing until a downward gesture reaches bottom', () => {
+    const dragged = gestureDetached(false, -8, 'unknown', false);
+    expect(shouldResnap(8, dragged)).toBe(false);
+    expect(gestureDetached(dragged, 1, 'unknown', false)).toBe(true);
+    expect(gestureDetached(dragged, 8, 'up', true)).toBe(true);
+    expect(gestureDetached(dragged, 8, 'down', true)).toBe(false);
+    expect(gestureDetached(dragged, 8, 'unknown', true)).toBe(false);
+  });
+
   it('stays put when already at the bottom or further away', () => {
     expect(shouldResnap(0)).toBe(false);
     expect(shouldResnap(2)).toBe(false);

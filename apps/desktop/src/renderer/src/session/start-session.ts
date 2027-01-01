@@ -1,4 +1,3 @@
-import { alternatives, runSetup, setupKey } from './worktree-start';
 // 发消息与新建会话（U4 从 session-view.tsx 抽出）：新会话草稿页与首页的大输入框共用同一套建会话的流程。
 
 import { goalsSupported, hostSupports, isRpcError, type WevirClient } from '@wevir/client-sdk';
@@ -9,26 +8,33 @@ import type {
   PermissionMode,
   ProviderProfile,
   Session,
-  SessionId,
   WorkspaceId,
 } from '@wevir/protocol';
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { isPickable, pickerOrder } from '@/data/sources';
-import { useAccounts, useWorkbenchData, useWorkbenchStore } from '@/data/workbench-data';
+import {
+  useAccounts,
+  useWorkbenchData,
+  useWorkbenchProviders,
+  useWorkbenchStore,
+} from '@/data/workbench-data';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { createPersistedStore } from '@/lib/store';
 import { rememberWorkspace } from '@/routes/last-location';
 import { paths } from '@/routes/paths';
+import { type ComposerDraft, draftFor, hasDraft } from './composer-drafts';
 import { type ComposerAttachmentPart, messageContent } from './composer-images';
-import { expandPastes } from './composer-pastes';
+import { uploadDraft } from './composer-media';
+import { expandPastes, pastePreview, withDraftPastes } from './composer-pastes';
 import { fastParam } from './fast-mode';
 import { parseGoalCommand } from './goal-command';
 import { engineFeaturesOf } from './handoff-model';
 import { type ModelChoice, modelsOf } from './model-picker';
 import { setPlanMode } from './plan-mode';
 import { alongside } from './start-session-model';
+import { alternatives, runSetup, setupKey } from './worktree-start';
 
 export async function sendText(
   client: WevirClient,
@@ -40,11 +46,12 @@ export async function sendText(
   collaborationMode?: CollaborationMode,
   /** 审批改道（0.144.0）：有未决审批时拒绝最早的那条，这条消息作为附言；只在 Host 有 `approval_messages` 时给。 */
   declineApproval?: boolean,
+  clientMessageId: string = crypto.randomUUID(),
 ) {
   await client.request('session.send', {
     sessionId,
     content: messageContent(text, images),
-    clientMessageId: crypto.randomUUID(),
+    clientMessageId,
     ...(delivery !== undefined && { delivery }),
     ...(collaborationMode !== undefined && { collaborationMode }),
     ...(declineApproval === true && { declineApproval: true }),
@@ -132,12 +139,9 @@ export function usePermissionModes(): boolean {
   return view.status === 'connected' && hostSupports(view.hello.features, 'permission_modes');
 }
 
-/**
- * 新建会话：发出第一条消息时才建（`session.create` 再 `session.send`），建好后放进列表、跳到会话页。返回 true 表示已发出
- * （输入框清空）；失败时 `error` 是给界面的说明，输入框保留文字。`onCreated` 在跳转之前调用（草稿页把窗格搬到新会话）。
- * `permissionMode`（U15）只在 Host 支持权限模式时带上。
- */
+/** 首页与草稿页共用。同步接收草稿，只有仍在原页、未开始下一条时才随主模型跳转。 */
 export function useStartSession(
+  draftKey: string,
   /** 不给（0.39.0，Host 功能 `chat_sessions`）：建不在项目里的会话（对话）。 */
   workspaceId: WorkspaceId | undefined,
   choice: ModelChoice | undefined,
@@ -152,18 +156,25 @@ export function useStartSession(
   const permissions = usePermissionModes();
   const store = useWorkbenchStore();
   const navigate = useNavigate();
-  const [error, setError] = useState<string>();
+  const location = useLocation();
+  const current = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 离开派发页面后，旧请求不再接管导航。
+  useLayoutEffect(() => {
+    return () => {
+      current.current++;
+    };
+  }, [location.key, workspaceId, client]);
   const primary = workspaceId;
   const chats = view.status === 'connected' && hostSupports(view.hello.features, 'chat_sessions');
   // 选的模型能用目标（0.35.0）：`/goal 〈目标〉` 建会话后设目标，第一个回合以目标为消息。
-  const data = useWorkbenchData();
+  const providers = useWorkbenchProviders();
   const goals =
     view.status === 'connected' &&
     choice !== undefined &&
-    data.status === 'ready' &&
+    providers !== undefined &&
     goalsSupported(
       view.hello.features,
-      engineFeaturesOf(view.hello.engineFeatures, data.providers, choice.providerId),
+      engineFeaturesOf(view.hello.engineFeatures, providers, choice.providerId),
     );
 
   // 0.129.0：选中的来源有冷启动的引擎（Antigravity 等 ACP 运行体）时先让 Host 拉起来，第一条消息只等建会话。
@@ -176,58 +187,59 @@ export function useStartSession(
   }, [client, prewarm, providerId]);
 
   const start = useCallback(
-    /**
-     * `target`：在别的工作区里建（首页没有项目时，先建项目再接着发）；`images`：带的图片（0.28.0）；`collaborationMode`：第一条
-     * 消息的模式（0.36.0，草稿页选了计划模式）。
-     */
-    async (
-      text: string,
-      target: WorkspaceId | undefined = workspaceId,
-      images?: readonly ComposerAttachmentPart[],
-      collaborationMode?: CollaborationMode,
+    (
+      input: ComposerDraft | string,
       sendNext = false,
-    ): Promise<SessionId | false> => {
-      const workspaceId = target;
-      if (!client || !choice) return false;
-      if (!workspaceId && !chats) return false;
-      const goal = goals && !images?.length ? parseGoalCommand(expandPastes(text)) : undefined;
-      // 新会话还没有目标可管：只有 `/goal 〈目标〉` 建会话，其余写法留在输入框里。
+      collaborationMode?: CollaborationMode,
+      target: WorkspaceId | undefined = workspaceId,
+    ): boolean => {
+      if (!client || !store || !choice || (!target && !chats)) return false;
+      const draft =
+        typeof input === 'string' ? { text: input, pastes: [], attachments: [] } : input;
+      const text = withDraftPastes(draft.pastes, draft.text.trim());
+      const goal =
+        goals && !draft.attachments.length ? parseGoalCommand(expandPastes(text)) : undefined;
       if (goal !== undefined && goal.type !== 'set') return false;
-      setError(undefined);
       const selected = alternatives.get();
-      const extra =
-        selected && selected.id === workspaceId && target === primary && !environmentId
-          ? selected.models.filter(
-              (m) => m.providerId !== choice.providerId || m.modelId !== choice.modelId,
-            )
-          : [];
-      const batch = [choice, ...extra];
-      const results = await Promise.allSettled(
-        batch.map(async (model) => {
-          const provider =
-            data.status === 'ready'
-              ? data.providers.find((p) => p.id === model.providerId)
-              : undefined;
-          const isolated = (extra.length > 0 || newWorktree) && workspaceId && target === primary;
+      const parallel = selected && selected.id === target && target === primary && !environmentId;
+      const extra = parallel
+        ? selected.models.filter(
+            (m) => m.providerId !== choice.providerId || m.modelId !== choice.modelId,
+          )
+        : [];
+      const isolated = (extra.length > 0 || newWorktree) && target && target === primary;
+      const setup = isolated && target ? localStorage.getItem(setupKey(target)) : undefined;
+      const source = draftFor(draftKey);
+      const released = typeof input === 'string' ? source.get().draft : source.release(input);
+      const request = ++current.current;
+      if (parallel) alternatives.set(undefined);
+      rememberWorkspace(target ?? null);
+      let recordedFailure = false;
+      const title = pastePreview(
+        draft.text || draft.pastes[0]?.text || draft.attachments[0]?.name || '',
+      );
+      store.starts.launch({
+        models: [choice, ...extra],
+        title,
+        async create(model) {
+          const provider = providers?.find((p) => p.id === model.providerId);
           const { session } = await client.request('session.create', {
-            ...(workspaceId !== undefined && { workspaceId }),
+            ...(target !== undefined && { workspaceId: target }),
             providerId: model.providerId,
             modelId: model.modelId,
             ...(model.reasoningEffort !== undefined && { reasoningEffort: model.reasoningEffort }),
             ...fastParam(provider, model),
             ...(permissions && permissionMode !== undefined && { permissionMode }),
-            // 环境与新工作树只对选的那个项目生效（首页先建项目再接着发时 target 是新项目）。
-            ...(environmentId !== undefined &&
-              workspaceId &&
-              target === primary && { environmentId }),
+            ...(environmentId !== undefined && target && target === primary && { environmentId }),
             ...(isolated && { worktree: 'new' as const }),
           });
-          store?.upsertSession(session);
-          if (isolated && workspaceId) {
-            const command = localStorage.getItem(setupKey(workspaceId));
-            if (command) await runSetup(client, session, command);
-          }
-          // 第一个对话：“对话”工作区刚建，列表里还没有它，跳过去之前先重读；和第一条消息同时进行，不让消息等它。
+          store.upsertSession(session);
+          return session;
+        },
+        async prepare(session) {
+          if (setup) await runSetup(client, session, setup);
+        },
+        async deliver(session, messageId) {
           await alongside(
             async () => {
               if (goal?.type === 'set') {
@@ -236,38 +248,53 @@ export function useStartSession(
                   objective: goal.objective,
                 });
               } else {
-                await sendText(client, session.id, text, undefined, images, collaborationMode);
+                const images = await uploadDraft(client, draft.attachments);
+                await sendText(
+                  client,
+                  session.id,
+                  text,
+                  undefined,
+                  images,
+                  collaborationMode,
+                  false,
+                  messageId,
+                );
               }
             },
-            workspaceId || !store ? undefined : () => store.refresh(),
+            target ? undefined : () => store.refresh(),
           );
+        },
+        completed(session, primaryModel) {
+          if (source !== draftFor(draftKey)) return;
+          void draftFor(session.id).history.append(draft);
           if (collaborationMode !== undefined)
             setPlanMode(session.id, collaborationMode === 'plan');
-          return session;
-        }),
-      );
-      const completed = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-      const failed = results.flatMap((r, i) =>
-        r.status === 'rejected' ? [`${batch[i]?.modelId} · ${sendError(r.reason)}`] : [],
-      );
-      if (failed.length) {
-        setError(failed.join(' / '));
-        if (completed.length) alternatives.set(undefined);
-        return false;
-      }
-      const session = completed[0];
-      if (!session) return false;
-      alternatives.set(undefined);
-      rememberWorkspace(workspaceId ?? null);
-      onCreated?.(session);
-      if (!sendNext) navigate(paths.session(session.workspaceId, session.id));
-      return session.id;
+          if (
+            !primaryModel ||
+            request !== current.current ||
+            source.get().draft !== released ||
+            hasDraft(released)
+          )
+            return;
+          onCreated?.(session);
+          if (!sendNext) void navigate(paths.session(session.workspaceId, session.id));
+        },
+        failed(error) {
+          if (!recordedFailure) {
+            recordedFailure = true;
+            void source.history.append(draft);
+          }
+          return sendError(error);
+        },
+      });
+      return true;
     },
     [
       client,
+      draftKey,
       workspaceId,
       choice,
-      data,
+      providers,
       store,
       navigate,
       onCreated,
@@ -281,5 +308,5 @@ export function useStartSession(
     ],
   );
 
-  return { start, error, goals, ready: client !== undefined && choice !== undefined };
+  return { start, goals, ready: !!client && !!store && !!choice };
 }

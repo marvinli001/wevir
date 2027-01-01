@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
+import { isComposingKey } from '@/lib/shortcuts';
 import { capabilities, platformApi } from '@/platform/platform';
 import { nudge } from './composer-commands';
 import {
@@ -161,7 +162,7 @@ export function useComposerInput(
   };
   const onHistoryKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
-      event.nativeEvent.isComposing ||
+      isComposingKey(event.nativeEvent) ||
       event.shiftKey ||
       event.altKey ||
       event.metaKey ||
@@ -586,7 +587,7 @@ function PromptHistory({
               setActive(0);
             }}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || !matches.length) return;
+              if (isComposingKey(event.nativeEvent) || !matches.length) return;
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 setActive((current) =>

@@ -252,6 +252,15 @@ export function useTranscriptSelector<T>(
   return value;
 }
 
+/** 只预读侧栏顺序中的相邻会话，不订阅快照，也不改变已读状态。 */
+export function useAdjacentTranscripts(previous?: SessionId, next?: SessionId) {
+  const cache = useContext(StoresContext)?.transcripts;
+  useEffect(() => {
+    if (previous) cache?.get(previous);
+    if (next && next !== previous) cache?.get(next);
+  }, [cache, previous, next]);
+}
+
 /** 事件处理时读取最新转录，不让只使用元信息的组件跟着正文更新。 */
 export function useReadTranscript(sessionId: SessionId): () => TranscriptState | undefined {
   const cache = useContext(StoresContext)?.transcripts;
