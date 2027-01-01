@@ -1,5 +1,5 @@
 import type { HostProcess, Session } from '@wevir/protocol';
-import { Bell, Columns2, ExternalLink, TriangleAlert } from 'lucide-react';
+import { Bell, Columns2, ExternalLink, Send, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router';
@@ -20,6 +20,7 @@ import { createPersistedStore } from '@/lib/store';
 import { platformApi } from '@/platform/platform';
 import { paths } from '@/routes/paths';
 import { ActivityText } from '@/session/agent-status';
+import { useSendToSession } from '@/session/session-message-dialog';
 import { usePanes } from './pane-controller';
 
 const reminders = createPersistedStore<Record<string, number>>('wevir.snooze.v1', {}, (v) =>
@@ -103,10 +104,17 @@ export function ExtraActions({ session: s }: { session: Session }) {
   const panes = usePanes();
   const { sessionId } = useParams();
   const { openWindow } = platformApi();
+  const send = useSendToSession(s.id);
   const otherSession = s.id !== sessionId;
   if (!otherSession && !openWindow) return null;
   return (
     <>
+      {send && (
+        <ContextMenuItem className={COMPACT_ITEM} onClick={send} data-menu-item="send-message">
+          <Send aria-hidden className={COMPACT_ICON} />
+          {t('session.sendMessage')}
+        </ContextMenuItem>
+      )}
       {panes && otherSession && (
         <ContextMenuItem
           className={COMPACT_ITEM}

@@ -33,6 +33,7 @@ import {
   pendingImageCount,
   pendingText,
 } from './pending-model';
+import { SessionMessageSource } from './session-message-source';
 
 /**
  * 输入框上方的待发区（R11，domain-model §3.3.2）：插话（等这一步结束；有进行中的回合时画在消息流里，见 `steerInline`）、排队
@@ -269,6 +270,7 @@ function PendingRow({ message, actions }: { message: PendingMessage; actions: Re
       data-pending-id={message.id}
     >
       <div className="min-w-0 flex-1">
+        <SessionMessageSource clientMessageId={message.clientMessageId} />
         <p className="line-clamp-3 text-sm whitespace-pre-wrap break-words">
           {pendingText(message)}
         </p>

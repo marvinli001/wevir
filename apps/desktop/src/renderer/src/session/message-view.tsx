@@ -53,6 +53,7 @@ import { pendingText, processNoticeLabel } from './pending-model';
 import { PlanCard } from './plan-card';
 import { reviewTargetLabel } from './review-target-dialog';
 import { SessionLink, useSessionEntry } from './session-link';
+import { SessionMessageSource } from './session-message-source';
 import { SharedFilesCard } from './shared-files-card';
 import { SubagentRow } from './subagent-marker';
 import { formatRelativeTime } from './subagent-model';
@@ -127,6 +128,7 @@ function PlainUserMessage({ message }: { message: UserChatMessage }) {
   // 子会话里父 agent 给的输入标成“父 agent 派给它的任务”（R5）。别的客户端发的不标来源。
   return (
     <div className="group/user flex flex-col items-end gap-1.5" data-message-role="user">
+      <SessionMessageSource clientMessageId={message.clientMessageId} />
       {/* 粘贴与图片（0.28.0）在文字上方，同 Codex 与 Claude Code 桌面端。 */}
       <MessageFiles files={files} />
       {pastes.length > 0 && <MessagePastes texts={pastes} />}
@@ -200,6 +202,7 @@ export function PendingSteerMessage({ message }: { message: PendingMessage }) {
       data-message-role="user"
       data-pending-steer={message.id}
     >
+      <SessionMessageSource clientMessageId={message.clientMessageId} />
       <MessageFiles files={files} />
       {pastes.length > 0 && <MessagePastes texts={pastes} />}
       {images.length > 0 && <MessageImages images={images} />}
