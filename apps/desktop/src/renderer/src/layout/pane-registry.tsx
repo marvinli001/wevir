@@ -128,7 +128,9 @@ const VIEWS: Record<PaneKind, PaneView> = {
     title: (tab) =>
       tab.params?.label ??
       (tab.params?.title ? t('side.tab', { title: tab.params.title }) : undefined),
-    render: (tab) => <SessionPane key={tab.params?.sessionId} tab={tab} />,
+    render: (tab, context) => (
+      <SessionPane key={tab.params?.sessionId} tab={tab} context={context} />
+    ),
   },
   browser: {
     icon: Globe,
