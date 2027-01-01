@@ -16,6 +16,7 @@ import type { ProviderProfile, Session, SessionId, WevirEvent, Workspace } from 
 import { describe } from '@/host/host-connection';
 import { frameBatcher } from '@/lib/frame';
 import { recordBaselines } from './seen-sessions';
+import { initializeReviews } from './session-review';
 import {
   applySessionsChange,
   groupSessions,
@@ -147,6 +148,7 @@ export class WorkbenchStore {
           : Promise.resolve({ providers: [] }),
       ]);
       if (this.#disposed) return;
+      initializeReviews(sessions);
       recordBaselines(sessions);
       this.#workspaces = workspaces;
       this.#providers = providers;

@@ -6,6 +6,7 @@ import {
   Bot,
   CalendarClock,
   ChartColumn,
+  Check,
   ChevronDown,
   ChevronRight,
   CircleAlert as FailedUnread,
@@ -18,8 +19,9 @@ import {
   Settings,
   SlidersHorizontal,
   SquarePen,
+  Undo2,
 } from 'lucide-react';
-import { type KeyboardEvent, memo, type ReactNode, useMemo, useState } from 'react';
+import { type KeyboardEvent, memo, type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
 import { NavLink, useLocation, useNavigate, useParams } from 'react-router';
 import { assistantsAvailability } from '@/assistants/assistants-model';
 import { ThreadAssistantMark, ThreadAssistants } from '@/assistants/thread-mark';
@@ -33,26 +35,20 @@ import { StatusDot, type StatusTone } from '@/components/status-dot';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { DialogTrigger } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { useDismissedWrapUps, useWrapUpDismissed } from '@/data/dismissed-wrap-ups';
+import { useWrapUpDismissed } from '@/data/dismissed-wrap-ups';
 import { isUnread, useSeenSessions } from '@/data/seen-sessions';
-import { useLeaving, usePinnedSessions, useSessionActions } from '@/data/session-actions';
-import { type SessionThread, threadSessions } from '@/data/session-threads';
+import { useLeaving, useSessionActions } from '@/data/session-actions';
+import { reviewSessions, sessionReviews } from '@/data/session-review';
+import type { SessionThread } from '@/data/session-threads';
 import { useSessionActivity } from '@/data/workbench-data';
 import {
-  chatsOf,
-  groupByStatus,
-  inOrder,
-  projectsOf,
+  canSettle,
   type SessionMarker,
-  type StatusRow,
   sessionMarker,
+  taskStatus,
   type WorkspaceEntry,
 } from '@/data/workbench-model';
-import {
-  usePinnedWorkspaces,
-  useProjectOrder,
-  useWorkspaceManagement,
-} from '@/data/workspace-actions';
+import { usePinnedWorkspaces, useWorkspaceManagement } from '@/data/workspace-actions';
 import { Orb } from '@/fx/orb';
 import { turnOrb } from '@/fx/orb-state';
 import { useHostConnection } from '@/host/host-connection';
@@ -72,7 +68,7 @@ import { tuningAvailability } from '@/tuning/tuning-model';
 import { UpdateEntryButton } from '@/updates/update-entry';
 import { usageAvailability } from '@/usage/usage-model';
 import { layoutPrefs, toggleThread, toggleWorkspace } from './layout-state';
-import { moreChunks, moreWindow } from './more-list-model';
+import { moreChunks } from './more-list-model';
 import { beginPinDrag, PinDragGhost, PinnedGroup, usePinDragId } from './pin-drag';
 import { ProjectContextMenuItems } from './project-context-menu';
 import {
@@ -82,10 +78,12 @@ import {
   useProjectDragId,
 } from './project-drag';
 import { RoleLabel } from './role-label';
-import { SessionContextMenuItems } from './session-context-menu';
+import { MenuItem, SessionContextMenuItems } from './session-context-menu';
 import { DoneMark, GlyphReveal, motionElapsed } from './session-marks';
 import { sessionMotion } from './session-motion';
-import { ExtraActions, Pressure, ReminderList, useAwake, useHover } from './side-tools';
+import { ExtraActions, Pressure, ReminderList, useHover } from './side-tools';
+import { PAGE_SIZE, type SidebarThread, type ThreadPage } from './sidebar-model';
+import { BatchSettle, SettleCurrent, useSidebarSessions } from './sidebar-sessions';
 
 /** 侧栏的一行：悬停是表面色的淡底，当前项是同样的淡底加一圈 1 px 的选中细边（U5，§63 起不再是整块表面色）。 */
 const ROW =
@@ -94,12 +92,9 @@ const ROW =
 const ROW_ACTIVE =
   'bg-sidebar-accent/70 text-sidebar-accent-foreground ring-1 ring-selected-border ring-inset hover:bg-sidebar-accent/70';
 
-/** 每个项目与按状态分组的“已完成”先列这么多个，“显示更多”每次再多列这么多个，“收起”回到这么多个。 */
-const SESSIONS_SHOWN = 5;
-
 /**
  * 左栏（U5 照 Codex 桌面端）：顶上一条拖动区（后退、前进与侧栏开关浮在它上面，见 window-controls.tsx；浮层里的侧栏把
- * 它们放进 `controls`）、“新建会话”“助理”（0.120.0，Host 有 `channels` 功能才有）“自动化”（0.66.0，Host 有 `automations` 功能才有）与“插件”（0.42.0，Host 有 `plugins` 功能才有）、“调优”（0.85.0，Host 有 `tuning` 功能才有）、会话（U19 起默认按状态分三组，可切换成“项目 → 会话”两级树）、底部的更新入口（有新版本时，
+ * 它们放进 `controls`）、“新建会话”“助理”（0.120.0，Host 有 `channels` 功能才有）“自动化”（0.66.0，Host 有 `automations` 功能才有）与“插件”（0.42.0，Host 有 `plugins` 功能才有）、“调优”（0.85.0，Host 有 `tuning` 功能才有）、会话（默认按状态分组，可切换成“项目 → 会话”两级树）、底部的更新入口（有新版本时，
  * ADR-0007 补记 4）、“使用统计”（0.62.0，Host 有 `usage_stats` 功能才有）与设置入口。不显示与 Host 的连接状态：连上时什么都不
  * 显示，断线时只有窗口右下角的连接通知（host/connection-toast.tsx）。
  */
@@ -270,6 +265,7 @@ function ProjectsSection() {
           />
         </button>
         <div className="flex items-center gap-0.5">
+          <BatchSettle />
           <ViewButton view="status" current={sidebarView} />
           <ViewButton view="project" current={sidebarView} />
           {manage.create && (
@@ -287,7 +283,7 @@ function ProjectsSection() {
       <ScrollArea fade className="min-h-0 flex-1">
         <nav id="sidebar-projects" aria-label={title} className="px-2 pb-2">
           <Collapse open={!projectsCollapsed}>
-            {sidebarView === 'status' ? <StatusTree /> : <ProjectTree />}
+            <SessionTree />
           </Collapse>
         </nav>
       </ScrollArea>
@@ -320,16 +316,12 @@ function ViewButton({
   );
 }
 
-/** 按状态的三组（U19）：待处理、进行中、最近 7 天的已完成；组内按最近活动，行右边不写项目名。 */
-function StatusTree() {
-  const data = useAwake();
+/** 两种视图和快捷键共用同一份会话顺序。 */
+function SessionTree() {
+  const { data, model, show } = useSidebarSessions();
+  const { sidebarView } = layoutPrefs.use();
   const seen = useSeenSessions();
-  // 关掉下一步卡片后“等决定”的会话换组（sessionMarker）。
-  useDismissedWrapUps();
-  const pinned = usePinnedSessions();
-  const { sessionId } = useParams();
-  const { collapsedThreads } = layoutPrefs.use();
-
+  const pinnedProjects = usePinnedWorkspaces();
   if (data.status === 'loading') return null;
   if (data.status === 'error') {
     return (
@@ -338,60 +330,91 @@ function StatusTree() {
       </ErrorNote>
     );
   }
-  // 置顶的会话（U34，本机）单独一组排在最前，不再出现在别的组里。
-  const groups = groupByStatus(data.workspaces, Date.now(), undefined, (session) =>
-    pinned.includes(session.id),
+  const { pins, groups, projects, chatList, settledList, settledOpen } = model;
+  const listed = projects.map(({ workspace }) => workspace.id);
+  const entries = new Map(
+    projects.length ? data.workspaces.map((entry) => [entry.workspace.id, entry] as const) : [],
   );
-  const pinnedRows = pinnedOf(data.workspaces, pinned);
-  const { needsYou, running, completed } = groups;
-  if (pinnedRows.length + needsYou.length + running.length + completed.length === 0) {
+  if (
+    !pins.length &&
+    !projects.length &&
+    !chatList &&
+    !settledList.items.length &&
+    (!groups ||
+      (!groups.needsYou.items.length &&
+        !groups.running.items.length &&
+        !groups.active.items.length))
+  ) {
     return (
       <p className="px-2 py-1 text-sm text-muted-foreground">
         {t(data.workspaces.length === 0 ? 'sidebar.noProjects' : 'sidebar.noSessions')}
       </p>
     );
   }
-  const rowContent = ({ session, workspace }: Pick<StatusRow, 'session' | 'workspace'>) => (
-    <SessionRow workspaceId={workspace.id} session={session} unread={isUnread(seen, session)} />
-  );
-  const row = (entry: StatusRow) => (
-    <ThreadItem
-      key={entry.session.id}
-      workspaceId={entry.workspace.id}
-      thread={entry}
-      open={threadOpen(entry, collapsedThreads)}
-      activeId={sessionId}
-      isUnread={(session) => isUnread(seen, session)}
-    />
-  );
   return (
-    <div className="space-y-2 pt-1" data-testid="sidebar-status">
-      <PinnedGroup rows={pinnedRows} render={rowContent} />
-      {needsYou.length > 0 && (
-        <StatusGroup title={t('sidebar.group.needsYou')} id="needs-you">
-          <ul className="space-y-0.5">{needsYou.map(row)}</ul>
-        </StatusGroup>
-      )}
-      {running.length > 0 && (
-        <StatusGroup title={t('sidebar.group.running')} id="running">
-          <ul className="space-y-0.5">{running.map(row)}</ul>
-        </StatusGroup>
-      )}
-      {completed.length > 0 && (
-        <StatusGroup title={t('sidebar.group.completed')} id="completed">
-          <MoreList
-            items={completed}
-            limit={SESSIONS_SHOWN}
-            activeIndex={completed.findIndex((entry) => inThread(entry, sessionId))}
-            render={row}
+    <div className="space-y-2 pt-1" data-testid={groups ? 'sidebar-status' : undefined}>
+      <PinnedGroup
+        rows={pins}
+        render={({ session, workspace }) => (
+          <SessionRow
+            workspaceId={workspace.id}
+            session={session}
+            unread={isUnread(seen, session)}
+            {...(sidebarView === 'project' && { project: workspaceLabel(workspace) })}
           />
-        </StatusGroup>
+        )}
+      />
+      {groups ? (
+        <>
+          <StatusGroup title={t('sidebar.group.needsYou')} id="needs-you" list={groups.needsYou} />
+          <StatusGroup title={t('sidebar.group.running')} id="running" list={groups.running} />
+          <StatusGroup title={t('sidebar.group.active')} id="active" list={groups.active} />
+        </>
+      ) : (
+        <>
+          <ul className="relative space-y-0.5" data-project-list="">
+            {projects.map(({ workspace, list, expanded }) => {
+              const entry = entries.get(workspace.id);
+              return (
+                entry && (
+                  <ProjectItem
+                    key={workspace.id}
+                    entry={entry}
+                    list={list}
+                    listed={listed}
+                    expanded={expanded}
+                    pinned={pinnedProjects.includes(workspace.id)}
+                  />
+                )
+              );
+            })}
+            <ProjectDropLine />
+          </ul>
+          {chatList && <ChatsGroup list={chatList} />}
+        </>
+      )}
+      {settledList.items.length > 0 && (
+        <section data-testid="sidebar-group-settled">
+          <button
+            type="button"
+            className="flex h-8 items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+            aria-expanded={settledOpen}
+            onClick={() => show('settled', settledOpen ? 0 : PAGE_SIZE)}
+          >
+            {t('sidebar.group.settled')} · {settledList.items.length}
+            <ChevronDown aria-hidden className={cn('size-3.5', !settledOpen && '-rotate-90')} />
+          </button>
+          <Collapse open={settledOpen}>
+            <ThreadList list={settledList} />
+          </Collapse>
+        </section>
       )}
     </div>
   );
 }
 
-function StatusGroup({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+function StatusGroup({ title, id, list }: { title: string; id: string; list: ThreadPage }) {
+  if (!list.items.length) return null;
   const headingId = `sidebar-group-${id}`;
   return (
     <section aria-labelledby={headingId} data-testid={`sidebar-group-${id}`}>
@@ -401,89 +424,13 @@ function StatusGroup({ title, id, children }: { title: string; id: string; child
       >
         {title}
       </h3>
-      {children}
+      <ThreadList list={list} />
     </section>
   );
 }
 
-function ProjectTree() {
-  const data = useAwake();
-  const { collapsedWorkspaces } = layoutPrefs.use();
-  const seen = useSeenSessions();
-  // 关掉下一步卡片后收起的线程重新判断要不要展开（threadOpen）。
-  useDismissedWrapUps();
-  const pinned = usePinnedSessions();
-  const pinnedProjects = usePinnedWorkspaces();
-  const projectOrder = useProjectOrder();
-
-  if (data.status === 'loading') return null;
-  if (data.status === 'error') {
-    return (
-      <ErrorNote className="px-2 py-1 text-sm">
-        {t('sidebar.loadFailed', { error: data.error })}
-      </ErrorNote>
-    );
-  }
-  // 按手动排的顺序（本机，拖动或上移、下移），置顶的项目（本机）再排在前面。
-  const projects = inOrder(inOrder(projectsOf(data.workspaces), projectOrder), pinnedProjects);
-  const listed = projects.map((entry) => entry.workspace.id);
-  // 不在项目里的会话（0.39.0）：项目下面单独一组“对话”。
-  const chats = chatsOf(data.workspaces);
-  const chatSessions = chats?.sessions ?? [];
-  if (projects.length === 0 && chatSessions.length === 0) {
-    return <p className="px-2 py-1 text-sm text-muted-foreground">{t('sidebar.noProjects')}</p>;
-  }
-  const pinnedRows = pinnedOf(data.workspaces, pinned);
-  return (
-    <>
-      <div className="pt-1 pb-2 empty:hidden">
-        <PinnedGroup
-          rows={pinnedRows}
-          render={({ session, workspace }) => (
-            <SessionRow
-              workspaceId={workspace.id}
-              session={session}
-              unread={isUnread(seen, session)}
-              project={workspaceLabel(workspace)}
-            />
-          )}
-        />
-      </div>
-      <ul className="relative space-y-0.5" data-project-list="">
-        {projects.map((entry) => (
-          <ProjectItem
-            key={entry.workspace.id}
-            entry={entry}
-            listed={listed}
-            expanded={!collapsedWorkspaces.includes(entry.workspace.id)}
-            pinned={pinnedProjects.includes(entry.workspace.id)}
-            isUnread={(session) => isUnread(seen, session)}
-          />
-        ))}
-        <ProjectDropLine />
-      </ul>
-      {chats && chatSessions.length > 0 && (
-        <ChatsGroup
-          workspaceId={chats.workspace.id}
-          sessions={chatSessions}
-          isUnread={(session) => isUnread(seen, session)}
-        />
-      )}
-    </>
-  );
-}
-
 /** 按项目分组时项目下面的“对话”（0.39.0，照 Codex 桌面端）：不在项目里的会话，标题右边悬停出现“新对话”。 */
-function ChatsGroup({
-  workspaceId,
-  sessions,
-  isUnread,
-}: {
-  workspaceId: string;
-  sessions: readonly Session[];
-  isUnread: (session: Session) => boolean;
-}) {
-  const { sessionId } = useParams();
+function ChatsGroup({ list }: { list: ThreadPage }) {
   const navigate = useNavigate();
   return (
     <section
@@ -507,32 +454,9 @@ function ChatsGroup({
           <SquarePen />
         </IconButton>
       </div>
-      <ThreadList
-        workspaceId={workspaceId}
-        sessions={sessions}
-        activeId={sessionId}
-        isUnread={isUnread}
-      />
+      <ThreadList list={list} />
     </section>
   );
-}
-
-/** 置顶的会话，按置顶的先后（后置顶的在前）；不在列表里的（归档、移除）跳过。 */
-function pinnedOf(
-  workspaces: readonly WorkspaceEntry[],
-  pinned: readonly string[],
-): Array<Pick<StatusRow, 'session' | 'workspace'>> {
-  if (pinned.length === 0) return [];
-  const byId = new Map<string, Pick<StatusRow, 'session' | 'workspace'>>();
-  for (const entry of workspaces) {
-    for (const session of entry.sessions) {
-      byId.set(session.id, { session, workspace: entry.workspace });
-    }
-  }
-  return pinned.flatMap((id) => {
-    const row = byId.get(id);
-    return row ? [row] : [];
-  });
 }
 
 function ProjectItem({
@@ -540,17 +464,17 @@ function ProjectItem({
   listed,
   expanded,
   pinned,
-  isUnread,
+  list,
 }: {
   entry: WorkspaceEntry;
   /** 左栏现在的项目顺序，菜单的上移、下移用。 */
   listed: readonly string[];
   expanded: boolean;
   pinned: boolean;
-  isUnread: (session: Session) => boolean;
+  list: ThreadPage;
 }) {
-  const { workspace, sessions } = entry;
-  const { sessionId } = useParams();
+  const { workspace } = entry;
+  const { show } = useSidebarSessions();
   const navigate = useNavigate();
   const listId = `project-sessions-${workspace.id}`;
   const FolderIcon = expanded ? FolderOpen : Folder;
@@ -567,7 +491,10 @@ function ProjectItem({
             className={cn(ROW, 'pr-10 text-sidebar-foreground')}
             aria-expanded={expanded}
             aria-controls={listId}
-            onClick={() => toggleWorkspace(workspace.id)}
+            onClick={() => {
+              if (!expanded) show(workspace.id, PAGE_SIZE);
+              toggleWorkspace(workspace.id);
+            }}
             onPointerDown={(event) =>
               beginProjectDrag(event, { id: workspace.id, title: workspace.displayName })
             }
@@ -598,73 +525,30 @@ function ProjectItem({
           <ProjectContextMenuItems entry={entry} pinned={pinned} listed={listed} />
         </ContextMenuContent>
       </ContextMenu>
-      <Collapse open={expanded && sessions.length > 0} id={listId}>
-        <ThreadList
-          workspaceId={workspace.id}
-          sessions={sessions}
-          open={expanded}
-          activeId={sessionId}
-          isUnread={isUnread}
-        />
+      <Collapse open={expanded && list.items.length > 0} id={listId}>
+        <ThreadList list={list} />
       </Collapse>
     </li>
   );
 }
 
-/**
- * 一个项目（或“对话”）的会话列表：agent 开出的会话归在开出它的会话下面（session-threads.ts），“显示更多”按线程数。
- * `open` 是项目展开着没有：收起项目再展开时回到先列 5 个。
- */
-function ThreadList({
-  workspaceId,
-  sessions,
-  open = true,
-  activeId,
-  isUnread,
-}: {
-  workspaceId: string;
-  sessions: readonly Session[];
-  open?: boolean;
-  activeId: string | undefined;
-  isUnread: (session: Session) => boolean;
-}) {
-  const { collapsedThreads } = layoutPrefs.use();
-  const threads = useMemo(() => threadSessions(sessions), [sessions]);
+function ThreadList({ list }: { list: ThreadPage }) {
+  const { sessionId } = useParams();
+  const seen = useSeenSessions();
   return (
     <MoreList
-      items={threads}
-      limit={SESSIONS_SHOWN}
-      open={open}
-      activeIndex={threads.findIndex((thread) => inThread(thread, activeId))}
+      list={list}
       render={(thread) => (
         <ThreadItem
           key={thread.session.id}
-          workspaceId={workspaceId}
+          workspaceId={thread.session.workspaceId}
           thread={thread}
-          open={threadOpen(thread, collapsedThreads)}
-          activeId={activeId}
-          isUnread={isUnread}
+          open={thread.open}
+          activeId={sessionId}
+          isUnread={(session) => isUnread(seen, session)}
         />
       )}
     />
-  );
-}
-
-function inThread(thread: SessionThread, sessionId: string | undefined): boolean {
-  return thread.session.id === sessionId || thread.children.some((child) => child.id === sessionId);
-}
-
-/**
- * 线程展开着没有：用户没收起它就展开；有子会话等审批、等回答或出错时收起了也照样展开（收起的线程里不藏需要用户处理的
- * 会话）。当前会话是其中一个子会话时照常收起，那一行留在外面（`ThreadItem`，照 Claude Code 桌面端）。
- */
-function threadOpen(thread: SessionThread, collapsedThreads: readonly string[]): boolean {
-  return (
-    !collapsedThreads.includes(thread.session.id) ||
-    thread.children.some((child) => {
-      const marker = sessionMarker(child);
-      return marker !== undefined && marker !== 'running';
-    })
   );
 }
 
@@ -761,33 +645,17 @@ function ThreadItem({
   );
 }
 
-/**
- * 先列 `limit` 项，“显示更多”每次再展开 `limit` 项，“收起”回到 `limit` 项；每一段各自一个高度过渡（U24，
- * desktop-tokens.md §14），收起时几段一起收。当前会话排在后面时至少列到它所在的那一段，收起也只收到那一段，免得当前项被
- * 收起来。外面整个收起（`open` 为 false，如收起项目）后再展开时回到先列 `limit` 项：收起的动画里内容保持原样，重新展开那一刻
- * 才复位（收起动画结束后内容卸载，状态本来也会丢；这里管的是动画没完又展开的情况）。
- */
-function MoreList<T>({
-  items,
-  limit,
-  open = true,
-  activeIndex,
+function MoreList({
+  list,
   render,
 }: {
-  items: readonly T[];
-  limit: number;
-  open?: boolean;
-  activeIndex: number;
-  render: (item: T) => ReactNode;
+  list: ThreadPage;
+  render: (item: SidebarThread) => ReactNode;
 }) {
-  const [shown, setShown] = useState(limit);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setShown(limit);
-  }
-  const { visible, more, less } = moreWindow(items.length, limit, shown, activeIndex);
-  const chunks = useMemo(() => moreChunks(items, visible, limit), [items, visible, limit]);
+  const { show } = useSidebarSessions();
+  const { items, visible, more, less } = list;
+  const limit = PAGE_SIZE;
+  const chunks = useMemo(() => moreChunks(items, visible, limit), [items, visible]);
   return (
     <>
       <ul className="space-y-0.5">{items.slice(0, limit).map(render)}</ul>
@@ -801,7 +669,7 @@ function MoreList<T>({
           {more && (
             <button
               type="button"
-              onClick={() => setShown(visible + limit)}
+              onClick={() => show(list.id, visible + limit)}
               className={cn(ROW, 'flex-1 pl-8 text-muted-foreground hover:text-foreground')}
             >
               {t('sidebar.showMore')}
@@ -810,7 +678,7 @@ function MoreList<T>({
           {less && (
             <button
               type="button"
-              onClick={() => setShown(limit)}
+              onClick={() => show(list.id, limit)}
               className={cn(
                 ROW,
                 'text-muted-foreground hover:text-foreground',
@@ -894,9 +762,20 @@ const SessionRow = memo(function SessionRow({
 }: SessionRowProps) {
   // 行按内容比较（sameRow）：关掉这个会话的下一步卡片时自己订阅着重渲染，“等决定”的点跟着消失。
   useWrapUpDismissed(session.wrapUp?.turnId);
+  const { sessionId } = useParams();
+  const status = taskStatus(session, sessionReviews.use());
+  const settled = status === 'settled';
+  const showAction = !settled && canSettle(session);
+  const active = session.id === sessionId;
+  const activeAction = showAction && active;
+  const link = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    if (active) link.current?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
   const marker = sessionMarker(session);
   const markerInfo = marker && { tone: MARKERS[marker].tone, label: t(MARKERS[marker].label) };
-  const badge = marker === 'awaiting_approval' || marker === 'awaiting_input';
+  const review = status === 'needsYou' && marker === undefined;
+  const badge = marker === 'awaiting_approval' || marker === 'awaiting_input' || review;
   // 状态与标题的变化动效（§71）：只在这次运行里变了才有时刻。
   const motion = sessionMotion(session);
   const jumpAt = motion.markerAt;
@@ -922,6 +801,7 @@ const SessionRow = memo(function SessionRow({
         >
           <NavLink
             to={paths.session(workspaceId, session.id)}
+            ref={link}
             data-session-row=""
             {...hover.events}
             draggable={false}
@@ -941,6 +821,7 @@ const SessionRow = memo(function SessionRow({
                 // 运行中多一行当前动作（代理状态）：行跟着变高。
                 live && 'h-auto min-h-9 py-1',
                 isActive && ROW_ACTIVE,
+                activeAction && 'pr-9',
               )
             }
           >
@@ -984,8 +865,17 @@ const SessionRow = memo(function SessionRow({
                         className={cn(jumpAt !== undefined && 'status-jump')}
                       />
                     </span>
+                  ) : motion.doneAt !== undefined ? (
+                    <DoneMark at={motion.doneAt} />
                   ) : (
-                    motion.doneAt !== undefined && <DoneMark at={motion.doneAt} />
+                    review &&
+                    unread && (
+                      <StatusDot
+                        tone="accent"
+                        label={t('session.marker.unread')}
+                        className="size-1.5"
+                      />
+                    )
                   )}
                 </span>
                 <span
@@ -1041,7 +931,7 @@ const SessionRow = memo(function SessionRow({
                       )}
                       style={jumpAt === undefined ? undefined : motionElapsed(jumpAt)}
                     >
-                      {markerInfo?.label}
+                      {review ? t('session.marker.review') : markerInfo?.label}
                     </span>
                   ) : goal ? (
                     <span
@@ -1078,8 +968,18 @@ const SessionRow = memo(function SessionRow({
               </>
             )}
           </NavLink>
+          {activeAction && <SettleCurrent />}
         </ContextMenuTrigger>
         <ContextMenuContent>
+          {(settled || showAction) && (
+            <MenuItem
+              id="settle"
+              icon={settled ? <Undo2 /> : <Check />}
+              onClick={() => reviewSessions([session], !settled)}
+            >
+              {t(settled ? 'session.restoreActive' : 'session.settle')}
+            </MenuItem>
+          )}
           <ExtraActions session={session} />
           <SessionContextMenuItems cwd={session.cwd} actions={actions} />
         </ContextMenuContent>

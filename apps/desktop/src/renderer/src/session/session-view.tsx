@@ -1333,9 +1333,14 @@ export function SessionView({
             {...(pendingEnabled && { busyDelivery: settings.sendWhileBusy })}
             {...(pendingEnabled &&
               hostSettings.editable && { onBusyDeliveryChange: changeBusyDelivery })}
-            onSend={send}
+            onSend={async (text, delivery, images, sendNext) => {
+              const sent = await send(text, delivery, images);
+              if (sent && sendNext) void navigate(paths.draft(session.workspaceId));
+              return sent;
+            }}
             onStop={stop}
             acceptImages={acceptImages && readOnly === undefined}
+            variant={variant === 'main' ? 'session' : 'pane'}
             autoFocus={variant === 'main'}
             commands={readOnly === undefined ? commands : undefined}
             {...(fileScope && { fileScope })}
@@ -1613,12 +1618,13 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
   const draftKey = newSessionDraftKey(workspaceId);
   const plan = usePlanControl(draftKey, providers ?? NO_PROVIDERS, choice?.providerId);
   const startWithPlan = useCallback(
-    async (text: string, images?: readonly ComposerAttachmentPart[]) => {
-      const started = await send(text, undefined, images, plan.mode);
+    async (text: string, images?: readonly ComposerAttachmentPart[], sendNext = false) => {
+      const started = await send(text, undefined, images, plan.mode, sendNext);
+      if (started && sendNext && origin) void navigate(paths.draft(workspaceId), { replace: true });
       if (started && plan.active) plan.set(false);
       return started;
     },
-    [send, plan],
+    [send, plan, origin, navigate, workspaceId],
   );
   const sendCommandText = useCallback((text: string) => void startWithPlan(text), [startWithPlan]);
   const permissionCommand = useMemo(
@@ -1708,7 +1714,7 @@ export function DraftView({ entry }: { entry: WorkspaceEntry }) {
             draftKey={draftKey}
             state="idle"
             disabled={!client || !choice}
-            onSend={(text, _delivery, images) => startWithPlan(text, images)}
+            onSend={(text, _delivery, images, sendNext) => startWithPlan(text, images, sendNext)}
             {...(planCommand && { plan: planCommand })}
             acceptImages={acceptImages}
             leading={

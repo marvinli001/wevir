@@ -41,6 +41,19 @@ describe('matchesShortcut', () => {
     );
     expect(formatShortcut(SHORTCUTS.nextTurn)).not.toBe(formatShortcut(SHORTCUTS.nextSession));
   });
+  it.each([true, false])('连续派发和验收不占用普通发送或其他键位 (mac=%s)', (mac) => {
+    const mod = mac ? { meta: true } : { ctrl: true };
+    expect(matchesShortcut(key('Enter', mod), SHORTCUTS.sendNext, mac)).toBe(false);
+    expect(matchesShortcut(key('Enter', { ...mod, shift: true }), SHORTCUTS.sendNext, mac)).toBe(
+      true,
+    );
+    expect(matchesShortcut(key('KeyS', { ...mod, alt: true }), SHORTCUTS.settleNext, mac)).toBe(
+      true,
+    );
+    for (const id of ['sendNext', 'settleNext'] as const)
+      expect(shortcutConflict(id, SHORTCUTS[id], mac)).toBeUndefined();
+  });
+
   it('⌃Tab 两个平台都是 Control', () => {
     expect(matchesShortcut(key('Tab', { ctrl: true }), SHORTCUTS.nextTab, true)).toBe(true);
     expect(matchesShortcut(key('Tab', { ctrl: true }), SHORTCUTS.nextTab, false)).toBe(true);

@@ -14,13 +14,12 @@ import { GroupDialog } from '@/assistants/group-dialog';
 import { AutomationDialog } from '@/automations/automation-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
-import { useWorkbenchStore } from '@/data/workbench-data';
-import { adjacentSession } from '@/data/workbench-model';
 import { EnvironmentDialog } from '@/environments/environment-dialog';
 import { describe } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { WindowGestures } from '@/layout/desk-nav';
 import { layoutPrefs } from '@/layout/layout-state';
+import { SidebarProvider } from '@/layout/sidebar-sessions';
 import { WorkbenchLayout } from '@/layout/workbench-layout';
 import { useHistoryNav, useTrackHistory } from '@/lib/history-nav';
 import { getShortcut, matchesShortcut } from '@/lib/shortcuts';
@@ -69,7 +68,11 @@ export const router = createHashRouter([
     ErrorBoundary: RouteError,
     children: [
       {
-        Component: WorkbenchLayout,
+        element: (
+          <SidebarProvider>
+            <WorkbenchLayout />
+          </SidebarProvider>
+        ),
         children: [
           {
             id: 'home',
@@ -130,24 +133,10 @@ function AppRoot() {
   const navigate = useNavigate();
   const location = useLocation();
   const matches = useMatches();
-  const workbench = useWorkbenchStore();
   const workspaceId = matches.map((match) => match.params.workspaceId).find(Boolean);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return;
-      const previous = matchesShortcut(event, getShortcut('previousSession'));
-      if (previous || matchesShortcut(event, getShortcut('nextSession'))) {
-        if (document.querySelector('[role="dialog"][data-open]')) return;
-        const data = workbench?.get();
-        if (data?.status !== 'ready') return;
-        const currentSession = router.state.matches.at(-1)?.params.sessionId;
-        const target = adjacentSession(data.workspaces, currentSession, previous ? -1 : 1);
-        if (target) {
-          event.preventDefault();
-          navigate(paths.session(target.workspaceId, target.id));
-        }
-        return;
-      }
       if (matchesShortcut(event, getShortcut('back')) && history.canBack) {
         event.preventDefault();
         history.back();
@@ -185,7 +174,7 @@ function AppRoot() {
       window.removeEventListener('keydown', onKeyDown);
       offOpenSettings?.();
     };
-  }, [history, navigate, location, workspaceId, workbench]);
+  }, [history, navigate, location, workspaceId]);
   return (
     <>
       <WindowGestures />

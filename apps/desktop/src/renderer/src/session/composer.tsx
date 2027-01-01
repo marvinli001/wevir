@@ -7,7 +7,7 @@ import {
   type UserImageMimeType,
 } from '@wevir/protocol';
 import { cn } from 'cn';
-import { BookOpen, ChevronDown, Folder, ListChecks, X } from 'lucide-react';
+import { BookOpen, ChevronDown, Folder, ListChecks, Send, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   memo,
@@ -22,6 +22,7 @@ import {
 import { useNavigate } from 'react-router';
 import { splitPath } from '@/changes/changes-model';
 import { ErrorNote } from '@/components/error-note';
+import { IconButton } from '@/components/icon-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,7 +37,13 @@ import { Beam } from '@/fx/beam';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { fileIcon } from '@/layout/panes/files-pane';
-import { getShortcut, IS_MAC, matchesShortcut } from '@/lib/shortcuts';
+import {
+  formatShortcut,
+  getShortcut,
+  IS_MAC,
+  matchesShortcut,
+  useKeybindings,
+} from '@/lib/shortcuts';
 import { paths } from '@/routes/paths';
 import { type ComposerAction, ComposerButton } from './composer-button';
 import { useComposerCatalog } from './composer-catalog';
@@ -268,10 +275,11 @@ export const Composer = memo(function Composer({
     text: string,
     delivery?: PendingDelivery,
     attachments?: readonly ComposerAttachmentPart[],
+    sendNext?: boolean,
   ) => Promise<boolean | SessionId>;
   onStop: () => void;
   autoFocus?: boolean;
-  variant?: 'session' | 'home';
+  variant?: 'session' | 'pane' | 'home';
   /** 默认是“描述你要完成的任务…”；不能发送时显示 `disabledReason`。 */
   placeholder?: string;
   /** 斜杠命令（U33）；省略时没有斜杠菜单。 */
@@ -363,6 +371,7 @@ export const Composer = memo(function Composer({
   // ── 斜杠命令与 @ 提及（U33） ────────────────────────────────────────
   const listId = useId();
   const { sendShortcut } = composerPrefs.use();
+  const bindings = useKeybindings();
   const [cursor, setCursor] = useState(() => text.length);
   /** 下一次渲染后要放的光标（菜单替换了文字）。 */
   const pendingCursor = useRef<number>(undefined);
@@ -675,7 +684,7 @@ export const Composer = memo(function Composer({
   }, [sendQueued]);
 
   /** 发送；回合进行中带上方式，默认按设置。 */
-  const send = async (delivery = busyDelivery) => {
+  const send = async (delivery = busyDelivery, sendNext = false) => {
     if (implementReady) {
       followUp.onImplement();
       return;
@@ -687,7 +696,7 @@ export const Composer = memo(function Composer({
     try {
       const parts = await uploadDraft(client, sent.attachments);
       const body = withDraftPastes(sent.pastes, sent.text.trim());
-      const result = await onSend(body, busy ? delivery : undefined, parts);
+      const result = await onSend(body, busy ? delivery : undefined, parts, sendNext);
       if (result) {
         if (input.store !== draftFor(draftKey)) return;
         await finishComposerSend(draftKey, sent, typeof result === 'string' ? result : undefined);
@@ -708,7 +717,14 @@ export const Composer = memo(function Composer({
     if (ghost !== undefined) replaceRange(0, 0, ghost);
   };
 
+  const offerNext = variant !== 'pane' && !busy && !redirect && !dictationBar && !implementReady;
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (offerNext && matchesShortcut(event, bindings.sendNext)) {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!event.repeat) void send(undefined, true);
+      return;
+    }
     if (onDictationKey(event)) {
       event.preventDefault();
       return;
@@ -982,13 +998,25 @@ export const Composer = memo(function Composer({
                   })}
                 />
               ) : (
-                <ComposerButton
-                  action={action}
-                  // 发出之后、Host 接住之前（新会话要先启动引擎）：加载圈。
-                  loading={sending && action !== 'stop'}
-                  disabled={action === 'stop' ? disabled : !canSend && !sending}
-                  onClick={() => (action === 'stop' ? onStop() : void send())}
-                />
+                <>
+                  {offerNext && hasContent && (
+                    <IconButton
+                      label={t('shortcuts.sendNext')}
+                      shortcut={formatShortcut(bindings.sendNext)}
+                      disabled={!canSend || sending}
+                      onClick={() => void send(undefined, true)}
+                    >
+                      <Send />
+                    </IconButton>
+                  )}
+                  <ComposerButton
+                    action={action}
+                    // 发出之后、Host 接住之前（新会话要先启动引擎）：加载圈。
+                    loading={sending && action !== 'stop'}
+                    disabled={action === 'stop' ? disabled : !canSend && !sending}
+                    onClick={() => (action === 'stop' ? onStop() : void send())}
+                  />
+                </>
               )}
             </div>
           </div>

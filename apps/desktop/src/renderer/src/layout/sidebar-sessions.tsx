@@ -1,0 +1,214 @@
+import { sessionActivitySeq } from '@wevir/client-sdk';
+import type { Session } from '@wevir/protocol';
+import { Check, CheckCheck } from 'lucide-react';
+import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { IconButton } from '@/components/icon-button';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useDismissedWrapUps } from '@/data/dismissed-wrap-ups';
+import { usePinnedSessions } from '@/data/session-actions';
+import { reviewSessions, sessionReviews } from '@/data/session-review';
+import { canSettle, taskStatus } from '@/data/workbench-model';
+import { usePinnedWorkspaces, useProjectOrder } from '@/data/workspace-actions';
+import { t } from '@/i18n';
+import { formatShortcut, getShortcut, matchesShortcut, useKeybindings } from '@/lib/shortcuts';
+import { workspaceLabel } from '@/projects/chats';
+import { paths } from '@/routes/paths';
+import { router } from '@/routes/router';
+import { layoutPrefs } from './layout-state';
+import { useAwake } from './side-tools';
+import { adjacentSession, sidebarModel } from './sidebar-model';
+
+function useSessionList() {
+  const data = useAwake();
+  const prefs = layoutPrefs.use();
+  const navigate = useNavigate();
+  const { sessionId } = useParams();
+  const reviews = sessionReviews.use();
+  const pinned = usePinnedSessions();
+  const pinnedProjects = usePinnedWorkspaces();
+  const projectOrder = useProjectOrder();
+  useDismissedWrapUps();
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const model = sidebarModel(data.status === 'ready' ? data.workspaces : [], {
+    ...prefs,
+    activeId: sessionId,
+    pinned,
+    pinnedProjects,
+    projectOrder,
+    reviews,
+    shown,
+  });
+  const show = (id: string, count: number) => setShown((current) => ({ ...current, [id]: count }));
+  const current = model.current;
+  const settle = (sessions: Session[]) => {
+    const advance = sessions.some((s) => s.id === sessionId);
+    const next =
+      advance &&
+      adjacentSession(
+        model.visible,
+        sessionId,
+        1,
+        (s) => !sessions.includes(s) && taskStatus(s, reviews) === 'needsYou',
+      );
+    reviewSessions(sessions, true);
+    if (advance) void navigate(next ? paths.session(next.workspaceId, next.id) : paths.home());
+  };
+  const settleCurrent =
+    current && canSettle(current) && taskStatus(current, reviews) !== 'settled'
+      ? () => settle([current])
+      : undefined;
+
+  useLayoutEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      const previous = matchesShortcut(event, getShortcut('previousSession'));
+      const finish = matchesShortcut(event, getShortcut('settleNext'));
+      if (!finish && !previous && !matchesShortcut(event, getShortcut('nextSession'))) return;
+      if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]'))
+        return;
+      // 连续按键时，路由可能已切到下一条，而 React 仍在提交上一条的视图。
+      const currentId = router.state.matches.at(-1)?.params.sessionId;
+      if (finish) {
+        if (!settleCurrent || currentId !== sessionId) return;
+        event.preventDefault();
+        if (!event.repeat) settleCurrent();
+        return;
+      }
+      const target = adjacentSession(model.visible, currentId, previous ? -1 : 1);
+      if (target) {
+        event.preventDefault();
+        void navigate(paths.session(target.workspaceId, target.id));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [model.visible, navigate, sessionId, settleCurrent]);
+
+  return { data, model, show, settle, settleCurrent };
+}
+
+const SidebarContext = createContext<ReturnType<typeof useSessionList> | null>(null);
+
+// 停靠、浮层和边缘预览共用展开进度与一份快捷键监听。
+export function SidebarProvider({ children }: { children: ReactNode }) {
+  const list = useSessionList();
+  return <SidebarContext value={list}>{children}</SidebarContext>;
+}
+
+export function useSidebarSessions() {
+  const list = useContext(SidebarContext);
+  if (!list) throw new Error('Missing SidebarProvider');
+  return list;
+}
+
+export function SettleCurrent() {
+  const { settleCurrent } = useSidebarSessions();
+  const bindings = useKeybindings();
+  if (!settleCurrent) return null;
+  return (
+    <IconButton
+      label={t('shortcuts.settleNext')}
+      shortcut={formatShortcut(bindings.settleNext)}
+      className="absolute top-1 right-1"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={settleCurrent}
+    >
+      <Check />
+    </IconButton>
+  );
+}
+
+export function BatchSettle() {
+  const {
+    model: { reviewable },
+    settle,
+  } = useSidebarSessions();
+  const [selection, setSelection] = useState<Record<string, number>>();
+  if (!selection && reviewable.length < 2) return null;
+  const selected = reviewable.filter(
+    ({ session }) => selection?.[session.id] === sessionActivitySeq(session),
+  );
+  return (
+    <>
+      <IconButton
+        label={t('session.settleMany')}
+        className="text-muted-foreground"
+        onClick={() => setSelection({})}
+      >
+        <CheckCheck />
+      </IconButton>
+      <Dialog open={!!selection} onOpenChange={(open) => !open && setSelection(undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('session.settleMany')}</DialogTitle>
+          </DialogHeader>
+          <label className="flex cursor-pointer items-center gap-2 px-2">
+            <Checkbox
+              checked={selected.length > 0 && selected.length === reviewable.length}
+              indeterminate={selected.length > 0 && selected.length < reviewable.length}
+              onCheckedChange={(checked) =>
+                setSelection(
+                  checked
+                    ? Object.fromEntries(
+                        reviewable.map(({ session }) => [session.id, sessionActivitySeq(session)]),
+                      )
+                    : {},
+                )
+              }
+            />
+            {t('appMenu.selectAll')}
+          </label>
+          <div className="max-h-[50vh] overflow-auto">
+            {reviewable.map(({ session, workspace }) => (
+              <label
+                key={session.id}
+                className="flex cursor-pointer items-center gap-2 rounded-md p-2 hover:bg-muted"
+              >
+                <Checkbox
+                  checked={selection?.[session.id] === sessionActivitySeq(session)}
+                  onCheckedChange={(checked) =>
+                    setSelection((current) => {
+                      const next = { ...current };
+                      if (checked) next[session.id] = sessionActivitySeq(session);
+                      else delete next[session.id];
+                      return next;
+                    })
+                  }
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {session.title || t('session.untitled')}
+                </span>
+                <span className="max-w-40 truncate text-xs text-muted-foreground">
+                  {workspaceLabel(workspace)}
+                </span>
+              </label>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelection(undefined)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              disabled={!selected.length}
+              onClick={() => {
+                settle(selected.map(({ session }) => session));
+                setSelection(undefined);
+              }}
+            >
+              {t('session.settle')} · {selected.length}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

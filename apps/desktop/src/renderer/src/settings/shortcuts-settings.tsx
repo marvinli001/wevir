@@ -30,6 +30,7 @@ const GENERAL: ShortcutId[] = [
   'forward',
   'previousSession',
   'nextSession',
+  'settleNext',
   'previousTurn',
   'nextTurn',
   'toggleSidebar',
@@ -48,7 +49,7 @@ const PANES: ShortcutId[] = [
   'nextPane',
   'previousPane',
 ];
-const COMPOSER: ShortcutId[] = ['lowerEffort', 'higherEffort', 'dictation'];
+const COMPOSER: ShortcutId[] = ['sendNext', 'lowerEffort', 'higherEffort', 'dictation'];
 const GROUPS = [
   ['shortcuts.section.general', GENERAL],
   ['shortcuts.section.panes', PANES],

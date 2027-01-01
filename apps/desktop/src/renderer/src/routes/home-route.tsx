@@ -115,18 +115,19 @@ function Home({
     text: string,
     _delivery?: PendingDelivery,
     images?: readonly ComposerAttachmentPart[],
+    sendNext = false,
   ): Promise<SessionId | false> => {
     const mode = plan.mode;
     const done = (started: SessionId | false) => {
       if (started && plan.active) plan.set(false);
       return started;
     };
-    if (workspace || chats) return done(await start(text, undefined, images, mode));
+    if (workspace || chats) return done(await start(text, undefined, images, mode, sendNext));
     if (!manage.create) return false;
     const sentDraft = draftFor(HOME_DRAFT).get().draft;
     openCreateProject({
       onCreated: async (created) => {
-        const id = done(await start(text, created.id, images, mode));
+        const id = done(await start(text, created.id, images, mode, sendNext));
         if (id) await finishComposerSend(HOME_DRAFT, sentDraft, id);
       },
     });

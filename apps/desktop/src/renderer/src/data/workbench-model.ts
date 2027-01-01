@@ -1,9 +1,10 @@
 // 左栏“工作区 → 会话”树的数据模型与路由解析（T5.2）。纯函数，不碰 DOM 与 Host 连接。
 
-import { sessionActivityAt } from '@wevir/client-sdk';
+import { sessionActivityAt, sessionActivitySeq } from '@wevir/client-sdk';
 import type { ProviderProfile, Session, SessionId, Workspace } from '@wevir/protocol';
 
 import { isWrapUpDismissed } from './dismissed-wrap-ups';
+import type { Reviews } from './session-review';
 import { threadSessions } from './session-threads';
 
 export interface WorkspaceEntry {
@@ -47,20 +48,6 @@ export function inOrder(
 /** “对话”工作区；还没有对话时没有。 */
 export function chatsOf(entries: readonly WorkspaceEntry[]): WorkspaceEntry | undefined {
   return entries.find((entry) => isChats(entry.workspace));
-}
-
-export function adjacentSession(
-  entries: readonly WorkspaceEntry[],
-  currentId: string | undefined,
-  direction: -1 | 1,
-): Session | undefined {
-  const sessions = entries
-    .filter(({ workspace }) => workspace.kind !== 'assistant')
-    .flatMap(({ sessions }) => sessions)
-    .filter((session) => !session.archivedAt && !session.parentSessionId && !session.side);
-  const current = sessions.findIndex((session) => session.id === currentId);
-  if (current === -1) return direction === 1 ? sessions[0] : sessions.at(-1);
-  return sessions[(current + direction + sessions.length) % sessions.length];
 }
 
 /**
@@ -121,7 +108,7 @@ function activityAt(session: Session): string {
   return session.activeTurn?.startedAt ?? sessionActivityAt(session);
 }
 
-function byRecentActivity(a: Session, b: Session): number {
+export function byRecentActivity(a: Session, b: Session): number {
   const at = activityAt(a);
   const bt = activityAt(b);
   if (at !== bt) return at < bt ? 1 : -1;
@@ -204,56 +191,60 @@ export interface StatusRow {
   children: Session[];
 }
 
-export interface StatusGroups {
-  /** 等审批、等回答、等决定、出错。 */
-  needsYou: StatusRow[];
-  running: StatusRow[];
-  /** 空闲、最近 `completedDays` 天有活动的。 */
-  completed: StatusRow[];
+export type TaskStatus = 'needsYou' | 'running' | 'active' | 'settled';
+
+export function taskStatus(session: Session, reviews: Reviews | null): TaskStatus {
+  const marker = sessionMarker(session);
+  if (
+    marker === 'awaiting_approval' ||
+    marker === 'awaiting_input' ||
+    marker === 'awaiting_decision'
+  )
+    return 'needsYou';
+  if (marker === 'running' || session.activeTurn) return 'running';
+  if (session.goal?.status === 'active') return marker === 'error' ? 'needsYou' : 'running';
+  const seq = sessionActivitySeq(session);
+  const review = reviews?.[session.id];
+  if (review?.seq === seq && review.settled) return 'settled';
+  if (marker === 'error') return 'needsYou';
+  return seq > 1 && review?.seq !== seq ? 'needsYou' : 'active';
 }
 
-/** “已完成”只列最近这么多天有活动的会话。 */
-export const COMPLETED_DAYS = 7;
+export function canSettle(session: Session): boolean {
+  return (
+    (session.state === 'idle' || session.state === 'error') &&
+    !session.activeTurn &&
+    !session.pendingApprovalCount &&
+    !session.pendingQuestionCount &&
+    !session.awaitingInput &&
+    session.goal?.status !== 'active' &&
+    sessionMarker(session) !== 'awaiting_decision'
+  );
+}
 
-const GROUP_RANK = { completed: 0, running: 1, needsYou: 2 } as const;
+type StatusGroups = Record<Exclude<TaskStatus, 'settled'>, StatusRow[]>;
+const GROUP_RANK = { active: 1, running: 2, needsYou: 3 } as const;
 
-/**
- * 左栏按状态的三组（U19，D5–D7）：关闭了的会话与 `skip` 的（置顶的）不在任何一组；组内按最近活动从新到旧（与
- * `groupSessions` 同一个顺序）。线程按里面最紧急的那个会话归组（需要你 > 进行中 > 已完成），排序按里面最近的活动，
- * 免得等用户处理的子会话藏在已完成的父会话下面。
- */
+/** 置顶和已收起的会话单独列出，其余按线程内最紧急的状态归组、最近的活动排序。 */
 export function groupByStatus(
   workspaces: readonly WorkspaceEntry[],
-  now: number,
-  completedDays = COMPLETED_DAYS,
-  skip: (session: Session) => boolean = () => false,
+  reviews: Reviews | null,
 ): StatusGroups {
-  const since = now - completedDays * 24 * 60 * 60 * 1000;
-  const groupOf = (session: Session): keyof StatusGroups | undefined => {
-    const marker = sessionMarker(session);
-    if (marker === 'running') return 'running';
-    if (marker !== undefined) return 'needsYou';
-    return Date.parse(sessionActivityAt(session)) >= since ? 'completed' : undefined;
-  };
   const ranked: Array<{ row: StatusRow; group: keyof StatusGroups; latest: Session }> = [];
   for (const { workspace, sessions } of workspaces) {
-    const listed = sessions
-      .filter((session) => session.state !== 'closed' && !skip(session))
-      .sort(byRecentActivity);
+    const listed = sessions.filter((session) => session.state !== 'closed').sort(byRecentActivity);
     for (const { session, children } of threadSessions(listed)) {
-      let group: keyof StatusGroups | undefined;
+      let group: keyof StatusGroups = 'active';
       let latest = session;
       for (const member of [session, ...children]) {
-        const own = groupOf(member);
-        if (own !== undefined && (group === undefined || GROUP_RANK[own] > GROUP_RANK[group]))
-          group = own;
+        const own = taskStatus(member, reviews);
+        if (own !== 'settled' && GROUP_RANK[own] > GROUP_RANK[group]) group = own;
         if (byRecentActivity(member, latest) < 0) latest = member;
       }
-      if (group !== undefined)
-        ranked.push({ row: { session, workspace, children }, group, latest });
+      ranked.push({ row: { session, workspace, children }, group, latest });
     }
   }
-  const groups: StatusGroups = { needsYou: [], running: [], completed: [] };
+  const groups: StatusGroups = { needsYou: [], running: [], active: [] };
   ranked.sort((a, b) => byRecentActivity(a.latest, b.latest));
   for (const { row, group } of ranked) groups[group].push(row);
   return groups;

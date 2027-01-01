@@ -1,8 +1,10 @@
 import type { Session, Workspace } from '@wevir/protocol';
 import { describe, expect, it } from 'vitest';
 import { dismissWrapUpCard } from './dismissed-wrap-ups';
+import { markSeen, markUnread } from './seen-sessions';
+import { initializeReviews, reviewSessions, sessionReviews } from './session-review';
 import {
-  adjacentSession,
+  canSettle,
   chatsOf,
   groupByStatus,
   groupSessions,
@@ -14,37 +16,12 @@ import {
   resolveRoute,
   sessionMarker,
   shareEntries,
+  taskStatus,
   type WorkbenchData,
   type WorkspaceEntry,
 } from './workbench-model';
 
 const NOW = '2026-10-13T00:00:00.000Z';
-
-it('前后会话跨项目循环并跳过归档、助理和子会话', () => {
-  const project = workspace('ws_a'),
-    other = workspace('ws_b');
-  const first = session('ses_a', project.id),
-    last = session('ses_b', other.id);
-  const list = [
-    {
-      workspace: project,
-      sessions: [
-        first,
-        session('ses_arch', project.id, { archivedAt: NOW }),
-        session('ses_child', project.id, { parentSessionId: first.id }),
-      ],
-    },
-    {
-      workspace: { ...other, kind: 'assistant' as const },
-      sessions: [session('ses_assist', other.id)],
-    },
-    { workspace: other, sessions: [last] },
-  ];
-  expect(adjacentSession(list, first.id, 1)).toBe(last);
-  expect(adjacentSession(list, first.id, -1)).toBe(last);
-  expect(adjacentSession(list, undefined, 1)).toBe(first);
-  expect(adjacentSession([], undefined, -1)).toBeUndefined();
-});
 
 function workspace(id: `ws_${string}`): Workspace {
   return { id, rootPath: `/tmp/${id}`, displayName: id, createdAt: NOW, updatedAt: NOW };
@@ -207,13 +184,13 @@ describe('等决定（0.128.0）', () => {
         [workspace('ws_a')],
         [blocked, session('ses_done', 'ws_a', { updatedAt: NOW })],
       ),
-      Date.parse(NOW),
+      {},
     );
     expect(groups.needsYou.map((row) => row.session.id)).toEqual(['ses_blocked']);
-    expect(groups.completed.map((row) => row.session.id)).toEqual(['ses_done']);
+    expect(groups.active.map((row) => row.session.id)).toEqual(['ses_done']);
   });
 
-  it('本机关掉了那个回合的下一步卡片后不再算等决定，归回已完成', () => {
+  it('本机关掉了那个回合的下一步卡片后不再算等决定，归回活跃', () => {
     const blocked = session('ses_dismissed', 'ws_a', {
       wrapUp: { ...wrapUp, turnId: 'trn_dismissed', blocked: true },
       updatedAt: NOW,
@@ -221,9 +198,9 @@ describe('等决定（0.128.0）', () => {
     expect(sessionMarker(blocked)).toBe('awaiting_decision');
     dismissWrapUpCard('trn_dismissed');
     expect(sessionMarker(blocked)).toBeUndefined();
-    const groups = groupByStatus(groupSessions([workspace('ws_a')], [blocked]), Date.parse(NOW));
+    const groups = groupByStatus(groupSessions([workspace('ws_a')], [blocked]), {});
     expect(groups.needsYou).toEqual([]);
-    expect(groups.completed.map((row) => row.session.id)).toEqual(['ses_dismissed']);
+    expect(groups.active.map((row) => row.session.id)).toEqual(['ses_dismissed']);
     // 别的回合又卡住时照样标。
     expect(
       sessionMarker(
@@ -299,12 +276,51 @@ describe('recentWorkspaces', () => {
   });
 });
 
+describe('session-review', () => {
+  it('旧已读留在活跃，旧未读和新结果不会因阅读、重连或时间流逝而离开待处理', () => {
+    const read = session('ses_read', 'ws_a', { activitySeq: 5, lastSeq: 8 });
+    const result = session('ses_result', 'ws_a', { activitySeq: 7, lastSeq: 8 });
+    markSeen(read);
+    markUnread(result);
+    initializeReviews([read, result]);
+    const status = (s: Session) => taskStatus(s, sessionReviews.get());
+    expect(status(read)).toBe('active');
+    expect(status(result)).toBe('needsYou');
+    markSeen(result);
+    initializeReviews([result]);
+    expect(status(result)).toBe('needsYou');
+    const next = { ...read, lastSeq: 15, activitySeq: 14 };
+    markSeen(next);
+    expect(status(next)).toBe('needsYou');
+    reviewSessions([result, next], true);
+    expect(status({ ...result, lastSeq: 40 })).toBe('settled');
+    expect(status({ ...result, state: 'running' })).toBe('running');
+    expect(status({ ...result, lastSeq: 50, activitySeq: 49 })).toBe('needsYou');
+    reviewSessions([next], false);
+    expect(status(next)).toBe('active');
+    expect(status(session('ses_new', 'ws_a', { lastSeq: 6 }))).toBe('needsYou');
+  });
+
+  it('运行、等审批、等回答和待决定不能收起', () => {
+    for (const extra of [
+      { state: 'running' },
+      { state: 'cancelling' },
+      { state: 'awaiting_approval' },
+      { state: 'running', awaitingInput: true },
+      { pendingApprovalCount: 1 },
+      { pendingQuestionCount: 1 },
+      { wrapUp: { turnId: 'trn_decide', recap: '', blocked: true } },
+    ] as const)
+      expect(canSettle(session('ses_busy', 'ws_a', extra))).toBe(false);
+  });
+});
+
 describe('groupByStatus', () => {
   const day = 24 * 60 * 60 * 1000;
   const at = (daysAgo: number) => new Date(Date.parse(NOW) - daysAgo * day).toISOString();
   const ids = (rows: { session: Session }[]) => rows.map((row) => row.session.id);
 
-  it('待处理、进行中、最近 7 天的已完成；关闭了的不出现；组内按最近活动，跨工作区', () => {
+  it('待处理、进行中、活跃不按时间过期；关闭了的不出现；组内按最近活动，跨工作区', () => {
     const groups = groupByStatus(
       groupSessions(
         [workspace('ws_a'), workspace('ws_b')],
@@ -328,15 +344,15 @@ describe('groupByStatus', () => {
           }),
         ],
       ),
-      Date.parse(NOW),
+      {},
     );
     expect(ids(groups.needsYou)).toEqual(['ses_ask', 'ses_approve', 'ses_failed']);
     expect(ids(groups.running)).toEqual(['ses_run', 'ses_stop']);
-    expect(ids(groups.completed)).toEqual(['ses_done', 'ses_done2']);
+    expect(ids(groups.active)).toEqual(['ses_done', 'ses_done2', 'ses_old']);
     expect(groups.needsYou[0]?.workspace.id).toBe('ws_b');
   });
 
-  it('线程按里面最紧急的会话归组、按里面最近的活动排序；置顶的不出现，它开出的会话单独成行', () => {
+  it('线程按里面最紧急的会话归组、按里面最近的活动排序；上级不在列表中时子会话单独成行', () => {
     const opened = (by: `ses_${string}`) => ({ openedBy: { sessionId: by } });
     const groups = groupByStatus(
       groupSessions(
@@ -359,21 +375,18 @@ describe('groupByStatus', () => {
             updatedAt: at(0.2),
             ...opened('ses_lead'),
           }),
-          session('ses_pinned', 'ws_a', { updatedAt: at(1) }),
           session('ses_pinned_child', 'ws_a', { updatedAt: at(2), ...opened('ses_pinned') }),
           session('ses_stale', 'ws_a', { updatedAt: at(20) }),
           session('ses_stale_child', 'ws_a', { updatedAt: at(30), ...opened('ses_stale') }),
         ],
       ),
-      Date.parse(NOW),
-      undefined,
-      (s) => s.id === 'ses_pinned',
+      {},
     );
     expect(groups.needsYou.map((row) => [row.session.id, row.children.map((c) => c.id)])).toEqual([
       ['ses_parent', ['ses_child_ask', 'ses_child_run']],
     ]);
     expect(ids(groups.running)).toEqual(['ses_lead']);
-    expect(ids(groups.completed)).toEqual(['ses_pinned_child']);
+    expect(ids(groups.active)).toEqual(['ses_pinned_child', 'ses_stale']);
   });
 });
 

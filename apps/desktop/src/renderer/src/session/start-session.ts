@@ -185,6 +185,7 @@ export function useStartSession(
       target: WorkspaceId | undefined = workspaceId,
       images?: readonly ComposerAttachmentPart[],
       collaborationMode?: CollaborationMode,
+      sendNext = false,
     ): Promise<SessionId | false> => {
       const workspaceId = target;
       if (!client || !choice) return false;
@@ -259,7 +260,7 @@ export function useStartSession(
       alternatives.set(undefined);
       rememberWorkspace(workspaceId ?? null);
       onCreated?.(session);
-      navigate(paths.session(session.workspaceId, session.id));
+      if (!sendNext) navigate(paths.session(session.workspaceId, session.id));
       return session.id;
     },
     [

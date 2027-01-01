@@ -48,6 +48,8 @@ export const SHORTCUTS = {
   previousPane: { code: 'ArrowLeft', mod: true, alt: true },
   previousSession: { code: 'ArrowUp', mod: true, alt: true },
   nextSession: { code: 'ArrowDown', mod: true, alt: true },
+  settleNext: { code: 'KeyS', mod: true, alt: true },
+  sendNext: { code: 'Enter', mod: true, shift: true },
   previousTurn: { code: 'ArrowUp', ctrl: true, alt: true, shift: !IS_MAC },
   nextTurn: { code: 'ArrowDown', ctrl: true, alt: true, shift: !IS_MAC },
   lowerEffort: { code: 'BracketLeft', mod: true, shift: true },
