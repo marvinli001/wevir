@@ -1020,6 +1020,8 @@ export const zhCN = {
   'image.generateFailed': '图片生成失败',
   'image.generateStopped': '已停止生成图片',
   'composer.mentionFile': '提及文件',
+  'composer.mentionSession': '提及会话',
+  'composer.mentionFileOrSession': '提及文件或会话',
   'composer.commands': '命令',
   'composer.suggestionAccept': '接受建议：{text}',
   'composer.noCommands': '无匹配的命令',

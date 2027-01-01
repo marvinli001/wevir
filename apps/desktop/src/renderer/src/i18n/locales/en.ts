@@ -1022,6 +1022,8 @@ export const messages: Messages = {
   'image.generateFailed': 'Image generation failed',
   'image.generateStopped': 'Image generation stopped',
   'composer.mentionFile': 'Mention file',
+  'composer.mentionSession': 'Mention session',
+  'composer.mentionFileOrSession': 'Mention file or session',
   'composer.commands': 'Commands',
   'composer.suggestionAccept': 'Accept suggestion: {text}',
   'composer.noCommands': 'No matching commands',

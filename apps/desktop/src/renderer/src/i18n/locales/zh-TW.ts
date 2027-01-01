@@ -1006,6 +1006,8 @@ export const messages: Messages = {
   'image.generateFailed': '圖片產生失敗',
   'image.generateStopped': '已停止產生圖片',
   'composer.mentionFile': '提及檔案',
+  'composer.mentionSession': '提及工作階段',
+  'composer.mentionFileOrSession': '提及檔案或工作階段',
   'composer.commands': '指令',
   'composer.suggestionAccept': '接受建議：{text}',
   'composer.noCommands': '無相符的指令',

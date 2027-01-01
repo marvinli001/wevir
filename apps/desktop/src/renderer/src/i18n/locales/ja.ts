@@ -1014,6 +1014,8 @@ export const messages: Messages = {
   'image.generateFailed': '画像を生成できませんでした',
   'image.generateStopped': '画像の生成を停止しました',
   'composer.mentionFile': 'ファイルをメンション',
+  'composer.mentionSession': 'セッションをメンション',
+  'composer.mentionFileOrSession': 'ファイルまたはセッションをメンション',
   'composer.commands': 'コマンド',
   'composer.suggestionAccept': '候補を受け入れる：{text}',
   'composer.noCommands': '一致するコマンドなし',

@@ -1034,6 +1034,8 @@ export const messages: Messages = {
   'image.generateFailed': 'Не удалось создать изображение',
   'image.generateStopped': 'Создание изображения остановлено',
   'composer.mentionFile': 'Упомянуть файл',
+  'composer.mentionSession': 'Упомянуть сессию',
+  'composer.mentionFileOrSession': 'Упомянуть файл или сессию',
   'composer.commands': 'Команды',
   'composer.suggestionAccept': 'Принять подсказку: {text}',
   'composer.noCommands': 'Нет подходящих команд',

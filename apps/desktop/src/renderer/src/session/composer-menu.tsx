@@ -14,6 +14,7 @@ export interface MenuEntry {
   key: string;
   icon?: ReactNode;
   label: string;
+  title?: string;
   /** 名称后面说明文字色的补充（文件所在的目录、模型所属的服务、当前值）。 */
   detail?: string;
   /** 最右边等宽的提示（`/model`）。 */
@@ -111,6 +112,7 @@ export function ComposerMenu({
               aria-selected={index === active}
               aria-disabled={entry.disabled || undefined}
               data-menu-entry={entry.key}
+              title={entry.title}
               data-indicator-target
               onMouseMove={() => index !== active && onActive(index)}
               onMouseDown={(event) => event.preventDefault()}

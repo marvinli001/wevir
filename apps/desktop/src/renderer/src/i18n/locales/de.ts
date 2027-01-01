@@ -1030,6 +1030,8 @@ export const messages: Messages = {
   'image.generateFailed': 'Bilderstellung fehlgeschlagen',
   'image.generateStopped': 'Bilderstellung gestoppt',
   'composer.mentionFile': 'Datei erwähnen',
+  'composer.mentionSession': 'Sitzung erwähnen',
+  'composer.mentionFileOrSession': 'Datei oder Sitzung erwähnen',
   'composer.commands': 'Befehle',
   'composer.suggestionAccept': 'Vorschlag übernehmen: {text}',
   'composer.noCommands': 'Keine passenden Befehle',

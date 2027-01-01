@@ -170,6 +170,7 @@ function Home({
           <Composer
             variant="home"
             draftKey={HOME_DRAFT}
+            workspaceId={workspaceId}
             state="idle"
             acceptImages={acceptImages}
             disabled={!ready && !noProvider}

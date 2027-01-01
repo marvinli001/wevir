@@ -1032,6 +1032,8 @@ export const messages: Messages = {
   'image.generateFailed': 'Échec de la génération de l’image',
   'image.generateStopped': 'Génération de l’image arrêtée',
   'composer.mentionFile': 'Mentionner un fichier',
+  'composer.mentionSession': 'Mentionner une session',
+  'composer.mentionFileOrSession': 'Mentionner un fichier ou une session',
   'composer.commands': 'Commandes',
   'composer.suggestionAccept': 'Accepter la suggestion : {text}',
   'composer.noCommands': 'Aucune commande correspondante',

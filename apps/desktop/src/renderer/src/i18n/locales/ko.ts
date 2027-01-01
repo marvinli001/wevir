@@ -1010,6 +1010,8 @@ export const messages: Messages = {
   'image.generateFailed': '이미지 생성 실패',
   'image.generateStopped': '이미지 생성 중지됨',
   'composer.mentionFile': '파일 언급',
+  'composer.mentionSession': '세션 언급',
+  'composer.mentionFileOrSession': '파일 또는 세션 언급',
   'composer.commands': '명령',
   'composer.suggestionAccept': '제안 수락: {text}',
   'composer.noCommands': '일치하는 명령 없음',
