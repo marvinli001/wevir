@@ -14,6 +14,7 @@ import {
 } from '@/data/workbench-model';
 import type { LayoutPrefs } from './layout-state';
 import { type MoreWindow, moreWindow } from './more-list-model';
+import type { ThreadGroup } from './sidebar-thread-groups';
 
 export const PAGE_SIZE = 5;
 
@@ -22,9 +23,16 @@ export interface SidebarThread extends SessionThread {
   workspace?: StatusRow['workspace'];
 }
 
+export interface SidebarGroup {
+  group: ThreadGroup;
+  workspace?: StatusRow['workspace'];
+  list: ThreadPage;
+}
+
 export interface ThreadPage extends MoreWindow {
   id: string;
-  items: SidebarThread[];
+  items: (SidebarThread | SidebarGroup)[];
+  active: boolean;
 }
 
 type SidebarRow = Pick<StatusRow, 'session' | 'workspace'>;
@@ -39,6 +47,7 @@ interface Options
   pinnedProjects: readonly string[];
   projectOrder: readonly string[];
   reviews: Reviews | null;
+  threadGroups: readonly ThreadGroup[];
   shown: Readonly<Record<string, number>>;
 }
 
@@ -78,23 +87,16 @@ export function sidebarModel(workspaces: readonly WorkspaceEntry[], options: Opt
   const pins = options.pinned.flatMap((id) => pinned.get(id) ?? []);
   if (!projectsCollapsed) visible.push(...pins.map((row) => row.session));
 
-  function page(
-    id: string,
-    rows: (SessionThread & { workspace?: StatusRow['workspace'] })[],
-    expanded = true,
-    limited = true,
-  ): ThreadPage {
-    const items = rows.map(({ session, children, workspace }) => ({
-      ...(workspace && { workspace }),
-      session,
-      children,
-      open:
-        !collapsedThreads.includes(session.id) ||
-        children.some((child) => taskStatus(child, reviews) === 'needsYou'),
-    }));
-    const index = items.findIndex(
-      ({ session, children }) =>
-        session.id === activeId || children.some((child) => child.id === activeId),
+  const bySession = new Map<string, ThreadGroup>();
+  for (const group of options.threadGroups) {
+    for (const id of group.sessionIds) bySession.set(id, group);
+  }
+
+  function paginate(id: string, items: ThreadPage['items'], limited: boolean): ThreadPage {
+    const index = items.findIndex((item) =>
+      'group' in item
+        ? item.list.active
+        : item.session.id === activeId || item.children.some((child) => child.id === activeId),
     );
     const window = moreWindow(
       items.length,
@@ -102,15 +104,66 @@ export function sidebarModel(workspaces: readonly WorkspaceEntry[], options: Opt
       limited ? (shown[id] ?? PAGE_SIZE) : items.length,
       index,
     );
-    if (expanded && !projectsCollapsed) {
-      for (const { session, children, open } of items.slice(0, window.visible)) {
-        visible.push(session);
-        for (const child of children) {
-          if (open || child.id === activeId) visible.push(child);
-        }
+    return { id, items, active: index >= 0, ...window, less: limited && window.less };
+  }
+
+  function appendVisible(list: ThreadPage) {
+    for (const item of list.items.slice(0, list.visible)) {
+      if ('group' in item) {
+        if (!item.group.collapsed) appendVisible(item.list);
+        continue;
+      }
+      visible.push(item.session);
+      for (const child of item.children) {
+        if (item.open || child.id === activeId) visible.push(child);
       }
     }
-    return { id, items, ...window, less: limited && window.less };
+  }
+
+  function page(
+    id: string,
+    rows: (SessionThread & { workspace?: StatusRow['workspace'] })[],
+    expanded = true,
+    limited = true,
+  ): ThreadPage {
+    // 同一组在各段内各占一项，排在首个成员的位置。组内单独分页，已收起仍逐条列出。
+    const members = new Map<ThreadGroup, SidebarThread[]>();
+    const slots: (SidebarThread | { group: ThreadGroup; threads: SidebarThread[] })[] = [];
+    for (const { session, children, workspace } of rows) {
+      const thread = {
+        ...(workspace && { workspace }),
+        session,
+        children,
+        open:
+          !collapsedThreads.includes(session.id) ||
+          children.some((child) => taskStatus(child, reviews) === 'needsYou'),
+      };
+      const group = id === 'settled' ? undefined : bySession.get(session.id);
+      if (!group || group.workspaceId !== session.workspaceId) {
+        slots.push(thread);
+        continue;
+      }
+      const existing = members.get(group);
+      if (existing) existing.push(thread);
+      else {
+        const threads = [thread];
+        members.set(group, threads);
+        slots.push({ group, threads });
+      }
+    }
+    const items = slots.map((slot) => {
+      if ('session' in slot) return slot;
+      const { group, threads } = slot;
+      const workspace = threads[0]?.workspace;
+      return {
+        group,
+        ...(workspace && { workspace }),
+        list: paginate(`${id}:${group.id}`, threads, limited),
+      };
+    });
+    const list = paginate(id, items, limited);
+    if (expanded && !projectsCollapsed) appendVisible(list);
+    return list;
   }
 
   const status = options.sidebarView === 'status' ? groupByStatus(entries, reviews) : undefined;

@@ -2,6 +2,7 @@ import type { Session, Workspace } from '@wevir/protocol';
 import { describe, expect, it } from 'vitest';
 import { taskStatus } from '@/data/workbench-model';
 import { adjacentSession, sidebarModel } from './sidebar-model';
+import type { ThreadGroup } from './sidebar-thread-groups';
 
 const at = '2026-10-13T00:00:00.000Z';
 function project(id: Workspace['id'], kind?: Workspace['kind']): Workspace {
@@ -37,6 +38,7 @@ const options = {
   projectsCollapsed: false,
   collapsedWorkspaces: [],
   collapsedThreads: [],
+  threadGroups: [],
   pinned: [],
   pinnedProjects: [],
   projectOrder: [],
@@ -45,6 +47,90 @@ const options = {
 };
 
 describe('侧栏可见顺序', () => {
+  const group: ThreadGroup = {
+    id: 'release',
+    workspaceId: 'ws_a',
+    name: '发布',
+    sessionIds: ['ses_a', 'ses_b', 'ses_c'],
+    collapsed: false,
+  };
+
+  it('同组线程在各状态内分别列出，置顶和已收起仍各占一行，折叠不影响待验收清单', () => {
+    const a = session('ses_a');
+    const b = session('ses_b', { state: 'running' });
+    const c = session('ses_c', { lastSeq: 3 });
+    const other = session('ses_other');
+    const data = [{ workspace: project('ws_a'), sessions: [a, other, b, c] }];
+    const prefs = { ...options, threadGroups: [group] };
+    const model = sidebarModel(data, prefs);
+    expect(model.groups?.active.items).toContainEqual(expect.objectContaining({ group }));
+    expect(model.groups?.running.items[0]).toMatchObject({
+      group,
+      list: { id: 'running:release' },
+    });
+    expect(model.visible).toEqual([c, b, other, a]);
+    const collapsed = { ...prefs, threadGroups: [{ ...group, collapsed: true }] };
+    const folded = sidebarModel(data, collapsed);
+    expect(folded.visible).toEqual([other]);
+    expect(folded.reviewable.map((row) => row.session)).toEqual([c]);
+    expect(
+      sidebarModel(data, {
+        ...collapsed,
+        pinned: [b.id],
+        reviews: { [c.id]: { seq: 3, settled: true } },
+        shown: { settled: 5 },
+      }).visible,
+    ).toEqual([b, other, c]);
+  });
+
+  it('项目内整条线程跟随根会话，分组排在首个成员处，巡检跳过折叠项', () => {
+    const a = session('ses_a');
+    const child = session('ses_child', { openedBy: { sessionId: a.id } });
+    const other = session('ses_other');
+    const b = session('ses_b');
+    const c = session('ses_c', { workspaceId: 'ws_c' });
+    const data = [
+      { workspace: project('ws_a'), sessions: [child, a, other, b] },
+      { workspace: project('ws_c'), sessions: [c] },
+    ];
+    const prefs = { ...options, sidebarView: 'project' as const, threadGroups: [group] };
+    const expanded = sidebarModel(data, prefs);
+    expect(expanded.visible).toEqual([a, child, b, other, c]);
+    expect(adjacentSession(expanded.visible, child.id, 1)).toBe(b);
+    const folded = { ...prefs, collapsedThreads: [a.id] };
+    expect(sidebarModel(data, folded).visible).toEqual([a, b, other, c]);
+    expect(sidebarModel(data, { ...folded, activeId: child.id }).visible).toEqual(expanded.visible);
+    expect(sidebarModel(data, { ...prefs, collapsedWorkspaces: ['ws_a'] }).visible).toEqual([c]);
+    const hidden = sidebarModel(data, {
+      ...prefs,
+      activeId: child.id,
+      threadGroups: [{ ...group, collapsed: true }],
+    });
+    expect(hidden.projects[0]?.list.items[0]).toMatchObject({ list: { active: true } });
+    expect(hidden.visible).toEqual([other, c]);
+  });
+
+  it('组内外各自分页，当前线程在第二页时两层都列到它所在的页', () => {
+    const before = Array.from({ length: 5 }, (_, i) => session(`ses_pre${i}`));
+    const members = Array.from({ length: 7 }, (_, i) => session(`ses_member${i}`));
+    const data = [{ workspace: project('ws_a'), sessions: [...before, ...members] }];
+    const prefs = {
+      ...options,
+      sidebarView: 'project' as const,
+      threadGroups: [{ ...group, sessionIds: members.map((s) => s.id) }],
+    };
+    expect(sidebarModel(data, prefs).visible).toEqual(before);
+    expect(sidebarModel(data, { ...prefs, shown: { ws_a: 10 } }).visible).toEqual([
+      ...before,
+      ...members.slice(0, 5),
+    ]);
+    const all = [...before, ...members];
+    expect(
+      sidebarModel(data, { ...prefs, shown: { ws_a: 10, 'ws_a:release': 10 } }).visible,
+    ).toEqual(all);
+    expect(sidebarModel(data, { ...prefs, activeId: 'ses_member6' }).visible).toEqual(all);
+  });
+
   it('状态列表保留同名会话的项目，项目分组不重复，置顶仍有归属', () => {
     const a = session('ses_a', { title: '发布', state: 'running' });
     const b = session('ses_b', { title: '发布', workspaceId: 'ws_b', state: 'running' });
@@ -55,6 +141,7 @@ describe('侧栏可见顺序', () => {
     const groups = sidebarModel(data, options).groups;
     expect(groups?.running.items).toHaveLength(2);
     for (const row of groups?.running.items ?? []) {
+      if ('group' in row) throw new Error('Unexpected thread group');
       expect(row.workspace?.id).toBe(row.session.workspaceId);
     }
     const model = sidebarModel(data, { ...options, sidebarView: 'project', pinned: [a.id] });
