@@ -1,8 +1,7 @@
 import type { MethodResult, Session, WorkspaceId } from '@wevir/protocol';
-import { GitCommitHorizontal, GitPullRequest, Play } from 'lucide-react';
+import { ChevronDown, GitPullRequest, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { changesPrefs, openChanges } from '@/changes/changes-store';
 import { useGitStatus } from '@/changes/git-data';
 import { GitWorkflowMenu } from '@/changes/git-workflow';
 import { ErrorNote } from '@/components/error-note';
@@ -21,18 +20,19 @@ type Pull = MethodResult<'git.pullRequests'>['pulls'][number];
 const button =
   'flex min-w-0 items-center gap-1 rounded-md p-1 text-xs hover:bg-muted disabled:opacity-50';
 
-export function ProjectTools({
+export function ProjectScripts({
   workspaceId,
   session,
+  project,
 }: {
   workspaceId: WorkspaceId;
-  session: Session | undefined;
+  session?: Session;
+  project?: string;
 }) {
   const { client } = useHostConnection();
   const panes = usePanes();
   const terminal = useCan('terminal.write');
-  const publish = useCan('git.publish');
-  const write = useCan('workspace.write');
+  const [open, setOpen] = useState(false);
   const [scripts, setScripts] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [setup, setSetup] = useState('');
@@ -56,74 +56,103 @@ export function ProjectTools({
     const { terminal } = await client.request('terminal.create', { ...scope, cols: 100, rows: 30 });
     panes?.open({ kind: 'terminal', params: { id: terminal.id, label: command } });
     await client.request('terminal.input', { terminalId: terminal.id, data: `${command}\r` });
+    setOpen(false);
   }
+  if (!terminal || !client?.supports('user_terminal'))
+    return project ? (
+      <span className="max-w-[40%] truncate text-xs text-muted-foreground">{project}</span>
+    ) : null;
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      {session && write && client?.supports('git_workflow') && <GitActions session={session} />}
-      {terminal && client?.supports('user_terminal') && (
-        <Popover
-          onOpenChange={(open) => {
-            if (open) void load().catch((e) => setError(describe(e)));
-          }}
-        >
-          <PopoverTrigger
-            className={button}
-            aria-label={t('desk.scripts')}
-            title={t('desk.scripts')}
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) void load().catch((e) => setError(describe(e)));
+      }}
+    >
+      <PopoverTrigger
+        className={
+          project
+            ? 'flex min-w-0 max-w-[45%] items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground'
+            : 'flex h-7 w-full items-center gap-2.5 rounded-md hover:bg-muted'
+        }
+        aria-label={project ? `${project} · ${t('desk.scripts')}` : t('desk.scripts')}
+        title={t('desk.scripts')}
+      >
+        {project ? (
+          <>
+            <span className="truncate">{project}</span>
+            <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+          </>
+        ) : (
+          <>
+            <Play className="size-4 text-muted-foreground" />
+            {t('desk.scripts')}
+          </>
+        )}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-80 w-72 space-y-1 overflow-auto p-2 text-xs">
+        <p className="p-1 font-medium">{t('desk.scripts')}</p>
+        {scripts.map((script) => (
+          <button
+            key={script}
+            type="button"
+            className={`${button} w-full font-mono`}
+            onClick={() => void execute(script).catch((e) => setError(describe(e)))}
           >
             <Play className="size-3.5" />
-          </PopoverTrigger>
-          <PopoverContent className="max-h-80 w-72 space-y-1 overflow-auto p-2 text-xs">
-            <p className="p-1 font-medium">{t('desk.scripts')}</p>
-            {scripts.map((script) => (
-              <button
-                key={script}
-                type="button"
-                className={`${button} w-full font-mono`}
-                onClick={() => void execute(script).catch((e) => setError(describe(e)))}
-              >
-                <Play className="size-3.5" />
-                {script}
+            {script}
+          </button>
+        ))}
+        {platformApi().openWindow && (
+          <form
+            className="space-y-1 border-t p-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              localStorage.setItem(setupKey(workspaceId), setup.trim());
+            }}
+          >
+            <label>
+              {t('desk.setup')}
+              <input
+                className="mt-1 w-full rounded border p-1 font-mono"
+                maxLength={1024}
+                value={setup}
+                onChange={(e) => setSetup(e.target.value)}
+              />
+            </label>
+            <div className="flex gap-2">
+              <button className={button} type="submit">
+                {t('env.save')}
               </button>
-            ))}
-            {platformApi().openWindow && (
-              <form
-                className="space-y-1 border-t p-1"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  localStorage.setItem(setupKey(workspaceId), setup.trim());
-                }}
+              <button
+                type="button"
+                className={button}
+                disabled={!setup}
+                onClick={() => void execute(setup).catch((e) => setError(describe(e)))}
               >
-                <label>
-                  {t('desk.setup')}
-                  <input
-                    className="mt-1 w-full rounded border p-1 font-mono"
-                    maxLength={1024}
-                    value={setup}
-                    onChange={(e) => setSetup(e.target.value)}
-                  />
-                </label>
-                <div className="flex gap-2">
-                  <button className={button} type="submit">
-                    {t('env.save')}
-                  </button>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={!setup}
-                    onClick={() => void execute(setup).catch((e) => setError(describe(e)))}
-                  >
-                    {t('work.verb.shell')}
-                  </button>
-                </div>
-              </form>
-            )}
-            {error && <ErrorNote>{error}</ErrorNote>}
-          </PopoverContent>
-        </Popover>
-      )}
-      {session && publish && client?.supports('workspace_tools') && (
-        <Pulls session={session} checkout={terminal && !!platformApi().openWindow} />
+                {t('work.verb.shell')}
+              </button>
+            </div>
+          </form>
+        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function ProjectGitTools({ session }: { session: Session }) {
+  const { client } = useHostConnection();
+  const terminal = useCan('terminal.write');
+  const publish = useCan('git.publish');
+  const create = useCan('session.write');
+  const write = useCan('workspace.write');
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-1 px-1.5">
+      {write && client?.supports('git_workflow') && <GitActions session={session} />}
+      {publish && client?.supports('workspace_tools') && (
+        <Pulls session={session} checkout={terminal && create && !!platformApi().openWindow} />
       )}
     </div>
   );
@@ -131,24 +160,8 @@ export function ProjectTools({
 function GitActions({ session }: { session: Session }) {
   const scope = { workspaceId: session.workspaceId, sessionId: session.id };
   const git = useGitStatus(scope.workspaceId, scope.sessionId, session.activeTurn?.turnId);
-  const panes = usePanes();
   if (!git.status?.repo) return null;
-  return (
-    <div className="flex max-w-48 items-center max-lg:max-w-28">
-      <GitWorkflowMenu scope={scope} status={git.status} refresh={git.refresh} />
-      <button
-        className={button}
-        title={t('commit.title')}
-        type="button"
-        onClick={() => {
-          changesPrefs.set((p) => ({ ...p, commit: true }));
-          openChanges(panes, session.id, { kind: 'uncommitted' }, session.cwd);
-        }}
-      >
-        <GitCommitHorizontal className="size-4" />
-      </button>
-    </div>
-  );
+  return <GitWorkflowMenu scope={scope} status={git.status} refresh={git.refresh} />;
 }
 function Pulls({ session, checkout }: { session: Session; checkout: boolean }) {
   const { client } = useHostConnection();
@@ -203,8 +216,8 @@ function Pulls({ session, checkout }: { session: Session; checkout: boolean }) {
   return (
     <>
       <button
-        title="Pull Requests"
-        className={button}
+        title={t('desk.pulls')}
+        className={`${button} shrink-0`}
         type="button"
         onClick={() => {
           setOpen(true);
@@ -212,15 +225,16 @@ function Pulls({ session, checkout }: { session: Session; checkout: boolean }) {
         }}
       >
         <GitPullRequest className="size-4" />
+        {t('desk.pulls')}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[80dvh] overflow-y-auto">
-          <DialogTitle>Pull Requests</DialogTitle>
+          <DialogTitle>{t('desk.pulls')}</DialogTitle>
           {busy && <p className="text-xs">{t('search.loading')}</p>}
           {error && <ErrorNote>{error}</ErrorNote>}
           {detail && (
             <button type="button" className={button} onClick={() => void load()}>
-              ← Pull Requests
+              ← {t('desk.pulls')}
             </button>
           )}
           {!busy && !error && !items.length && <p>{t('search.empty')}</p>}

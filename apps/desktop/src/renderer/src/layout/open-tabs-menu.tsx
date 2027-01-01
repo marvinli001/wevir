@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { Fragment, type KeyboardEvent } from 'react';
 import { IconButton } from '@/components/icon-button';
 import {
@@ -18,13 +18,11 @@ import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
 import { usePaneAccess } from './pane-access';
 import { usePanes } from './pane-controller';
 import { openableKinds } from './pane-kinds';
+import { PaneLaunchers } from './pane-launchers';
 import { paneIcon, paneKindName, paneTitle } from './pane-registry';
 import { tabCount } from './pane-state';
 
-/**
- * 顶栏右侧的计数按钮与“已打开的标签页”列表（desktop-layout.md §3.7，截图 07）：数字是当前会话打开的标签数，
- * 没有标签时不显示；点一行显示那个标签，Delete 或行尾的“×”关掉它；底部是“打开窗格”。
- */
+/** 窗格区的下拉菜单，零标签时也能直接打开文件与浏览器。 */
 export function OpenTabsMenu({
   open,
   onOpenChange,
@@ -36,7 +34,6 @@ export function OpenTabsMenu({
   const panes = usePanes();
   if (!panes) return null;
   const count = tabCount(panes.scope);
-  if (count === 0) return null;
   const closeOnDelete = (event: KeyboardEvent, tabId: string) => {
     if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     event.preventDefault();
@@ -47,58 +44,58 @@ export function OpenTabsMenu({
       <DropdownMenuTrigger
         render={
           <IconButton
-            label={t('layout.openTabsCount', { count })}
+            label={count ? t('layout.openTabsCount', { count }) : t('layout.openPane')}
+            className="w-5"
+            data-testid="pane-menu"
             shortcut={formatShortcut(bindings.openTabs)}
             tooltipSide="bottom"
           >
-            <span
-              aria-hidden
-              className="flex h-4 min-w-4 items-center justify-center rounded-sm border-[1.5px] border-current px-0.5 text-2xs leading-none font-semibold tabular-nums"
-            >
-              {count}
-            </span>
+            <ChevronDown aria-hidden />
           </IconButton>
         }
       />
       <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('layout.openTabs')}</DropdownMenuLabel>
-          {panes.scope.groups.map((group, index) => (
-            <Fragment key={group.id}>
-              {index > 0 && <DropdownMenuSeparator />}
-              {group.tabs.map((tab) => {
-                const Icon = paneIcon(tab.kind);
-                const title = paneTitle(tab);
-                return (
-                  <DropdownMenuItem
-                    key={tab.id}
-                    className="group/item"
-                    onClick={() => panes.activate(tab.id)}
-                    onKeyDown={(event) => closeOnDelete(event, tab.id)}
-                  >
-                    <Icon aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{title}</span>
-                    {/* 只给鼠标用的关闭按钮（菜单项里不能再嵌一个可聚焦的按钮）；键盘在这一行上按 Delete。 */}
-                    <span
-                      aria-hidden
-                      title={t('pane.closeTab', { title })}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        event.preventDefault();
-                        panes.closeTab(tab.id);
-                      }}
-                      className="flex size-4 items-center justify-center rounded-sm opacity-0 group-hover/item:opacity-100 hover:bg-accent"
-                    >
-                      <X className="size-3" />
-                    </span>
-                  </DropdownMenuItem>
-                );
-              })}
-            </Fragment>
-          ))}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
+        <PaneLaunchers panes={panes} location="menu" />
         <OpenPaneSubmenu />
+        {count > 0 && (
+          <DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t('layout.openTabs')}</DropdownMenuLabel>
+            {panes.scope.groups.map((group, index) => (
+              <Fragment key={group.id}>
+                {index > 0 && <DropdownMenuSeparator />}
+                {group.tabs.map((tab) => {
+                  const Icon = paneIcon(tab.kind);
+                  const title = paneTitle(tab);
+                  return (
+                    <DropdownMenuItem
+                      key={tab.id}
+                      className="group/item"
+                      onClick={() => panes.activate(tab.id)}
+                      onKeyDown={(event) => closeOnDelete(event, tab.id)}
+                    >
+                      <Icon aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                      {/* 只给鼠标用的关闭按钮（菜单项里不能再嵌一个可聚焦的按钮）；键盘在这一行上按 Delete。 */}
+                      <span
+                        aria-hidden
+                        title={t('pane.closeTab', { title })}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          event.preventDefault();
+                          panes.closeTab(tab.id);
+                        }}
+                        className="flex size-4 items-center justify-center rounded-sm opacity-0 group-hover/item:opacity-100 hover:bg-accent"
+                      >
+                        <X className="size-3" />
+                      </span>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </DropdownMenuGroup>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -113,15 +110,17 @@ export function OpenPaneSubmenu() {
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>{t('layout.openPane')}</DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-44">
-        {openableKinds(import.meta.env.DEV, access).map((kind) => {
-          const Icon = paneIcon(kind);
-          return (
-            <DropdownMenuItem key={kind} onClick={() => panes.open({ kind })}>
-              <Icon aria-hidden />
-              {paneKindName(kind)}
-            </DropdownMenuItem>
-          );
-        })}
+        {openableKinds(import.meta.env.DEV, access)
+          .filter((kind) => kind !== 'browser' && kind !== 'files')
+          .map((kind) => {
+            const Icon = paneIcon(kind);
+            return (
+              <DropdownMenuItem key={kind} onClick={() => panes.open({ kind })}>
+                <Icon aria-hidden />
+                {paneKindName(kind)}
+              </DropdownMenuItem>
+            );
+          })}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );

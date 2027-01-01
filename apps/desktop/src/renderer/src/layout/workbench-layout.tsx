@@ -1,6 +1,6 @@
 import type { Session } from '@wevir/protocol';
 import { cn } from 'cn';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { type CSSProperties, useEffect, useReducer, useRef, useState } from 'react';
 import {
   Outlet,
@@ -11,6 +11,7 @@ import {
   useRouteLoaderData,
 } from 'react-router';
 import { IconButton } from '@/components/icon-button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useRouteTarget, useWorkbenchSelector, useWorkbenchStore } from '@/data/workbench-data';
 import type { WorkspaceEntry } from '@/data/workbench-model';
@@ -58,7 +59,7 @@ import {
   setSplitRatios,
 } from './pane-state';
 import { prunePaneScopes, updateScope, useScopePanes } from './pane-store';
-import { ProjectTools } from './project-tools';
+import { ProjectScripts } from './project-tools';
 import { RoleLabel } from './role-label';
 import { Sidebar } from './sidebar';
 import { SidebarPeek } from './sidebar-peek';
@@ -79,8 +80,6 @@ import { usePaneAccess } from './pane-access';
 import { type PaneKind, paneKindUsable } from './pane-kinds';
 import { PANE_LAUNCHERS, PaneLaunchers, showPaneKind } from './pane-launchers';
 import { RAIL_DOCKED_WIDTH, type RailRoom, railRoom } from './rail-model';
-import { GlyphReveal } from './session-marks';
-import { sessionMotion } from './session-motion';
 import { RailToggle, SessionRail } from './session-rail';
 import { useTerminalTabCleanup } from './terminal-tabs';
 import { WindowControls } from './window-controls';
@@ -133,7 +132,7 @@ export function WorkbenchLayout() {
   useWindowResizing();
 
   // 当前会话的窗格：拖动分隔条时尺寸先用草稿，松开再写回本机。首页、插件这类页面用首页所选项目的草稿窗格集，顶栏的终端、
-  // 浏览器、文件按钮一直在。
+  // 窗格菜单也使用同一份状态。
   const homeView = useRouteLoaderData<LayoutPrefs['sidebarView']>('home');
   const home = useHomePaneOwner(header.homePanes, homeView ?? prefs.sidebarView);
   const paneWorkspaceId = header.panes ? workspaceId : home?.workspace.id;
@@ -418,51 +417,58 @@ export function WorkbenchLayout() {
                 'max(0.75rem, calc(max(0.5rem, var(--traffic-lights-inset)) + var(--window-controls-width) + 0.5rem - var(--sidebar-shown)))',
             }}
           >
-            <div className="flex min-w-0 flex-1 items-baseline gap-2 max-sm:gap-1">
-              <h1 className="truncate text-sm font-medium" data-testid="header-title">
+            <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:gap-1">
+              {header.session && header.subtitle ? (
+                <span className="max-w-[35%] truncate text-xs text-muted-foreground">
+                  {header.subtitle}
+                </span>
+              ) : panes && paneEntry ? (
+                <ProjectScripts
+                  key={paneEntry.workspace.id}
+                  workspaceId={paneEntry.workspace.id}
+                  project={workspaceLabel(paneEntry.workspace)}
+                />
+              ) : null}
+              {header.title && paneEntry && (
+                <span aria-hidden className="text-muted-foreground">
+                  /
+                </span>
+              )}
+              <h1 className="min-w-0 truncate text-sm font-medium" data-testid="header-title">
                 {header.session ? (
-                  <GlyphReveal text={header.title} at={sessionMotion(header.session).titleAt} />
+                  <Popover key={header.session.id}>
+                    <PopoverTrigger className="flex max-w-full items-center gap-1 rounded-md outline-none hover:bg-muted focus-visible:focus-ring">
+                      <span className="truncate">{header.title}</span>
+                      <ChevronDown
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-64 space-y-1.5 p-3 text-sm">
+                      <p className="break-words font-medium">{header.title}</p>
+                      <p className="break-words text-xs text-muted-foreground">
+                        {header.subtitle} · {header.session.modelId}
+                      </p>
+                      {header.role && <RoleLabel role={header.role} data-testid="header-role" />}
+                      <EngineTrail sessionId={header.session.id} />
+                    </PopoverContent>
+                  </Popover>
                 ) : (
                   header.title
                 )}
               </h1>
-              {header.session && <EngineTrail sessionId={header.session.id} />}
-              {header.subtitle && (
-                <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">
-                  {header.subtitle}
-                </span>
-              )}
-              {header.role && (
-                <RoleLabel role={header.role} className="max-sm:hidden" data-testid="header-role" />
-              )}
             </div>
-            {!panes && header.homePanes && (
-              <div className="flex shrink-0 items-center gap-0.5">
-                <PaneLaunchers panes={undefined} />
-              </div>
-            )}
+            {!panes && header.homePanes && <PaneLaunchers panes={undefined} location="header" />}
             {panes && (
               <div className="flex shrink-0 items-center gap-0.5">
-                {paneEntry && (
-                  <ProjectTools
-                    key={paneEntry.workspace.id}
-                    session={header.session}
-                    workspaceId={paneEntry.workspace.id}
+                {rail && (
+                  <RailToggle
+                    ref={railToggleRef}
+                    shown={railDocked || railOverlay}
+                    onToggle={toggleRail}
                   />
                 )}
-                <PaneLaunchers panes={panes} />
-                <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
-                {rail && (
-                  <>
-                    <RailToggle
-                      ref={railToggleRef}
-                      shown={railDocked || railOverlay}
-                      onToggle={toggleRail}
-                    />
-                    <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
-                  </>
-                )}
-                <OpenTabsMenu open={openTabsOpen} onOpenChange={setOpenTabsOpen} />
+                <PaneLaunchers panes={panes} location="header" />
                 <IconButton
                   ref={auxToggleRef}
                   label={t(panes.auxShown ? 'layout.hideAux' : 'layout.showAux')}
@@ -474,6 +480,7 @@ export function WorkbenchLayout() {
                 >
                   {panes.auxShown ? <PanelRightClose /> : <PanelRightOpen />}
                 </IconButton>
+                <OpenTabsMenu open={openTabsOpen} onOpenChange={setOpenTabsOpen} />
               </div>
             )}
           </header>
@@ -614,7 +621,7 @@ export function WorkbenchLayout() {
             <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
               <SheetTitle className="mr-auto truncate text-sm">{t('layout.auxOverlay')}</SheetTitle>
               <div className="flex shrink-0 items-center gap-0.5">
-                <PaneLaunchers panes={panes} />
+                <PaneLaunchers panes={panes} location="overlay" />
               </div>
               <IconButton
                 label={t('layout.hideAux')}
@@ -854,7 +861,7 @@ function useShortcuts(
         if (matchesShortcut(event, getShortcut(kind))) return run(() => showPaneKind(panes, kind));
       }
       if (matchesShortcut(event, getShortcut('openTabs'))) {
-        if (panes.scope.groups.length > 0) run(() => setOpenTabsOpen(true));
+        run(() => setOpenTabsOpen(true));
         return;
       }
       if (matchesShortcut(event, getShortcut('maximize'))) {

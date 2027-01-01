@@ -41,7 +41,7 @@ export interface RailCardContent {
  */
 export interface RailCard {
   id: string;
-  /** 从上到下：环境 10、上下文 20、规则文件 22、用量 25、变更 30、依赖 31、检查 32、预览 33、语言服务器 34、输出 35、任务清单 37、任务回顾 38、后台任务 40。 */
+  /** 从上到下：环境 10、变更 15、上下文 20、规则文件 22、用量 25、依赖 31、检查 32、预览 33、语言服务器 34、输出 35、任务清单 37、任务回顾 38、后台任务 40。 */
   order: number;
   title: () => string;
   useCard: (context: RailContext) => RailCardContent | null;
@@ -64,7 +64,7 @@ const NO_PROVIDERS: readonly ProviderProfile[] = [];
 const NO_CARDS: readonly string[] = [];
 
 /**
- * 侧栏的内容：竖排的几节（照 Claude Code 桌面端，节与节之间一条分隔线），多了在这一列里滚动。`visible` 为 false（收起着、
+ * 侧栏的内容：竖排的几节（照 Claude Code 桌面端，节间留白），多了在这一列里滚动。`visible` 为 false（收起着、
  * 浮层关着）时仍渲染（开合有宽度过渡），但不读 git 状态。
  */
 export function SessionRail({
@@ -149,16 +149,12 @@ function RailCardView({
   open: boolean;
 }) {
   return (
-    <section
-      aria-label={title}
-      className="mx-4 shrink-0 border-border border-t first:border-t-0"
-      data-testid={`rail-card-${id}`}
-    >
+    <section aria-label={title} className="mx-4 shrink-0 py-0.5" data-testid={`rail-card-${id}`}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => toggleRailCard(id)}
-        className="-mx-1.5 flex h-10 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 text-left text-sm outline-none focus-visible:focus-ring"
+        className="-mx-1.5 flex h-8 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 text-left text-sm outline-none hover:bg-muted/60 focus-visible:focus-ring"
       >
         <span className="shrink-0 font-medium">{title}</span>
         {/* 实心小三角（照 Claude Code 的侧栏卡片）：展开朝下，收起朝右。 */}
@@ -180,7 +176,7 @@ function RailCardView({
         )}
       </button>
       <Collapse open={open}>
-        <div className="pb-3 text-sm">{content.details}</div>
+        <div className="pb-2 text-sm">{content.details}</div>
       </Collapse>
     </section>
   );

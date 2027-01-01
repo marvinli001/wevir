@@ -16,6 +16,7 @@ export const messages: Messages = {
   'desk.viewed': 'Gesehen',
   'desk.fan': 'Parallel ausführen',
   'desk.code': 'Code suchen',
+  'desk.pulls': 'Pull Requests',
   'desk.scripts': 'Projektskripte',
   'desk.setup': 'Worktree einrichten',
   'desk.pressure': 'Hohe Systemlast',
@@ -880,6 +881,7 @@ export const messages: Messages = {
   'subagent.effort.max': 'Maximal',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': 'Mehr',
   'sidebar.newSession': 'Neue Sitzung',
   'sidebar.plugins': 'Plugins',
   'sidebar.assistants': 'Assistenten',
@@ -1306,6 +1308,7 @@ export const messages: Messages = {
   'tool.inputTruncated': 'Gekürzt ({length} Zeichen insgesamt)',
   'tool.previewMore': '{count, plural, one {# weitere Zeile} other {# weitere Zeilen}}',
 
+  'turn.actions': '{count, plural, one {# Aktion} other {# Aktionen}}',
   'turn.header.completed': '{duration} gearbeitet',
   'turn.header.failed': 'Fehler · {duration}',
   'turn.header.cancelled': 'Gestoppt · {duration}',

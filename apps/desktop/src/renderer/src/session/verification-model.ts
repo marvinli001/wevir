@@ -5,6 +5,7 @@ import type {
   AcceptanceStatus,
   RepairChain,
   SessionVerification,
+  TurnId,
   VerificationRun,
   VerificationStatus,
 } from '@wevir/protocol';
@@ -87,6 +88,43 @@ export function latestRound(verification: SessionVerification | undefined): Veri
   const roundId = verification?.acceptance.roundId ?? runs.at(-1)?.roundId;
   if (roundId === undefined) return [];
   return runs.filter((run) => run.roundId === roundId);
+}
+
+export interface TurnChecks {
+  runs: VerificationRun[];
+  status: VerificationStatus | 'unverified';
+}
+
+/** 同一回合可复验多次。记录按最后更新排序，旧轮次晚到的结果不能覆盖新一轮。 */
+export function checksByTurn(verification: SessionVerification | undefined) {
+  const turns = new Map<TurnId, TurnChecks>();
+  if (!verification) return turns;
+  const { runs, acceptance } = verification;
+  for (const run of runs) {
+    if (!run.turnId) continue;
+    const current = turns.get(run.turnId);
+    const first = current?.runs[0];
+    if (current && first && first.roundId === run.roundId) current.runs.push(run);
+    else if (!first || run.queuedAt >= first.queuedAt)
+      turns.set(run.turnId, { runs: [run], status: run.status });
+  }
+  for (const checks of turns.values()) {
+    const { runs } = checks;
+    const first = runs[0];
+    const invalidated =
+      acceptance.status === 'unverified' &&
+      (acceptance.roundId === first?.roundId ||
+        (!acceptance.roundId && first?.roundId === verification.runs.at(-1)?.roundId));
+    const issue = (
+      ['failed', 'timed_out', 'running', 'environment_unavailable', 'stale'] as const
+    ).find((status) => runs.some((run) => run.status === status));
+    if (issue) checks.status = issue;
+    else if (invalidated && acceptance.reason === 'code_changed') checks.status = 'stale';
+    else
+      checks.status =
+        invalidated || runs.some((run) => run.status !== 'passed') ? 'unverified' : 'passed';
+  }
+  return turns;
 }
 
 /** 这条修复链属于这一轮（链开始的一轮或它复验的一轮），或者还在进行；之后手动运行的一轮不显示旧的链。 */

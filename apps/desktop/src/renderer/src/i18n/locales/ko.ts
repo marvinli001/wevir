@@ -16,6 +16,7 @@ export const messages: Messages = {
   'desk.viewed': '확인함',
   'desk.fan': '병렬 실행',
   'desk.code': '코드 검색',
+  'desk.pulls': '풀 리퀘스트',
   'desk.scripts': '프로젝트 스크립트',
   'desk.setup': '작업 트리 설정',
   'desk.pressure': '시스템 부하 높음',
@@ -863,6 +864,7 @@ export const messages: Messages = {
   'subagent.effort.max': '최대',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': '더 보기',
   'sidebar.newSession': '새 세션',
   'sidebar.plugins': '플러그인',
   'sidebar.assistants': '어시스턴트',
@@ -1281,6 +1283,7 @@ export const messages: Messages = {
   'tool.inputTruncated': '잘림 (총 {length}자)',
   'tool.previewMore': '{count}줄 더',
 
+  'turn.actions': '작업 {count}회',
   'turn.header.completed': '{duration} 동안 처리함',
   'turn.header.failed': '오류 · {duration}',
   'turn.header.cancelled': '중지됨 · {duration}',

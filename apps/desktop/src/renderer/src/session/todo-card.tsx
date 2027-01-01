@@ -17,9 +17,7 @@ import {
 } from './todo-model';
 
 /**
- * 回合的实时清单（U20，desktop-tokens.md §25；截图 05–07）：2026-11-02 起照 Claude Code 画在消息流里回合末尾（当前动作那一行
- * 之前），不再停在输入框上方。短清单只列各项，长清单可折叠；回合结束后没标完的项不再转圈，回合自己做完收了尾的，没标完的按做完显示。
- * `running` 是进行中的子会话数，写在进行中那一项下面。
+ * 进行中只露出进度与当前项。结束后整份清单随过程收起，展开时短清单直接列出，长清单保留独立开关。
  */
 export function TurnTodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
   return <TodoCard key={todos.turnId} todos={todos} running={todos.active ? running : 0} />;
@@ -30,12 +28,8 @@ function TodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
   const id = useId();
   const progress = todoProgress(todos.items, todos.finishedWell);
   return (
-    <section
-      aria-label={t('todo.title')}
-      data-testid="todo-card"
-      className="mt-3 overflow-hidden rounded-xl border border-border bg-card px-3 py-2 animate-in fade-in slide-in-from-bottom-1 duration-200 ease-smooth"
-    >
-      {todos.items.length > TODO_FOLD_THRESHOLD && (
+    <section aria-label={t('todo.title')} data-testid="todo-card" className="mt-2 min-w-0">
+      {(todos.active || todos.items.length > TODO_FOLD_THRESHOLD) && (
         <button
           type="button"
           aria-expanded={open}
@@ -54,10 +48,15 @@ function TodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
           <span className="tabular-nums">
             {progress.done}/{progress.total}
           </span>
-          <span className="ml-auto">{t(open ? 'message.collapse' : 'message.expand')}</span>
+          {todos.active && !open && progress.current && (
+            <span className="truncate text-foreground">{progress.current.content}</span>
+          )}
+          {!open && running > 0 && (
+            <span className="ml-auto truncate">{t('todo.runningTasks', { count: running })}</span>
+          )}
         </button>
       )}
-      <ul id={id}>
+      <ul id={id} hidden={todos.active && !open}>
         {visibleTodos(todos, open).map((item, index) => (
           <TodoRow
             // biome-ignore lint/suspicious/noArrayIndexKey: 清单整体替换，没有稳定 ID。

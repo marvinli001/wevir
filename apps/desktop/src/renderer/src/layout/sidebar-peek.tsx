@@ -14,7 +14,7 @@ const CLOSE_DELAY_MS = 240;
  * 停靠侧栏。样式在 index.css 的 sidebar-peek。
  *
  * 卡片里的侧栏到第一次要滑出来时才挂载（指针碰到感应条的那一下，离真正滑出还有 OPEN_DELAY_MS）：不用窥视的人不必在看不见的
- * 地方多养一份会话列表（每次列表变化都重渲染，运行中的行还带着流光与计时）。挂上之后不再卸载，再次滑出时滚动位置还在。
+ * 地方多养一份会话列表（每次列表变化都重渲染，运行中的行还带着计时）。挂上之后不再卸载，再次滑出时滚动位置还在。
  */
 export function SidebarPeek({ width }: { width: number }) {
   const [open, setOpen] = useState(false);

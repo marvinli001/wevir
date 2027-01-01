@@ -28,8 +28,8 @@ export function turnWrapUp(messages: readonly ChatMessage[]): TranscriptWrapUp |
 
 /** 会话最后一条消息所在的回合画着下一步卡片：这时不再出离开后的回顾卡片，免得同一段话出现两次。 */
 export function lastTurnShowsWrapUp(transcript: Pick<Transcript, 'messages'>): boolean {
-  const last = transcript.messages.at(-1);
-  if (last === undefined || last.role === 'system') return false;
+  const last = transcript.messages.findLast((message) => message.role !== 'system');
+  if (last === undefined) return false;
   const turnMessages = transcript.messages.filter(
     (message) => message.role !== 'system' && message.turnId === last.turnId,
   );

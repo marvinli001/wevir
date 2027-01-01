@@ -16,6 +16,7 @@ export const messages: Messages = {
   'desk.viewed': 'Просмотрено',
   'desk.fan': 'Параллельный запуск',
   'desk.code': 'Поиск по коду',
+  'desk.pulls': 'Пул-реквесты',
   'desk.scripts': 'Скрипты проекта',
   'desk.setup': 'Настройка рабочего дерева',
   'desk.pressure': 'Высокая нагрузка',
@@ -885,6 +886,7 @@ export const messages: Messages = {
   'subagent.effort.max': 'Максимальный',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': 'Ещё',
   'sidebar.newSession': 'Новая сессия',
   'sidebar.plugins': 'Плагины',
   'sidebar.assistants': 'Ассистенты',
@@ -1321,6 +1323,8 @@ export const messages: Messages = {
   'tool.previewMore':
     'Ещё {count, plural, one {# строка} few {# строки} many {# строк} other {# строки}}',
 
+  'turn.actions':
+    '{count, plural, one {# действие} few {# действия} many {# действий} other {# действия}}',
   'turn.header.completed': 'Обработано за {duration}',
   'turn.header.failed': 'Ошибка · {duration}',
   'turn.header.cancelled': 'Остановлено · {duration}',

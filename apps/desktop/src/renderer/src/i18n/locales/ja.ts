@@ -16,6 +16,7 @@ export const messages: Messages = {
   'desk.viewed': '確認済み',
   'desk.fan': '並列実行',
   'desk.code': 'コードを検索',
+  'desk.pulls': 'プルリクエスト',
   'desk.scripts': 'プロジェクトスクリプト',
   'desk.setup': '作業ツリーの初期設定',
   'desk.pressure': 'システム高負荷',
@@ -867,6 +868,7 @@ export const messages: Messages = {
   'subagent.effort.max': '最大',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': 'その他',
   'sidebar.newSession': '新しいセッション',
   'sidebar.plugins': 'プラグイン',
   'sidebar.assistants': 'アシスタント',
@@ -1285,6 +1287,7 @@ export const messages: Messages = {
   'tool.inputTruncated': '切り詰め済み (全 {length} 文字)',
   'tool.previewMore': 'ほか {count} 行',
 
+  'turn.actions': '操作 {count} 件',
   'turn.header.completed': '処理時間 {duration}',
   'turn.header.failed': 'エラー · {duration}',
   'turn.header.cancelled': '停止 · {duration}',

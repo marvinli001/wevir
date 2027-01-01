@@ -9,7 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  CircleAlert as FailedUnread,
+  Ellipsis,
   Folder,
   FolderOpen,
   Library,
@@ -23,9 +23,7 @@ import {
 } from 'lucide-react';
 import { type KeyboardEvent, memo, type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
 import { NavLink, useLocation, useNavigate, useParams } from 'react-router';
-import { assistantsAvailability } from '@/assistants/assistants-model';
 import { ThreadAssistantMark, ThreadAssistants } from '@/assistants/thread-mark';
-import { automationsAvailability } from '@/automations/automations-model';
 import { AnimatedRows } from '@/components/animated-rows';
 import { Collapse } from '@/components/collapse';
 import { ErrorNote } from '@/components/error-note';
@@ -34,13 +32,19 @@ import { PinIcon } from '@/components/session-icons';
 import { StatusDot, type StatusTone } from '@/components/status-dot';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { DialogTrigger } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useWrapUpDismissed } from '@/data/dismissed-wrap-ups';
 import { isUnread, useSeenSessions } from '@/data/seen-sessions';
 import { useLeaving, useSessionActions } from '@/data/session-actions';
 import { reviewSessions, sessionReviews } from '@/data/session-review';
-import type { SessionThread } from '@/data/session-threads';
-import { useSessionActivity } from '@/data/workbench-data';
+import { sourceOf } from '@/data/sources';
+import { useSessionActivity, useWorkbenchProviders } from '@/data/workbench-data';
 import {
   canSettle,
   type SessionMarker,
@@ -49,24 +53,21 @@ import {
   type WorkspaceEntry,
 } from '@/data/workbench-model';
 import { usePinnedWorkspaces, useWorkspaceManagement } from '@/data/workspace-actions';
-import { Orb } from '@/fx/orb';
-import { turnOrb } from '@/fx/orb-state';
 import { useHostConnection } from '@/host/host-connection';
 import { type PlainMessageKey, t } from '@/i18n';
 import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
 import { capabilities, platformSlots } from '@/platform/platform';
-import { pluginsAvailability } from '@/plugins/plugins-model';
 import { workspaceLabel } from '@/projects/chats';
 import { openCreateProject } from '@/projects/create-project';
 import { rememberWorkspace } from '@/routes/last-location';
 import { paths } from '@/routes/paths';
 import { searchOpen } from '@/search/search-model';
-import { ActivityText, RunClock } from '@/session/agent-status';
+import { RunClock } from '@/session/agent-status';
 import { offlineLibraryDialog } from '@/session/offline-library';
 import { SetupProgress } from '@/session/worktree-start';
-import { tuningAvailability } from '@/tuning/tuning-model';
 import { UpdateEntryButton } from '@/updates/update-entry';
 import { usageAvailability } from '@/usage/usage-model';
+import { useSecondaryPages } from './desk-nav';
 import { layoutPrefs, toggleThread, toggleWorkspace } from './layout-state';
 import { moreChunks } from './more-list-model';
 import { beginPinDrag, PinDragGhost, PinnedGroup, usePinDragId } from './pin-drag';
@@ -79,44 +80,29 @@ import {
 } from './project-drag';
 import { RoleLabel } from './role-label';
 import { MenuItem, SessionContextMenuItems } from './session-context-menu';
-import { DoneMark, GlyphReveal, motionElapsed } from './session-marks';
-import { sessionMotion } from './session-motion';
 import { ExtraActions, Pressure, ReminderList, useHover } from './side-tools';
 import { PAGE_SIZE, type SidebarThread, type ThreadPage } from './sidebar-model';
 import { BatchSettle, SettleCurrent, useSidebarSessions } from './sidebar-sessions';
 
-/** 侧栏的一行：悬停是表面色的淡底，当前项是同样的淡底加一圈 1 px 的选中细边（U5，§63 起不再是整块表面色）。 */
+const PAGE_ICONS = {
+  assistants: Bot,
+  automations: CalendarClock,
+  plugins: Blocks,
+  tuning: SlidersHorizontal,
+};
 const ROW =
   'flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-base outline-none ' +
-  'transition-[color,background-color,box-shadow] duration-150 ease-smooth hover:bg-sidebar-accent/70 focus-visible:focus-ring';
-const ROW_ACTIVE =
-  'bg-sidebar-accent/70 text-sidebar-accent-foreground ring-1 ring-selected-border ring-inset hover:bg-sidebar-accent/70';
+  'transition-colors duration-150 ease-smooth hover:bg-sidebar-accent/70 focus-visible:focus-ring';
+const ROW_ACTIVE = 'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent';
 
-/**
- * 左栏（U5 照 Codex 桌面端）：顶上一条拖动区（后退、前进与侧栏开关浮在它上面，见 window-controls.tsx；浮层里的侧栏把
- * 它们放进 `controls`）、“新建会话”“助理”（0.120.0，Host 有 `channels` 功能才有）“自动化”（0.66.0，Host 有 `automations` 功能才有）与“插件”（0.42.0，Host 有 `plugins` 功能才有）、“调优”（0.85.0，Host 有 `tuning` 功能才有）、会话（默认按状态分组，可切换成“项目 → 会话”两级树）、底部的更新入口（有新版本时，
- * ADR-0007 补记 4）、“使用统计”（0.62.0，Host 有 `usage_stats` 功能才有）与设置入口。不显示与 Host 的连接状态：连上时什么都不
- * 显示，断线时只有窗口右下角的连接通知（host/connection-toast.tsx）。
- */
 export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNode }) {
   const bindings = useKeybindings();
   const location = useLocation();
-  // Host 有 `plugins` 功能才有“插件”入口（0.42.0）；断线重连期间 client 还在，入口不闪。
   const { client } = useHostConnection();
-  // 插件的列表与管理都要 `host.manage`：远程设备没有时不显示入口。
-  const showPlugins =
-    pluginsAvailability(client?.hello.features) === 'ready' && (client?.can('host.manage') ?? true);
-  // Host 有 `tuning` 功能才有“调优”入口（0.85.0），在“插件”下面。
-  // 调优的决定与开关都要 `host.manage`：远程设备没有时不显示入口。
-  const showTuning =
-    tuningAvailability(client?.hello.features) === 'ready' && (client?.can('host.manage') ?? true);
-  // Host 有 `usage_stats` 功能才有“使用统计”入口（0.62.0），在设置上面。
+  const navigate = useNavigate();
+  const pages = useSecondaryPages();
+  const showAssistants = pages.some((page) => page.id === 'assistants');
   const showUsage = usageAvailability(client?.hello.features) === 'ready';
-  // Host 有 `automations` 功能才有“自动化”入口（0.66.0），在“新建会话”下面。
-  const showAutomations = automationsAvailability(client?.hello.features) === 'ready';
-  // Host 有 `channels` 功能才有“助理”入口（0.120.0），在“自动化”上面。
-  const showAssistants = assistantsAvailability(client?.hello.features) === 'ready';
-  // Host 有 `session_search` 功能才有“搜索”入口（0.77.0），在“新建会话”下面。
   const showSearch = client !== undefined && hostSupports(client.hello.features, 'session_search');
   return (
     <div className="flex h-full min-h-0 flex-col" data-app-sidebar="">
@@ -124,68 +110,24 @@ export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNod
         {controls}
       </div>
 
-      <div className="shrink-0 space-y-0.5 px-2 pb-2">
+      <div className="flex shrink-0 items-center gap-1 px-2 pb-1">
         <NavLink
           to={paths.home()}
           end
-          className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
+          className={({ isActive }) => cn(ROW, 'flex-1', isActive && ROW_ACTIVE)}
         >
           <SquarePen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           {t('sidebar.newSession')}
         </NavLink>
         {showSearch && (
-          <button
-            type="button"
+          <IconButton
+            label={t('sidebar.search')}
+            shortcut={formatShortcut(bindings.search)}
             onClick={() => searchOpen.set(true)}
-            className={cn(ROW, 'group/search w-full text-left')}
             data-testid="sidebar-search"
           >
-            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="flex-1">{t('sidebar.search')}</span>
-            <kbd className="font-sans text-xs text-muted-foreground opacity-0 group-hover/search:opacity-100 group-focus-visible/search:opacity-100">
-              {formatShortcut(bindings.search)}
-            </kbd>
-          </button>
-        )}
-        {showAssistants && (
-          <NavLink
-            to={paths.assistants()}
-            className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
-            data-testid="sidebar-assistants"
-          >
-            <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('sidebar.assistants')}
-          </NavLink>
-        )}
-        {showAutomations && (
-          <NavLink
-            to={paths.automations()}
-            className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
-            data-testid="sidebar-automations"
-          >
-            <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('sidebar.automations')}
-          </NavLink>
-        )}
-        {showPlugins && (
-          <NavLink
-            to={paths.plugins()}
-            className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
-            data-testid="sidebar-plugins"
-          >
-            <Blocks className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('sidebar.plugins')}
-          </NavLink>
-        )}
-        {showTuning && (
-          <NavLink
-            to={paths.tuning()}
-            className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
-            data-testid="sidebar-tuning"
-          >
-            <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('sidebar.tuning')}
-          </NavLink>
+            <Search />
+          </IconButton>
         )}
       </div>
 
@@ -212,24 +154,64 @@ export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNod
             {t('portable.library')}
           </DialogTrigger>
         )}
-        {showUsage && (
+        <div className="flex items-center gap-1">
           <NavLink
-            to={paths.usage()}
-            className={({ isActive }) => cn(ROW, 'mb-0.5', isActive && ROW_ACTIVE)}
-            data-testid="sidebar-usage"
+            to={paths.settings()}
+            state={{ from: location }}
+            className={({ isActive }) => cn(ROW, 'flex-1 text-sm', isActive && ROW_ACTIVE)}
           >
-            <ChartColumn className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {t('sidebar.usage')}
+            <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{t('sidebar.settings')}</span>
           </NavLink>
-        )}
-        <NavLink
-          to={paths.settings()}
-          state={{ from: location }}
-          className={({ isActive }) => cn(ROW, isActive && ROW_ACTIVE)}
-        >
-          <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {t('sidebar.settings')}
-        </NavLink>
+          {showUsage && (
+            <NavLink
+              to={paths.usage()}
+              className={({ isActive }) =>
+                cn(ROW, 'w-auto max-w-[48%] gap-1.5 text-sm', isActive && ROW_ACTIVE)
+              }
+              data-testid="sidebar-usage"
+              title={t('sidebar.usage')}
+            >
+              <ChartColumn className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{t('sidebar.usage')}</span>
+            </NavLink>
+          )}
+          {pages.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <IconButton
+                    label={t('sidebar.more')}
+                    data-testid="sidebar-more"
+                    className={cn(
+                      pages.some(
+                        ({ path }) =>
+                          location.pathname === path || location.pathname.startsWith(`${path}/`),
+                      ) && ROW_ACTIVE,
+                    )}
+                  >
+                    <Ellipsis />
+                  </IconButton>
+                }
+              />
+              <DropdownMenuContent align="end" side="top">
+                {pages.map(({ id, label, path }) => {
+                  const Icon = PAGE_ICONS[id];
+                  return (
+                    <DropdownMenuItem
+                      key={id}
+                      data-testid={`sidebar-${id}`}
+                      onClick={() => navigate(path)}
+                    >
+                      <Icon />
+                      {label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -304,10 +286,7 @@ function ViewButton({
       label={t(view === 'status' ? 'sidebar.view.status' : 'sidebar.view.project')}
       size="icon-sm"
       aria-pressed={active}
-      className={cn(
-        'text-muted-foreground',
-        active && 'bg-sidebar-accent/70 text-foreground ring-1 ring-selected-border ring-inset',
-      )}
+      className={cn('text-muted-foreground', active && 'bg-sidebar-accent text-foreground')}
       onClick={() => layoutPrefs.set((prefs) => ({ ...prefs, sidebarView: view }))}
       data-testid={`sidebar-view-${view}`}
     >
@@ -319,7 +298,6 @@ function ViewButton({
 /** 两种视图和快捷键共用同一份会话顺序。 */
 function SessionTree() {
   const { data, model, show } = useSidebarSessions();
-  const { sidebarView } = layoutPrefs.use();
   const seen = useSeenSessions();
   const pinnedProjects = usePinnedWorkspaces();
   if (data.status === 'loading') return null;
@@ -352,7 +330,7 @@ function SessionTree() {
     );
   }
   return (
-    <div className="space-y-2 pt-1" data-testid={groups ? 'sidebar-status' : undefined}>
+    <div className="space-y-1" data-testid={groups ? 'sidebar-status' : undefined}>
       <PinnedGroup
         rows={pins}
         render={({ session, workspace }) => (
@@ -360,7 +338,7 @@ function SessionTree() {
             workspaceId={workspace.id}
             session={session}
             unread={isUnread(seen, session)}
-            {...(sidebarView === 'project' && { project: workspaceLabel(workspace) })}
+            project={workspaceLabel(workspace)}
           />
         )}
       />
@@ -420,7 +398,7 @@ function StatusGroup({ title, id, list }: { title: string; id: string; list: Thr
     <section aria-labelledby={headingId} data-testid={`sidebar-group-${id}`}>
       <h3
         id={headingId}
-        className="flex h-8 items-center px-2 text-xs font-medium text-muted-foreground"
+        className="flex h-7 items-center px-2 text-xs font-medium text-muted-foreground"
       >
         {title}
       </h3>
@@ -554,7 +532,7 @@ function ThreadList({ list }: { list: ThreadPage }) {
 
 /**
  * 子会话前面那条线（照 Claude Code 桌面端）：竖线对着父会话的状态格中心，连到下一个，最后一个拐个弯收住，弯钩停在子会话状态格
- * 左边。子会话的状态格（`SessionRow` 的 `branch`）在线右边，运行中的 orb（20 px）不压在线上。用前景色的 20%：`border` 在侧栏
+ * 左边。子会话的状态格（`SessionRow` 的 `branch`）在线右边，状态点不压在线上。用前景色的 20%：`border` 在侧栏
  * 底色上几乎看不见。
  */
 const BRANCH =
@@ -575,13 +553,14 @@ function ThreadItem({
   isUnread,
 }: {
   workspaceId: string;
-  thread: SessionThread;
+  thread: SidebarThread;
   open: boolean;
   activeId: string | undefined;
   isUnread: (session: Session) => boolean;
 }) {
   const { session, children } = thread;
   const count = children.length;
+  const project = thread.workspace && workspaceLabel(thread.workspace);
   // 当前的子会话收起时也留着：前后两段各自收起，它那一行不动。
   const keptIndex = children.findIndex((child) => child.id === activeId);
   const kept = keptIndex === -1 ? undefined : children[keptIndex];
@@ -592,7 +571,13 @@ function ThreadItem({
   const summary = !open && hidden.length > 0;
   const branchRow = (child: Session, last: boolean) => (
     <li key={child.id} className={cn(BRANCH, last ? BRANCH_LAST : BRANCH_MID)}>
-      <SessionRow workspaceId={workspaceId} session={child} unread={isUnread(child)} branch />
+      <SessionRow
+        workspaceId={workspaceId}
+        session={child}
+        unread={isUnread(child)}
+        project={project}
+        branch
+      />
     </li>
   );
   const segment = (items: readonly Session[]) =>
@@ -609,6 +594,7 @@ function ThreadItem({
         workspaceId={workspaceId}
         session={session}
         unread={isUnread(session)}
+        project={project}
         {...(count > 0 && { thread: { count, open } })}
       />
       <Leaving sessionId={session.id}>
@@ -707,8 +693,8 @@ interface SessionRowProps {
   workspaceId: string;
   session: Session;
   unread: boolean;
-  /** 按项目分组时置顶组的行右边写项目名。 */
-  project?: string;
+  /** 跨项目分组始终保留归属。 */
+  project?: string | undefined;
   /** 它开出的会话归在它下面（session-threads.ts）：几个、展开着没有。标题后面有展开、收起的箭头。 */
   thread?: { count: number; open: boolean };
   /** 子会话行（`BRANCH`）：状态格移到行左边、那条线的右边，标题紧跟行首。 */
@@ -730,28 +716,17 @@ function sameRow(a: SessionRowProps, b: SessionRowProps): boolean {
   );
 }
 
-/**
- * 运行中的会话行的第二行（代理状态）：当前动作与计时，小一号的说明文字色。还没收到这个回合的事件时（打开应用时已经在跑）写“运行中”。
- */
 function SessionActivityLine({ session }: { session: Session }) {
   const activity = useSessionActivity(session.id);
   return (
-    <span className="flex min-w-0 items-center gap-2 text-xs leading-4 text-muted-foreground animate-in fade-in duration-200 ease-smooth">
-      {activity ? (
-        <ActivityText activity={activity} className="flex-1" />
-      ) : (
-        <span className="flex-1 truncate">{t('session.marker.running')}</span>
-      )}
-      <RunClock since={session.activeTurn?.startedAt} className="shrink-0" />
+    <span className="min-w-0 truncate">
+      {session.state === 'cancelling'
+        ? t('work.stopping')
+        : (activity?.label ?? t('session.marker.running'))}
     </span>
   );
 }
 
-/**
- * 会话行：标题与项目名对齐（左边一格是状态：运行中是这个回合的 thinking orb，待审批时 orb 停住；出错是状态点），右侧
- * “待审批”标签或未读点。orb 与消息流里的是同一种（fx/orb-state.ts 按会话与回合 ID 定）。状态变化有动效（§71）：orb 出现时
- * 弹出来，待审批标签与出错的状态点跳一下，回合跑完左边画一个圈勾再淡出，标题换成生成的标题时逐字显出。
- */
 const SessionRow = memo(function SessionRow({
   workspaceId,
   session,
@@ -775,15 +750,16 @@ const SessionRow = memo(function SessionRow({
   const marker = sessionMarker(session);
   const markerInfo = marker && { tone: MARKERS[marker].tone, label: t(MARKERS[marker].label) };
   const review = status === 'needsYou' && marker === undefined;
-  const badge = marker === 'awaiting_approval' || marker === 'awaiting_input' || review;
-  // 状态与标题的变化动效（§71）：只在这次运行里变了才有时刻。
-  const motion = sessionMotion(session);
-  const jumpAt = motion.markerAt;
-  // 目标进行中（0.35.0，照 T3 Code 的侧栏）：回合之间也标着，agent 还会接着做。
-  const goal = session.goal?.status === 'active';
-  // 在跑的会话不按未读加粗：失焦时右边是灰色呼吸点，跑完了（没在看）才加粗并换成未读点。
   const working = marker === 'running';
-  const live = working || marker === 'awaiting_approval' || marker === 'awaiting_input';
+  const goal = session.goal?.status === 'active';
+  const provider = useWorkbenchProviders()?.find((item) => item.id === session.providerId);
+  const source = provider && sourceOf(provider);
+  const engine = source
+    ? t(source.name)
+    : session.engine.kind === 'codex'
+      ? t('source.codex')
+      : session.engine.kind;
+  const label = review ? t('session.marker.review') : markerInfo?.label;
   const hover = useHover(session);
   const settledUnread = unread && !working;
   const actions = useSessionActions(session);
@@ -818,88 +794,35 @@ const SessionRow = memo(function SessionRow({
               cn(
                 ROW,
                 'text-soft-foreground select-none',
-                // 运行中多一行当前动作（代理状态）：行跟着变高。
-                live && 'h-auto min-h-9 py-1',
+                'h-11 gap-1.5',
                 isActive && ROW_ACTIVE,
                 activeAction && 'pr-9',
               )
             }
           >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={cn(
-                    'flex w-4 shrink-0 justify-center',
-                    branch && 'absolute inset-y-0 -left-4 items-center',
-                  )}
-                >
-                  {(marker === 'running' ||
-                    marker === 'awaiting_approval' ||
-                    marker === 'awaiting_input') &&
-                  markerInfo ? (
-                    <span
-                      role="img"
-                      aria-label={markerInfo.label}
-                      className={cn(
-                        'flex',
-                        jumpAt !== undefined &&
-                          marker === 'running' &&
-                          motion.markerFrom === undefined &&
-                          'status-enter',
-                      )}
-                      style={jumpAt === undefined ? undefined : motionElapsed(jumpAt)}
-                    >
-                      <Orb
-                        state={turnOrb(session.id, session.activeTurn?.turnId ?? session.id)}
-                        paused={marker === 'awaiting_approval' || marker === 'awaiting_input'}
-                      />
-                    </span>
-                  ) : markerInfo ? (
-                    <span
-                      className="flex"
-                      style={jumpAt === undefined ? undefined : motionElapsed(jumpAt)}
-                    >
-                      <StatusDot
-                        tone={markerInfo.tone}
-                        label={markerInfo.label}
-                        className={cn(jumpAt !== undefined && 'status-jump')}
-                      />
-                    </span>
-                  ) : motion.doneAt !== undefined ? (
-                    <DoneMark at={motion.doneAt} />
-                  ) : (
-                    review &&
-                    unread && (
-                      <StatusDot
-                        tone="accent"
-                        label={t('session.marker.unread')}
-                        className="size-1.5"
-                      />
-                    )
-                  )}
-                </span>
-                <span
-                  className={cn(
-                    'flex min-w-0 flex-col',
-                    // 有子会话时箭头紧跟在标题后面，空出来的地方放在箭头之后。
-                    !thread && 'flex-1',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'min-w-0 truncate',
-                      settledUnread && 'font-semibold text-foreground',
-                    )}
-                  >
-                    <GlyphReveal
-                      text={session.title || t('session.untitled')}
-                      at={motion.titleAt}
-                    />
-                  </span>
-                  {live && <SessionActivityLine session={session} />}
+            <span
+              className={cn(
+                'flex w-4 shrink-0 justify-center',
+                branch && 'absolute inset-y-0 -left-4 items-center',
+              )}
+            >
+              {markerInfo ? (
+                <StatusDot
+                  tone={markerInfo.tone}
+                  {...(working && session.activeTurn && { label: markerInfo.label })}
+                />
+              ) : settledUnread ? (
+                <StatusDot tone="accent" label={t('session.marker.unread')} className="size-1.5" />
+              ) : goal ? (
+                <StatusDot tone="accent" label={t('session.marker.goal')} />
+              ) : null}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1 leading-5">
+                <span className={cn('truncate', settledUnread && 'font-semibold text-foreground')}>
+                  {session.title || t('session.untitled')}
                 </span>
                 {thread && (
-                  // 箭头在链接里面：点它只展开、收起，不打开会话；键盘用左右方向键（上面的 onKeyDown）。
                   <span
                     aria-hidden
                     data-thread-toggle={session.id}
@@ -908,65 +831,68 @@ const SessionRow = memo(function SessionRow({
                       event.stopPropagation();
                       toggleThread(session.id);
                     }}
-                    className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-foreground/8 hover:text-foreground"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-foreground/8 hover:text-foreground"
                   >
                     {thread.open ? (
-                      <ChevronDown className="size-4" />
+                      <ChevronDown className="size-3.5" />
                     ) : (
-                      <ChevronRight className="size-4" />
+                      <ChevronRight className="size-3.5" />
                     )}
                   </span>
                 )}
-                {thread && <span className="flex-1" />}
-                {session.openedBy?.role !== undefined && <RoleLabel role={session.openedBy.role} />}
+                <span className="flex-1" />
                 {session.channel !== undefined && (
                   <ThreadAssistantMark channelId={session.channel.channelId} />
                 )}
-                <span className="flex shrink-0 items-center">
-                  {badge ? (
-                    <span
-                      className={cn(
-                        'shrink-0 rounded-sm bg-muted px-1.5 text-xs leading-5 font-medium text-foreground',
-                        jumpAt !== undefined && 'status-jump',
-                      )}
-                      style={jumpAt === undefined ? undefined : motionElapsed(jumpAt)}
-                    >
-                      {review ? t('session.marker.review') : markerInfo?.label}
-                    </span>
-                  ) : goal ? (
-                    <span
-                      data-goal
-                      className="shrink-0 rounded-sm bg-muted px-1.5 text-xs leading-5 font-medium text-foreground"
-                    >
-                      {t('session.marker.goal')}
-                    </span>
-                  ) : working && !isActive ? (
-                    <span
-                      role="img"
-                      aria-label={t('session.marker.running')}
-                      className="inline-block size-1.5 shrink-0 animate-breathe rounded-full bg-muted-foreground"
-                    />
-                  ) : settledUnread && marker === 'error' ? (
-                    <FailedUnread
-                      aria-label={t('session.marker.error')}
-                      className="size-3.5 text-icon-danger"
-                    />
-                  ) : settledUnread ? (
-                    <StatusDot
-                      tone="accent"
-                      label={t('session.marker.unread')}
-                      className="size-1.5"
-                    />
-                  ) : (
-                    project && (
-                      <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">
-                        {project}
-                      </span>
-                    )
+                {goal && working && (
+                  <span data-goal className="shrink-0 text-xs text-muted-foreground">
+                    {t('session.marker.goal')}
+                  </span>
+                )}
+                {working && session.activeTurn ? (
+                  <RunClock
+                    since={session.activeTurn.startedAt}
+                    className="shrink-0 text-xs text-muted-foreground"
+                  />
+                ) : label ? (
+                  <span className="max-w-[48%] shrink-0 truncate text-xs font-medium text-foreground">
+                    {label}
+                  </span>
+                ) : goal ? (
+                  <span data-goal className="shrink-0 text-xs">
+                    {t('session.marker.goal')}
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground">
+                {project && (
+                  <>
+                    <span className="max-w-[46%] shrink-0 truncate">{project}</span>
+                    <span aria-hidden>·</span>
+                  </>
+                )}
+                <span
+                  className={cn(
+                    'shrink-0 truncate',
+                    working && project ? 'max-w-[32%]' : 'max-w-[46%]',
                   )}
+                >
+                  {engine}
                 </span>
-              </>
-            )}
+                {working && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <SessionActivityLine session={session} />
+                  </>
+                )}
+                {session.openedBy?.role !== undefined && (
+                  <RoleLabel
+                    role={session.openedBy.role}
+                    className="ml-auto shrink bg-transparent px-0 leading-4"
+                  />
+                )}
+              </span>
+            </span>
           </NavLink>
           {activeAction && <SettleCurrent />}
         </ContextMenuTrigger>

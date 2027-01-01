@@ -1,6 +1,7 @@
 import type { RepairChain, TurnId, VerificationRun } from '@wevir/protocol';
 import { describe, expect, it } from 'vitest';
 import {
+  checksByTurn,
   isQueued,
   latestRound,
   reasonLabel,
@@ -49,6 +50,48 @@ describe('latestRound', () => {
       }),
     ).toHaveLength(2);
     expect(latestRound(undefined)).toEqual([]);
+  });
+});
+
+describe('checksByTurn', () => {
+  const acceptance = {
+    status: 'accepted',
+    turnId: REPAIR_TURN,
+    roundId: run('4', '3').roundId,
+    updatedAt: '2026-10-20T01:00:00.000Z',
+  } as const;
+  it('只取对应回合最近一轮，不混入无归属的检查和旧轮次晚到的失败', () => {
+    const newer = { queuedAt: '2026-10-20T00:10:00.000Z' };
+    const runs = [
+      run('1', '2', newer),
+      run('2', '2', { ...newer, status: 'running' }),
+      run('3', '1', { status: 'failed' }),
+      run('4', '3', { turnId: REPAIR_TURN }),
+      run('5', '4', { turnId: undefined }),
+    ];
+    const result = checksByTurn({ runs, acceptance });
+    expect(result.size).toBe(2);
+    expect(result.get(TURN)).toEqual({ runs: runs.slice(0, 2), status: 'running' });
+    expect(result.get(REPAIR_TURN)?.status).toBe('passed');
+    expect(checksByTurn(undefined).size).toBe(0);
+  });
+  it('过期、未验证和失败不能显示成通过', () => {
+    const invalid = {
+      status: 'unverified',
+      updatedAt: acceptance.updatedAt,
+      reason: 'code_changed',
+    } as const;
+    expect(checksByTurn({ runs: [run('1', '1')], acceptance: invalid }).get(TURN)?.status).toBe(
+      'stale',
+    );
+    expect(
+      checksByTurn({ runs: [run('1', '1', { status: 'not_run' })], acceptance }).get(TURN)?.status,
+    ).toBe('unverified');
+    expect(
+      checksByTurn({ runs: [run('1', '1'), run('2', '1', { status: 'failed' })], acceptance }).get(
+        TURN,
+      )?.status,
+    ).toBe('failed');
   });
 });
 

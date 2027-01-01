@@ -1,6 +1,8 @@
 import type { Session, SessionId, WorkspaceId } from '@wevir/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { assistantsAvailability } from '@/assistants/assistants-model';
+import { automationsAvailability } from '@/automations/automations-model';
 import { ErrorNote } from '@/components/error-note';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useWorkbenchData } from '@/data/workbench-data';
@@ -11,8 +13,10 @@ import { useHistoryNav } from '@/lib/history-nav';
 import { getShortcut, IS_MAC, matchesShortcut } from '@/lib/shortcuts';
 import { createPersistedStore } from '@/lib/store';
 import { platformApi } from '@/platform/platform';
+import { pluginsAvailability } from '@/plugins/plugins-model';
 import { paths, SETTINGS_TABS } from '@/routes/paths';
 import { setThemeMode } from '@/theme/theme';
+import { tuningAvailability } from '@/tuning/tuning-model';
 import { usePaneAccess } from './pane-access';
 import { reopen, usePanes } from './pane-controller';
 import { openableKinds } from './pane-kinds';
@@ -163,9 +167,26 @@ const recent: string[] = [];
 function go(session: Session) {
   return paths.session(session.workspaceId, session.id);
 }
+export function useSecondaryPages() {
+  const { client } = useHostConnection();
+  const features = client?.hello.features;
+  const manage = client?.can('host.manage') ?? true;
+  return (
+    [
+      { id: 'assistants', enabled: assistantsAvailability(features) === 'ready' },
+      { id: 'automations', enabled: automationsAvailability(features) === 'ready' },
+      { id: 'plugins', enabled: manage && pluginsAvailability(features) === 'ready' },
+      { id: 'tuning', enabled: manage && tuningAvailability(features) === 'ready' },
+    ] as const
+  )
+    .filter((page) => page.enabled)
+    .map(({ id }) => ({ id, label: t(`sidebar.${id}`), path: paths[id]() }));
+}
+
 export function DeskNav({ workspaceId }: { workspaceId: string | undefined }) {
   const { sessionId } = useParams();
   const data = useWorkbenchData();
+  const pages = useSecondaryPages();
   const panes = usePanes();
   const access = usePaneAccess();
   const navigate = useNavigate();
@@ -360,6 +381,7 @@ export function DeskNav({ workspaceId }: { workspaceId: string | undefined }) {
                 })),
               ]
             : []),
+          ...pages.map(({ label, path }) => ({ label, run: () => navigate(path) })),
           ...SETTINGS_TABS.map((tab) => ({
             label: t(`settings.tab.${tab}`),
             run: () => navigate(paths.settings(tab)),

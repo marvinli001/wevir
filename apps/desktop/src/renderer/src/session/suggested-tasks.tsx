@@ -18,7 +18,7 @@ import { SessionPreview, useSessionEntry } from './session-link';
 import { sendText, usePermissionModes } from './start-session';
 
 /**
- * Agent 建议的后续任务（U23，desktop-layout.md §17、desktop-tokens.md §29）：提出建议的回合里一张卡片，每项一行标题与理由，
+ * Agent 建议的后续任务（U23，desktop-layout.md §17、desktop-tokens.md §29）：提出建议的回合里一组操作，每项一行标题与理由，
  * 右边“开始”；开始之后换成那个会话的状态，点它打开那个会话。
  */
 export function SuggestedTasksCard({ part }: { part: ChatPartOf<'tasks'> }) {
@@ -29,15 +29,15 @@ export function SuggestedTasksCard({ part }: { part: ChatPartOf<'tasks'> }) {
     <section
       aria-label={t('suggest.title', { count: part.tasks.length })}
       data-testid="suggested-tasks"
-      className="my-3 overflow-hidden rounded-xl border border-border bg-card"
+      className="my-2 min-w-0"
     >
-      <p className="flex h-8 items-center gap-1 px-3 text-xs text-muted-foreground">
+      <p className="flex h-7 items-center gap-1 text-xs text-muted-foreground">
         <span className="font-medium">{t('suggest.title', { count: part.tasks.length })}</span>
         {started > 0 && (
           <span className="tabular-nums">· {t('suggest.startedCount', { count: started })}</span>
         )}
       </p>
-      <ul className="divide-y divide-border border-t border-border">
+      <ul>
         {part.tasks.map((task) => (
           <TaskRow
             key={task.id}
@@ -75,7 +75,7 @@ function TaskRow({
     }
   };
   return (
-    <li className="flex min-h-11 items-center gap-3 px-3 py-1.5" data-task={task.status}>
+    <li className="flex min-h-8 items-center gap-3 py-1" data-task={task.status}>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm text-foreground">{task.title}</p>
         {error ? (

@@ -45,6 +45,24 @@ const options = {
 };
 
 describe('侧栏可见顺序', () => {
+  it('状态列表保留同名会话的项目，项目分组不重复，置顶仍有归属', () => {
+    const a = session('ses_a', { title: '发布', state: 'running' });
+    const b = session('ses_b', { title: '发布', workspaceId: 'ws_b', state: 'running' });
+    const data = [
+      { workspace: project('ws_a'), sessions: [a] },
+      { workspace: project('ws_b'), sessions: [b] },
+    ];
+    const groups = sidebarModel(data, options).groups;
+    expect(groups?.running.items).toHaveLength(2);
+    for (const row of groups?.running.items ?? []) {
+      expect(row.workspace?.id).toBe(row.session.workspaceId);
+    }
+    const model = sidebarModel(data, { ...options, sidebarView: 'project', pinned: [a.id] });
+    expect(model.pins[0]?.workspace.id).toBe('ws_a');
+    expect(model.projects[1]?.list.items[0]).toMatchObject({ session: b });
+    expect(model.projects[1]?.list.items[0]?.workspace).toBeUndefined();
+  });
+
   it('状态分组先置顶、再排线程，待验收子会话可见，验收按原顺序跳过非待处理项并回绕', () => {
     const pin = session('ses_pin', { lastSeq: 5 });
     const parent = session('ses_parent');
@@ -57,6 +75,8 @@ describe('侧栏可见顺序', () => {
       { ...options, pinned: [pin.id], collapsedThreads: [parent.id] },
     );
     expect(model.visible).toEqual([pin, parent, child, ask, run, active]);
+    expect(model.groups?.needsYou.items.map((row) => row.workspace?.id)).toEqual(['ws_a', 'ws_a']);
+    expect(model.groups?.running.items[0]?.workspace?.id).toBe('ws_a');
     const needsReview = (s: Session) => taskStatus(s, {}) === 'needsYou';
     expect(adjacentSession(model.visible, pin.id, 1, needsReview)).toBe(child);
     expect(adjacentSession(model.visible, ask.id, 1, needsReview)).toBe(pin);

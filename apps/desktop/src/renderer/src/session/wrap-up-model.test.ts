@@ -56,6 +56,11 @@ describe('turnWrapUp 与 lastTurnShowsWrapUp', () => {
   it('取回合里带收尾的那条助手消息；最后一个回合画着卡片时回顾卡片让位', () => {
     const messages = [user('trn_1'), assistant('trn_1', card)];
     expect(turnWrapUp(messages)).toBe(card);
+    expect(
+      lastTurnShowsWrapUp({
+        messages: [...messages, { role: 'system', id: 'notice', seqRange: [6, 6], parts: [] }],
+      }),
+    ).toBe(true);
     expect(lastTurnShowsWrapUp({ messages })).toBe(true);
     expect(
       lastTurnShowsWrapUp({ messages: [...messages, user('trn_2'), assistant('trn_2')] }),

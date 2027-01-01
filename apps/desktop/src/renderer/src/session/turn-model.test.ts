@@ -567,6 +567,7 @@ describe('foldTurn', () => {
     const fold = foldTurn(transcript.messages, false, false);
     expect(fold).toMatchObject({
       finished: { outcome: 'completed', durationMs: 151_000 },
+      actions: 6,
       hasProcess: true,
       showHeader: true,
       defaultFolded: true,

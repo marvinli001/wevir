@@ -19,6 +19,7 @@ export const PAGE_SIZE = 5;
 
 export interface SidebarThread extends SessionThread {
   open: boolean;
+  workspace?: StatusRow['workspace'];
 }
 
 export interface ThreadPage extends MoreWindow {
@@ -77,8 +78,14 @@ export function sidebarModel(workspaces: readonly WorkspaceEntry[], options: Opt
   const pins = options.pinned.flatMap((id) => pinned.get(id) ?? []);
   if (!projectsCollapsed) visible.push(...pins.map((row) => row.session));
 
-  function page(id: string, rows: SessionThread[], expanded = true, limited = true): ThreadPage {
-    const items = rows.map(({ session, children }) => ({
+  function page(
+    id: string,
+    rows: (SessionThread & { workspace?: StatusRow['workspace'] })[],
+    expanded = true,
+    limited = true,
+  ): ThreadPage {
+    const items = rows.map(({ session, children, workspace }) => ({
+      ...(workspace && { workspace }),
       session,
       children,
       open:

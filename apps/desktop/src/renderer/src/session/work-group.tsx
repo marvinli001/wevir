@@ -105,12 +105,12 @@ export function DiffStat({ stats, className }: { stats: LineStats; className?: s
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 overflow-hidden rounded-sm font-mono text-xs leading-[18px] tabular-nums',
+        'inline-flex shrink-0 gap-1 font-mono text-xs leading-[18px] tabular-nums',
         className,
       )}
     >
-      <span className="bg-diff-added px-1.5 text-diff-plus">+{stats.added}</span>
-      <span className="bg-diff-removed px-1.5 text-diff-minus">−{stats.removed}</span>
+      <span className="text-diff-plus">+{stats.added}</span>
+      <span className="text-diff-minus">−{stats.removed}</span>
     </span>
   );
 }
@@ -140,7 +140,7 @@ export function WorkGroup({
   startedAt?: string;
 }) {
   const hasTool = entries.some((entry) => entry.type === 'tool');
-  const [expanded, setOpen] = useFold(foldKey, hasTool ? turnActive : live !== undefined);
+  const [expanded, setOpen] = useFold(foldKey, live !== undefined);
   const pinned = entries.some(
     (entry) => entry.type === 'tool' && toolLifecycle(entry, turnActive) === 'awaiting_approval',
   );
@@ -160,14 +160,6 @@ export function WorkGroup({
   const shown = live
     ? entries.filter((entry, index) => !isLiveEntry(entry, index === entries.length - 1, tail))
     : entries;
-  // 已经列过的行：之后新列进来的才上浮进入（第一次画、收起再展开的不动）。
-  const listed = useRef<Set<string> | undefined>(undefined);
-  const fresh = (key: string) =>
-    live !== undefined && listed.current !== undefined && !listed.current.has(key);
-  useEffect(() => {
-    listed.current ??= new Set();
-    for (const entry of shown) listed.current.add(entry.key);
-  });
   const long = shown.length > 50 && !pinned;
   // undefined 表示贴底。组后面接上正文时保留原来的窗口，只有新打开的历史组从头看。
   const [start, setStart] = useState<number | undefined>(live ? undefined : 0);
@@ -244,19 +236,13 @@ export function WorkGroup({
           {action && indicator ? (
             <>
               <LiveIndicator state={indicator} />
-              {/* 当前动作换了一句时新的一句上浮进入（按文字作 key 重新挂上）；上浮在外层，闪光的动画在里层，互不覆盖。 */}
               <span
-                key={live === 'stopping' ? 'stopping' : action.text}
-                className="min-w-0 rise-in"
+                className={cn(
+                  'min-w-0 truncate text-foreground',
+                  action.tone === 'awaiting' && AWAITING_PILL,
+                )}
               >
-                <span
-                  className={cn(
-                    'block truncate',
-                    action.tone === 'awaiting' ? AWAITING_PILL : 'shimmer',
-                  )}
-                >
-                  {live === 'stopping' ? t('work.stopping') : action.text}
-                </span>
+                {live === 'stopping' ? t('work.stopping') : action.text}
               </span>
               <Elapsed since={startedAt} className="shrink-0 tabular-nums" />
             </>
@@ -303,7 +289,7 @@ export function WorkGroup({
               : undefined
           }
           className={cn(
-            'mt-0.5 ml-2.5 flex flex-col border-l border-border pl-3 [&>li]:shrink-0',
+            'mt-0.5 ml-5 flex flex-col [&>li]:shrink-0',
             // 两种列表共用节点，退出裁切时 useTailClip 会清掉内联 maxHeight。
             long && 'max-h-[min(40dvh,360px)] overflow-y-auto',
             clipped &&
@@ -314,7 +300,7 @@ export function WorkGroup({
           {long && <li aria-hidden className="shrink-0" style={{ height: offsets[from] }} />}
           {rows.map((entry) =>
             entry.type === 'hook' ? (
-              <li key={entry.key} className={cn('shrink-0', fresh(entry.key) && 'rise-in')}>
+              <li key={entry.key} className="shrink-0">
                 <HookPart part={entry} />
               </li>
             ) : (
@@ -323,7 +309,6 @@ export function WorkGroup({
                 entry={entry}
                 turnActive={turnActive}
                 settled={entry !== entries.at(-1) || !tail}
-                enter={fresh(entry.key)}
                 preview={entry.key === previewKey}
               />
             ),
@@ -440,18 +425,14 @@ function WorkLine({
   entry,
   turnActive,
   settled,
-  enter = false,
   preview = false,
 }: {
   entry: Exclude<WorkEntry, { type: 'hook' }>;
   turnActive: boolean;
   settled: boolean;
-  /** 进行中新列进来的一行：挂上时上浮进入（只看挂上那一刻的值）。 */
-  enter?: boolean;
   /** 进行中的这一组里最近写完的文件：默认展开预览（§56）。 */
   preview?: boolean;
 }) {
-  const [entering] = useState(enter);
   const [open, setOpen] = useFold(`line:${entry.key}`, preview);
   const id = useId();
   const root = useContext(WorkspaceRoot);
@@ -497,7 +478,7 @@ function WorkLine({
       data-find-line={entry.key}
       data-work-line={view.tone}
       data-line-open={open && hasDetail && !preview ? '' : undefined}
-      className={cn('shrink-0', entering && 'rise-in')}
+      className="shrink-0"
     >
       {view.session ? (
         <SessionWorkLine

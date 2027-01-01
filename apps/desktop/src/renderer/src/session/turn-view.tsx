@@ -50,6 +50,8 @@ import {
   turnTail,
 } from './turn-model';
 import { TurnUsage } from './turn-usage';
+import type { TurnChecks } from './verification-model';
+import { TurnVerification } from './verification-output';
 import { DiffStat, WorkspaceRoot } from './work-group';
 import { WrapUpCard } from './wrap-up-card';
 import { turnWrapUp } from './wrap-up-model';
@@ -61,15 +63,13 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
 }
 
 /**
- * 一个回合（U2，照 Codex 桌面端 design-refs/10–12）：用户消息、助手消息与中间的插话。正常完成的回合默认把过程收进一行
- * “已处理 2 分 31 秒”，只留最后的回答、错误与插话，回答下面是“N 个文件已更改”；出错、被停止、被中断的回合不自动收起，
- * 那一行写“出错 · 用时”等。过程的每一项（turn-model.ts 的 foldItems）放在 Collapse 里，点开、收起与回合结束时的
- * 自动收起都有高度过渡，留下的回答不动。进行中的回合末尾是当前动作那一行。按消息的对象身份 memo：投影只为改动过的消息
- * 换新对象，流式输出时只有进行中的回合重画。
+ * 正常完成的回合收起过程和清单，保留正文、交付物及变更与检查入口。异常结束保留过程。
+ * 消息按对象身份比较，流式更新只重绘当前回合，验证事件只更新对应的回合。
  */
 export const TurnView = memo(
   function TurnView({
     turnId,
+    checks,
     messages,
     turnActive,
     live,
@@ -77,11 +77,11 @@ export const TurnView = memo(
     hasSubagents,
     runningSubagents = 0,
     lastTurn = false,
-    laterTurn = false,
     steers = NO_STEERS,
     notices = NO_STEERS,
   }: {
     turnId: TurnId;
+    checks?: TurnChecks | undefined;
     messages: readonly ChatMessage[];
     turnActive: boolean;
     /** 会话正在进行这个回合时的状态。 */
@@ -94,8 +94,6 @@ export const TurnView = memo(
     runningSubagents?: number;
     /** 会话最后一个回合：回答下面的操作行一直显示（照 Codex 桌面端），别的回合悬停时才出现。 */
     lastTurn?: boolean;
-    /** 后面还有回合（用户在这之后发过消息）：回合末的下一步卡片不再画。 */
-    laterTurn?: boolean;
     /** 进行中的回合：交给模型、还没插进来的插话，画在末尾（当前动作那一行之前）。 */
     steers?: readonly PendingMessage[];
     /** 进行中的回合：别的会话与后台进程发来、等回合结束再交给模型的消息，画在插话之后（pending-area.tsx）。 */
@@ -216,7 +214,11 @@ export const TurnView = memo(
                 processKeys={processKeys}
                 hasProcess={fold.hasProcess}
                 outcome={fold.finished.outcome}
-                text={turnHeaderText(fold.finished)}
+                text={
+                  fold.actions
+                    ? `${turnHeaderText(fold.finished)} · ${t('turn.actions', { count: fold.actions })}`
+                    : turnHeaderText(fold.finished)
+                }
                 open={open}
                 onToggle={() => setOpen(!open)}
               />
@@ -307,17 +309,23 @@ export const TurnView = memo(
               </Collapse>
             )
           )}
-          {/* 回合结束时出现的药丸与操作行展开进来；打开会话时已经结束的回合直接是展开的。 */}
+          {/* 变更和验证共用一行，展开文件列表时移到两者下方。 */}
           <footer className="mt-3 flex flex-col items-start gap-2 empty:hidden">
-            <Collapse open={fold.finished !== undefined && changes.files > 0} flow>
-              {changes.files > 0 && (
-                <ChangesChip
-                  turnId={turnId}
-                  messages={messages}
-                  hasSubagents={hasSubagents}
-                  changes={changes}
-                />
-              )}
+            <Collapse
+              open={fold.finished !== undefined && (changes.files > 0 || checks !== undefined)}
+              flow
+            >
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {changes.files > 0 && (
+                  <ChangesChip
+                    turnId={turnId}
+                    messages={messages}
+                    hasSubagents={hasSubagents}
+                    changes={changes}
+                  />
+                )}
+                {checks && <TurnVerification checks={checks} />}
+              </div>
             </Collapse>
             <Collapse
               open={fold.finished !== undefined && (answer !== '' || branch !== undefined)}
@@ -343,8 +351,8 @@ export const TurnView = memo(
               </GlideGroup>
             </Collapse>
           </footer>
-          {fold.finished && !laterTurn && wrapUp !== undefined && (
-            <WrapUpCard turnId={turnId} wrapUp={wrapUp} />
+          {fold.finished && lastTurn && wrapUp !== undefined && (
+            <WrapUpCard turnId={turnId} wrapUp={wrapUp} hasAnswer={answer !== ''} />
           )}
         </div>
       </TurnOrb>
@@ -352,13 +360,14 @@ export const TurnView = memo(
   },
   (prev, next) =>
     prev.turnId === next.turnId &&
+    prev.checks?.status === next.checks?.status &&
+    (!prev.checks || !next.checks || sameItems(prev.checks.runs, next.checks.runs)) &&
     prev.turnActive === next.turnActive &&
     prev.live === next.live &&
     prev.orb === next.orb &&
     prev.hasSubagents === next.hasSubagents &&
     prev.runningSubagents === next.runningSubagents &&
     prev.lastTurn === next.lastTurn &&
-    prev.laterTurn === next.laterTurn &&
     sameItems(prev.steers ?? NO_STEERS, next.steers ?? NO_STEERS) &&
     sameItems(prev.notices ?? NO_STEERS, next.notices ?? NO_STEERS) &&
     prev.messages.length === next.messages.length &&
@@ -366,7 +375,7 @@ export const TurnView = memo(
 );
 
 /**
- * “已处理 2 分 31 秒 ›”，下面一条横线把它与回答隔开（照 Codex 桌面端）：点它展开或收起整个过程。不标失败、被拒绝等计数
+ * 用时与操作数合为一行，点它展开或收起整个过程。不标失败、被拒绝等计数
  * （失败的那一行在过程里自己用失败色的图标）。
  */
 function TurnHeader({
@@ -409,9 +418,9 @@ function TurnHeader({
           aria-controls={controls}
           data-turn-header={outcome}
           onClick={onToggle}
-          className="flex min-h-6 max-w-full items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
+          className="flex min-h-6 min-w-0 items-center gap-1.5 rounded-lg text-left text-sm text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:focus-ring"
         >
-          <span className="shrink-0">{text}</span>
+          <span className="min-w-0 truncate">{text}</span>
           <ChevronRight
             aria-hidden
             className={cn(
@@ -426,13 +435,12 @@ function TurnHeader({
             label={allOpen ? t('changes.collapseAllFiles') : t('changes.expandAll')}
             aria-controls={controls}
             onClick={(event) => toggleAll(event.currentTarget)}
-            className="text-muted-foreground"
+            className="text-muted-foreground opacity-0 group-hover/turn:opacity-100 focus-visible:opacity-100"
           >
             {allOpen ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
           </IconButton>
         )}
       </div>
-      <div aria-hidden className="mt-1.5 h-px bg-border" />
     </div>
   );
 }
@@ -461,11 +469,8 @@ function LiveLine({
       data-live-line={live}
     >
       <LiveIndicator state={live} />
-      {/* 换了一句时上浮进入（work-group.tsx 的当前动作同样写法）。 */}
-      <span key={text} className="rise-in">
-        <span className={live === 'awaiting' || live === 'input' ? AWAITING_PILL : 'shimmer'}>
-          {text}
-        </span>
+      <span className={live === 'awaiting' || live === 'input' ? AWAITING_PILL : 'text-foreground'}>
+        {text}
       </span>
       <Elapsed since={startedAt} className="tabular-nums" />
     </div>
@@ -514,7 +519,7 @@ function ChangesChip({
   };
 
   return (
-    <div className="w-full min-w-0">
+    <>
       <div className="flex items-center gap-1">
         <Hint
           label={
@@ -530,16 +535,16 @@ function ChangesChip({
           }
         >
           <Button
-            size="sm"
-            variant="outline"
+            size="xs"
+            variant="ghost"
             type="button"
             onClick={expand}
             data-turn-changes
             aria-expanded={files.length ? open : undefined}
-            className="gap-2 pr-2 pl-3"
+            className="-ml-1.5 gap-2 px-1.5 text-muted-foreground"
           >
             {t('turn.changes', { count: changes.files })}
-            <DiffStat stats={changes} className="rounded-md" />
+            <DiffStat stats={changes} />
             {files.length > 0 && (
               <ChevronRight
                 aria-hidden
@@ -554,8 +559,8 @@ function ChangesChip({
           </IconButton>
         )}
       </div>
-      <Collapse open={open && files.length > 0}>
-        <div className="mt-2 rounded-lg border border-border p-1">
+      <Collapse open={open && files.length > 0} className="order-last w-full min-w-0">
+        <div className="mt-1">
           {(all ? files : files.slice(0, 6)).map((file) => (
             <ChangeRow key={file.key} file={file} />
           ))}
@@ -566,7 +571,7 @@ function ChangesChip({
           )}
         </div>
       </Collapse>
-    </div>
+    </>
   );
 }
 

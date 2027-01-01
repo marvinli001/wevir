@@ -287,6 +287,7 @@ export interface TurnFold {
   finalKey?: string;
   /** 除了最后一段正文、错误与插话，还有别的内容（思考、工具、子智能体、待办）。 */
   hasProcess: boolean;
+  actions: number;
   /** 显示回合那一行（“已处理 …”“出错 · …”）。 */
   showHeader: boolean;
   /** 默认收起：正常完成且有过程。出错、被停止、被中断的不自动收起。 */
@@ -347,6 +348,7 @@ export function foldTurn(
     }
   }
   let hasProcess = false;
+  let actions = 0;
   const paths = new Set<string>();
   let unnamed = 0;
   const changes = { files: 0, added: 0, removed: 0 };
@@ -360,6 +362,7 @@ export function foldTurn(
       if (partId(message.id, part.key) === finalKey || alwaysShown(part)) continue;
       hasProcess = true;
       if (part.type !== 'tool') continue;
+      actions++;
       if (toolLifecycle(part, turnActive) !== 'completed') continue;
       const stats = editStats(part);
       if (!stats) continue;
@@ -376,6 +379,7 @@ export function foldTurn(
     ...(startedAt !== undefined && { startedAt }),
     ...(finalKey !== undefined && { finalKey }),
     hasProcess,
+    actions,
     showHeader,
     defaultFolded: finished?.outcome === 'completed' && hasProcess,
     changes,

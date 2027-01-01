@@ -232,7 +232,7 @@ function SessionCard({ s, rect }: { s: Session; rect: DOMRect }) {
         top: Math.max(4, Math.min(rect.top, innerHeight - 170)),
       }}
     >
-      <p className="truncate font-medium">{s.title}</p>
+      <p className="line-clamp-2 break-words font-medium">{s.title}</p>
       {activity && <ActivityText activity={activity} />}
       {s.state === 'awaiting_approval' && (
         <p className="line-clamp-2">

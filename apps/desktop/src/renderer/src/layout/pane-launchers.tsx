@@ -1,7 +1,9 @@
-// 工作台顶栏和窄窗浮层共用终端、浏览器与文件开关。首页、插件页沿用所选项目的草稿窗格集。
+// 顶栏、窗格菜单与窄窗浮层共用开关。
 
 import { cn } from 'cn';
+import { Check } from 'lucide-react';
 import { IconButton } from '@/components/icon-button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useHostConnection } from '@/host/host-connection';
 import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
 import { displayPanes } from './arrange';
@@ -31,16 +33,34 @@ export function showPaneKind(panes: PaneController, kind: LauncherKind): void {
   else panes.open({ kind });
 }
 
-export function PaneLaunchers({ panes }: { panes: PaneController | undefined }) {
+export function PaneLaunchers({
+  panes,
+  location,
+}: {
+  panes: PaneController | undefined;
+  location: 'header' | 'menu' | 'overlay';
+}) {
   const { client } = useHostConnection();
   const access = usePaneAccess();
   const bindings = useKeybindings();
   return PANE_LAUNCHERS.filter(
     (kind) =>
-      paneKindUsable(kind, access) && (kind !== 'terminal' || client?.supports('user_terminal')),
+      (location === 'overlay' ||
+        (location === 'header' ? kind === 'terminal' : kind !== 'terminal')) &&
+      paneKindUsable(kind, access) &&
+      (kind !== 'terminal' || client?.supports('user_terminal')),
   ).map((kind) => {
     const Icon = paneIcon(kind);
     const shown = panes !== undefined && launcherTab(panes, kind)?.shown === true;
+    const toggle = () => panes && (shown ? panes.collapseKind(kind) : showPaneKind(panes, kind));
+    if (location === 'menu')
+      return (
+        <DropdownMenuItem key={kind} onClick={toggle} data-testid={`launch-${kind}`}>
+          <Icon aria-hidden />
+          {paneKindName(kind)}
+          {shown && <Check className="ml-auto" aria-hidden />}
+        </DropdownMenuItem>
+      );
     return (
       <IconButton
         key={kind}
@@ -49,7 +69,7 @@ export function PaneLaunchers({ panes }: { panes: PaneController | undefined }) 
         aria-pressed={shown}
         className={cn(shown && 'bg-accent')}
         disabled={panes === undefined}
-        onClick={() => panes && (shown ? panes.collapseKind(kind) : showPaneKind(panes, kind))}
+        onClick={toggle}
         tooltipSide="bottom"
         data-testid={`launch-${kind}`}
       >

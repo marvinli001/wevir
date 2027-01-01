@@ -29,6 +29,7 @@ export const zhCN = {
   'desk.viewed': '已查看',
   'desk.fan': '多模型并行',
   'desk.code': '搜索项目代码',
+  'desk.pulls': '拉取请求',
   'desk.scripts': '项目脚本',
   'desk.setup': '工作树初始化',
   'desk.pressure': '系统资源紧张',
@@ -874,6 +875,7 @@ export const zhCN = {
   'subagent.effort.max': '最高',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': '更多',
   'sidebar.newSession': '新建会话',
   'sidebar.plugins': '插件',
   'sidebar.assistants': '助理',
@@ -1291,6 +1293,7 @@ export const zhCN = {
   'tool.inputTruncated': '已截断（共 {length} 字符）',
   'tool.previewMore': '另有 {count} 行',
 
+  'turn.actions': '{count} 次操作',
   'turn.header.completed': '已处理 {duration}',
   'turn.header.failed': '出错 · {duration}',
   'turn.header.cancelled': '已停止 · {duration}',

@@ -28,7 +28,7 @@ export function EngineTrail({ sessionId }: { sessionId: SessionId }) {
   return (
     <nav
       aria-label={t('session.engineTrail')}
-      className="flex max-w-[40%] shrink-0 items-center self-center overflow-x-auto"
+      className="flex max-w-full shrink-0 items-center self-center overflow-x-auto"
       data-testid="engine-trail"
     >
       {sources.map((segment) => {

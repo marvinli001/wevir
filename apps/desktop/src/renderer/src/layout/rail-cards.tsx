@@ -10,6 +10,7 @@ import { useGitSupported } from '@/changes/git-data';
 import { Button } from '@/components/ui/button';
 import { useTranscriptSelector } from '@/data/workbench-data';
 import { useEnvironments } from '@/environments/environments';
+import { useCan, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { platformApi } from '@/platform/platform';
 import { workspaceLabel } from '@/projects/chats';
@@ -18,6 +19,7 @@ import { isBusy } from '@/session/composer';
 import { ContextBar } from './context-bar';
 import { ContextDetails } from './context-breakdown';
 import { usePanes } from './pane-controller';
+import { ProjectGitTools, ProjectScripts } from './project-tools';
 import { abbreviateHome, contextUsage, parentDirectory } from './rail-model';
 import { type RailContext, registerRailCard } from './session-rail';
 
@@ -29,13 +31,16 @@ function useEnvironmentCard({ entry, git, session }: RailContext) {
   const { workspace } = entry;
   // 环境会话（U22.1）：环境名、会话自己的目录（可能是 worktree 里的）与额外的文件夹。
   const { environments } = useEnvironments();
+  const { client } = useHostConnection();
+  const writable = useCan('workspace.write');
+  const branchMenu = writable && client?.supports('git_workflow') && client.supports('git_commit');
   const environment = environments.find((item) => item.id === session.environmentId);
   const status = git.status?.repo ? git.status : undefined;
   const branch =
     status?.branch ??
     (status?.detachedAt ? t('rail.environment.detached', { sha: status.detachedAt }) : undefined);
   return {
-    summary: <span className="truncate">{branch ?? workspaceLabel(workspace)}</span>,
+    summary: <span className="truncate">{environment?.name ?? workspaceLabel(workspace)}</span>,
     details: (
       <ul className="space-y-0.5">
         <Row icon={<Laptop />}>{t('environment.local')}</Row>
@@ -50,13 +55,16 @@ function useEnvironmentCard({ entry, git, session }: RailContext) {
         {(session.extraRoots ?? []).map((root) => (
           <PathRow key={root} name={basename(root)} path={root} />
         ))}
-        {branch && (
+        {branch && (!branchMenu || status?.detachedAt) && (
           <Row icon={<GitBranch />}>
             <span className="truncate" data-testid="rail-branch">
               {branch}
             </span>
           </Row>
         )}
+        <li>
+          <ProjectScripts key={session.id} session={session} workspaceId={workspace.id} />
+        </li>
       </ul>
     ),
   };
@@ -97,7 +105,7 @@ function PathRow({ name, path }: { name: string; path: string }) {
         <span className="shrink-0 text-muted-foreground [&_svg]:size-4" aria-hidden>
           {copied ? <Check className="confirm-pop text-icon-success" /> : <Folder />}
         </span>
-        <span className="shrink-0">{name}</span>
+        <span className="max-w-[70%] truncate">{name}</span>
         <span className="min-w-0 truncate text-muted-foreground">
           · {abbreviateHome(parentDirectory(path))}
         </span>
@@ -169,10 +177,11 @@ function changeCounts(status: WorkspaceGitResult): {
   return { added, removed, fileCount };
 }
 
-function useChangesCard({ entry, gitFolders, sessionId }: RailContext) {
+function useChangesCard({ entry, gitFolders, sessionId, session, visible }: RailContext) {
   const panes = usePanes();
   const diffSupported = useDiffSupported();
-  const commitSupported = useGitSupported();
+  const gitSupported = useGitSupported();
+  const commitSupported = useCan('workspace.write') && gitSupported;
   const multiple = useMultiFolderChangesSupported();
   const repos = gitFolders.flatMap(({ folder, status }) =>
     status?.repo ? [{ folder, status }] : [],
@@ -190,9 +199,19 @@ function useChangesCard({ entry, gitFolders, sessionId }: RailContext) {
     { added: 0, removed: 0, fileCount: 0 },
   );
   return {
-    summary: totals.fileCount === 0 ? t('rail.changes.none') : <LineCounts {...totals} />,
+    summary: (
+      <>
+        {gitFolders[0]?.status?.branch && (
+          <span className="truncate">{gitFolders[0].status.branch}</span>
+        )}
+        {totals.fileCount === 0 ? t('rail.changes.none') : <LineCounts {...totals} />}
+      </>
+    ),
     details: (
       <div data-testid="rail-changes">
+        {visible && gitFolders[0]?.status?.repo && (
+          <ProjectGitTools key={sessionId} session={session} />
+        )}
         {repos.map(({ folder, status }) => (
           <ChangesFolderRow
             key={folder}
@@ -202,11 +221,11 @@ function useChangesCard({ entry, gitFolders, sessionId }: RailContext) {
             commitSupported={commitSupported}
             open={
               diffSupported && panes
-                ? () =>
+                ? (commit) =>
                     openChanges(
                       panes,
                       sessionId,
-                      status.branchDiff ? { kind: 'branch' } : { kind: 'uncommitted' },
+                      !commit && status.branchDiff ? { kind: 'branch' } : { kind: 'uncommitted' },
                       multiple ? folder : undefined,
                     )
                 : undefined
@@ -229,7 +248,7 @@ function ChangesFolderRow({
   name: string;
   status: WorkspaceGitResult;
   commitSupported: boolean;
-  open: (() => void) | undefined;
+  open: ((commit: boolean) => void) | undefined;
 }) {
   const { added, removed, fileCount } = changeCounts(status);
   const counts =
@@ -254,7 +273,7 @@ function ChangesFolderRow({
       {open ? (
         <button
           type="button"
-          onClick={open}
+          onClick={() => open(false)}
           className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 text-left outline-none transition-colors hover:bg-muted focus-visible:focus-ring"
         >
           {label}
@@ -269,7 +288,7 @@ function ChangesFolderRow({
           data-testid="rail-changes-commit"
           onClick={() => {
             changesPrefs.set((current) => ({ ...current, commit: true }));
-            open();
+            open(true);
           }}
         >
           {t('commit.title')}
@@ -281,7 +300,7 @@ function ChangesFolderRow({
 
 registerRailCard({
   id: 'changes',
-  order: 30,
+  order: 15,
   title: () => t('rail.changes'),
   useCard: useChangesCard,
 });

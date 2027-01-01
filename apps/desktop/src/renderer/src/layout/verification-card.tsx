@@ -2,8 +2,7 @@
 // 与“停止”；点一条记录看完整输出。设置里打开后才显示（默认不显示）；只在项目里的普通会话里有（子会话、“对话”里没有），旧 Host 没有这张卡片。
 
 import { hostSupports } from '@wevir/client-sdk';
-import type { CheckDefinition, SessionId, VerificationRun, WorkspaceId } from '@wevir/protocol';
-import { cn } from 'cn';
+import type { CheckDefinition, SessionId, WorkspaceId } from '@wevir/protocol';
 import { Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -18,19 +17,15 @@ import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
 import { paths } from '@/routes/paths';
 import { isBusy } from '@/session/composer';
-import { formatDuration } from '@/session/format';
 import {
   ACCEPTANCE_LABELS,
-  isQueued,
   latestRound,
-  RUN_LABELS,
   reasonLabel,
   repairActive,
   repairForRound,
   stopLabel,
-  testCount,
 } from '@/session/verification-model';
-import { VerificationOutputDialog } from '@/session/verification-output';
+import { VerificationRuns } from '@/session/verification-output';
 import { type RailContext, registerRailCard } from './session-rail';
 
 const ACCEPTANCE_TONES: Record<string, StatusTone> = {
@@ -39,17 +34,6 @@ const ACCEPTANCE_TONES: Record<string, StatusTone> = {
   accepted: 'success',
   failed: 'danger',
   environment_unavailable: 'warning',
-};
-
-const RUN_TONES: Record<VerificationRun['status'], StatusTone> = {
-  not_run: 'neutral',
-  running: 'accent',
-  passed: 'success',
-  failed: 'danger',
-  timed_out: 'danger',
-  cancelled: 'neutral',
-  environment_unavailable: 'warning',
-  stale: 'warning',
 };
 
 /** 这个项目的检查（侧栏看得见时读；会话状态变了重读，设置里改过就跟上）。 */
@@ -161,7 +145,6 @@ function VerificationDetails({
         a.repair === b.repair &&
         sameItems(a.runs, b.runs)),
   );
-  const [viewing, setViewing] = useState<VerificationRun>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const acceptance = verification?.acceptance;
@@ -193,13 +176,7 @@ function VerificationDetails({
           <span className="min-w-0 truncate text-xs text-muted-foreground">· {t(reason)}</span>
         )}
       </p>
-      {runs.length > 0 && (
-        <ul className="space-y-0.5">
-          {runs.map((run) => (
-            <RunRow key={run.id} run={run} onOpen={() => setViewing(run)} />
-          ))}
-        </ul>
-      )}
+      {runs.length > 0 && <VerificationRuns sessionId={sessionId} runs={runs} />}
       {repair && (
         <p
           className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
@@ -244,53 +221,7 @@ function VerificationDetails({
         <span className="flex-1" />
         <SettingsButton onClick={() => void navigate(paths.settings('workspaces'))} />
       </div>
-      {viewing && (
-        <VerificationOutputDialog
-          sessionId={sessionId}
-          run={viewing}
-          onClose={() => setViewing(undefined)}
-        />
-      )}
     </div>
-  );
-}
-
-function RunRow({ run, onOpen }: { run: VerificationRun; onOpen: () => void }) {
-  const queued = isQueued(run);
-  const count = testCount(run);
-  const reason = reasonLabel(run.reason);
-  const status = queued ? t('verification.status.queued') : t(RUN_LABELS[run.status]);
-  const detail =
-    count !== undefined && count.total > 0
-      ? t('verification.tests', count)
-      : run.durationMs !== undefined
-        ? formatDuration(run.durationMs)
-        : undefined;
-  const hasOutput = run.output !== undefined && run.output.bytes > 0;
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={!hasOutput}
-        title={reason ? `${status} · ${t(reason)}` : status}
-        data-run-status={run.status}
-        className={cn(
-          '-mx-1.5 flex h-7 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2.5 rounded-md px-1.5 text-left outline-none transition-colors focus-visible:focus-ring',
-          hasOutput && 'hover:bg-muted',
-        )}
-      >
-        <StatusDot
-          tone={queued ? 'neutral' : RUN_TONES[run.status]}
-          pulse={run.status === 'running' && !queued}
-          label={status}
-        />
-        <span className="min-w-0 flex-1 truncate">{run.name}</span>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {detail ?? status}
-        </span>
-      </button>
-    </li>
   );
 }
 

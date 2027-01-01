@@ -16,6 +16,7 @@ export const messages: Messages = {
   'desk.viewed': '已檢視',
   'desk.fan': '多模型並行',
   'desk.code': '搜尋專案程式碼',
+  'desk.pulls': '提取要求',
   'desk.scripts': '專案指令碼',
   'desk.setup': '工作樹初始化',
   'desk.pressure': '系統資源吃緊',
@@ -860,6 +861,7 @@ export const messages: Messages = {
   'subagent.effort.max': '最高',
   'subagent.effort.ultra': 'Ultra',
 
+  'sidebar.more': '更多',
   'sidebar.newSession': '新增工作階段',
   'sidebar.plugins': '外掛',
   'sidebar.assistants': '助理',
@@ -1277,6 +1279,7 @@ export const messages: Messages = {
   'tool.inputTruncated': '已截斷（共 {length} 個字元）',
   'tool.previewMore': '另有 {count} 行',
 
+  'turn.actions': '{count} 次操作',
   'turn.header.completed': '已處理 {duration}',
   'turn.header.failed': '發生錯誤 · {duration}',
   'turn.header.cancelled': '已停止 · {duration}',

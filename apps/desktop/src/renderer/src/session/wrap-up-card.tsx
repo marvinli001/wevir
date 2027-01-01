@@ -1,10 +1,8 @@
-// 回合末的下一步卡片（0.128.0，`turn.wrap_up`，照 Claude Code 桌面端）：agent 在回合结束前调 `wevir_wrap_up`，需要用户决定时，
-// 回答下面一块细边框圆角卡片：灰色的回顾、一行问题、一个主按钮（agent 的推荐）与至多一个次按钮。悬停按钮显示点了会发出的完整
-// 消息；点了以用户身份发出它。用户之后发了消息（自己输入或点了按钮）、有了新回合，卡片就不再画（turn-view.tsx 的 laterTurn）；
-// 会话不在空闲（回合在跑或在等审批）时按钮置灰。右上角可以关掉卡片（照 Claude Code）：按回合 ID 记在本机，切走再回来也不再画，侧栏也不再标“等决定”。
+// 阻塞决定突出问题，可选操作平铺。没有最终正文时才补回顾。
 
 import type { TranscriptWrapUp } from '@wevir/client-sdk';
 import type { TurnId } from '@wevir/protocol';
+import { cn } from 'cn';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/icon-button';
@@ -15,7 +13,15 @@ import { t } from '@/i18n';
 import { useMessageActions } from './message-actions';
 import { wrapUpCardOf } from './wrap-up-model';
 
-export function WrapUpCard({ turnId, wrapUp }: { turnId: TurnId; wrapUp: TranscriptWrapUp }) {
+export function WrapUpCard({
+  turnId,
+  wrapUp,
+  hasAnswer,
+}: {
+  turnId: TurnId;
+  wrapUp: TranscriptWrapUp;
+  hasAnswer: boolean;
+}) {
   const { wrapUp: actions } = useMessageActions();
   // 点过的按钮：新回合开始之前不能再点（发送失败时清掉）。
   const [sent, setSent] = useState<number>();
@@ -26,8 +32,11 @@ export function WrapUpCard({ turnId, wrapUp }: { turnId: TurnId; wrapUp: Transcr
   return (
     <section
       aria-label={t('wrapUp.title')}
-      data-testid="wrap-up-card"
-      className="relative mt-3 rounded-xl border border-border bg-card p-3 text-sm shadow-xs"
+      data-testid={wrapUp.blocked ? 'wrap-up-card' : 'wrap-up-actions'}
+      className={cn(
+        'relative mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 pr-7 text-sm',
+        wrapUp.blocked && 'rounded-lg border border-border py-3 pr-8 pl-3',
+      )}
     >
       <IconButton
         label={t('common.close')}
@@ -38,16 +47,23 @@ export function WrapUpCard({ turnId, wrapUp }: { turnId: TurnId; wrapUp: Transcr
       >
         <X />
       </IconButton>
-      <p className="break-words pr-6 text-muted-foreground">{card.recap}</p>
-      <p className="mt-2 break-words font-medium text-foreground">{card.ask}</p>
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
+      {!hasAnswer && <p className="w-full break-words text-muted-foreground">{card.recap}</p>}
+      <p
+        className={cn(
+          'min-w-0 break-words',
+          wrapUp.blocked ? 'w-full font-medium text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        {card.ask}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
         {card.actions.map((action, index) => (
           <Tooltip key={action.label}>
             <TooltipTrigger
               render={
                 <Button
-                  size="sm"
-                  variant={index === 0 ? 'default' : 'secondary'}
+                  size={wrapUp.blocked ? 'sm' : 'xs'}
+                  variant={wrapUp.blocked && index === 0 ? 'default' : 'secondary'}
                   disabled={!enabled}
                   data-wrap-up-action={index}
                   onClick={async () => {

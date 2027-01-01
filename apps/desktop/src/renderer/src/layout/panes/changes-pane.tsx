@@ -250,6 +250,10 @@ function SessionChanges({
   const prefs = changesPrefs.use();
   const stored = useChangesSelection(sessionId);
   const gitSupported = useGitSupported();
+  const canCommit =
+    gitSupported &&
+    connectionView.status === 'connected' &&
+    connectionView.hello.permissions.includes('workspace.write');
   const workflowSupported =
     connectionView.status === 'connected' &&
     hostSupports(connectionView.hello.features, 'git_workflow');
@@ -334,7 +338,7 @@ function SessionChanges({
   const staged = source?.kind === 'staged';
   // 文件头的勾选框（Host 有 `git_commit`、看的是未提交或已暂存时）：勾上暂存整个文件，取消勾选取消暂存。
   const panes = usePanes();
-  const staging = gitSupported && (source?.kind === 'uncommitted' || staged);
+  const staging = canCommit && (source?.kind === 'uncommitted' || staged);
   const gitFiles = useMemo(
     () => new Map((git.status?.files ?? []).map((file) => [file.path, file])),
     [git.status],
@@ -863,14 +867,12 @@ function SessionChanges({
           )}
           <div className="relative min-w-0 flex-1">{body}</div>
         </div>
-        {gitSupported && (
+        {canCommit && (
           <CommitPanel
             key={`${sessionId}:${folder ?? session?.cwd ?? ''}`}
             git={git}
             workflowScope={
-              workflowSupported &&
-              connectionView.status === 'connected' &&
-              connectionView.hello.permissions.includes('workspace.write')
+              workflowSupported
                 ? { workspaceId, sessionId, ...(folder !== undefined && { folder }) }
                 : undefined
             }

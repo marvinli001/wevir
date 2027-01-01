@@ -118,7 +118,7 @@ export function SettleCurrent() {
     <IconButton
       label={t('shortcuts.settleNext')}
       shortcut={formatShortcut(bindings.settleNext)}
-      className="absolute top-1 right-1"
+      className="absolute top-2 right-1"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={settleCurrent}
     >

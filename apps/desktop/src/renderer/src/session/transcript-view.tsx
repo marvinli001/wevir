@@ -54,6 +54,7 @@ import {
 } from './turn-model';
 import { TurnRail } from './turn-rail';
 import { TurnView } from './turn-view';
+import { checksByTurn } from './verification-model';
 import { WorkspaceRoot } from './work-group';
 
 /** 一次渲染的消息条数；往上滚到顶时再多渲染这么多（分段渲染，长会话不一次铺满 DOM）。 */
@@ -154,8 +155,8 @@ export function TranscriptView({
   );
   const blocks = groupTurns(messages.slice(start, end));
   // 最后一个回合之前的回合都“后面还有回合”：它们的下一步卡片不再画。
-  const lastTurnIndex = blocks.findLastIndex((block) => block.kind === 'turn');
-  // 每个回合触发的检查（0.65.0），画在回答下面。
+  const lastTurn = messages.findLast((message) => message.role !== 'system');
+  const checks = useMemo(() => checksByTurn(transcript.verification), [transcript.verification]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 只在切换模式与换会话时固定或放开。
   useEffect(() => {
@@ -438,8 +439,8 @@ export function TranscriptView({
                             ).length,
                           })}
                           hasSubagents={transcript.subagents.length > 0}
-                          lastTurn={index === blocks.length - 1}
-                          laterTurn={index < lastTurnIndex}
+                          checks={checks.get(block.turnId)}
+                          lastTurn={block.turnId === lastTurn?.turnId}
                         />
                       ) : (
                         block.message.role === 'system' && <SystemMessage message={block.message} />
