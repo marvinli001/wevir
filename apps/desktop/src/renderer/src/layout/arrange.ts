@@ -121,7 +121,8 @@ export function arrangePanes(input: ArrangeInput): AuxPlan {
   const { width, height } = input;
   const panes = expandedPaneScope(input.panes);
   const { gap } = PANE_LAYOUT;
-  if (!panes.auxVisible || panes.groups.length === 0) return NONE(width);
+  if (!panes.auxVisible || (input.panes.groups.length > 0 && panes.groups.length === 0))
+    return NONE(width);
 
   const maximized = panes.groups.find((group) => group.id === input.maximized);
   if (maximized) {
@@ -195,7 +196,7 @@ function choose(
   maxHeight: number,
   maxColumns: 1 | 2,
 ): Choice | undefined {
-  const total = panes.groups.length;
+  const total = Math.max(1, panes.groups.length);
   for (let count = Math.min(total, PANE_LAYOUT.maxVisible); count >= 1; count--) {
     const display = foldPanes(panes.groups, panes.focus, count);
     for (const template of candidates(display, panes.splitHint)) {
@@ -334,6 +335,20 @@ export function foldPanes(
   focus: readonly string[],
   count: number,
 ): DisplayPane[] {
+  // 空窗格区也按单窗格停靠或浮动，只参与排布，不写入会话的标签和关闭历史。
+  if (groups.length === 0)
+    return [
+      {
+        id: 'launcher',
+        groupIds: [],
+        tabs: [],
+        activeTabId: '',
+        segmentStarts: [],
+        minWidth: 300,
+        minHeight: 200,
+        tall: true,
+      },
+    ];
   if (count >= groups.length) return groups.map((group) => displayPane([group], group));
   const kept = groups.slice(0, Math.max(0, count - 1));
   const merged = groups.slice(kept.length);

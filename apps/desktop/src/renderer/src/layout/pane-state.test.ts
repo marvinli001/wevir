@@ -270,7 +270,7 @@ describe('顶栏单独收起窗格', () => {
     const allHidden = collapsePaneKind(hidden, 'files');
     expect(expandedPaneScope(allHidden).groups).toEqual([]);
     expect(expandedPaneScope(activateTab(allHidden, 'id1')).groups).toEqual([state.groups[0]]);
-    expect(expandedPaneScope(toggleAux(allHidden, ids())).groups).toEqual(state.groups);
+    expect(expandedPaneScope(toggleAux(allHidden)).groups).toEqual(state.groups);
   });
 
   it('同组收起后显示其余标签，切换时跳过收起的标签', () => {
@@ -288,12 +288,16 @@ describe('顶栏单独收起窗格', () => {
 });
 
 describe('窗格区开关与尺寸', () => {
-  it('没有窗格时打开后台任务，否则显示或收起（不关窗格）', () => {
-    const opened1 = toggleAux(emptyScope(), ids());
-    expect(opened1.groups[0]?.tabs[0]?.kind).toBe('tasks');
-    const hidden = toggleAux(opened1, ids());
-    expect(hidden).toMatchObject({ auxVisible: false });
-    expect(hidden.groups).toHaveLength(1);
+  it('空窗格区开关不创建标签，快捷入口打开的窗格收起后原样恢复', () => {
+    const start = toggleAux(emptyScope());
+    expect(start).toMatchObject({ auxVisible: true, groups: [] });
+    expect(parseScopePanes(start)).toEqual(start);
+    expect(toggleAux(start)).toEqual(emptyScope());
+    const files = openPane(start, { kind: 'files' }, ids());
+    expect(tabCount(files)).toBe(1);
+    expect(toggleAux(files).auxVisible).toBe(false);
+    expect(toggleAux(toggleAux(files))).toEqual(files);
+    expect(closeTab(files, 'id1').auxVisible).toBe(false);
   });
 
   it('比例只接受 (0, 1) 与和为 1 的数组', () => {
@@ -351,8 +355,8 @@ describe('parseScopePanes', () => {
     });
   });
 
-  it('没有窗格时窗格区不算显示；不是对象就读不出', () => {
-    expect(parseScopePanes({ groups: [], auxVisible: true })?.auxVisible).toBe(false);
+  it('丢弃无效窗格不会触发快捷入口；不是对象就读不出', () => {
+    expect(parseScopePanes({ groups: [null], auxVisible: true })?.auxVisible).toBe(false);
     expect(parseScopePanes('nope')).toBeUndefined();
   });
 });

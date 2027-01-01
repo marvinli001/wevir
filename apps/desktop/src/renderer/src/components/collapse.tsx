@@ -24,7 +24,7 @@ type Job = Box & {
 
 /**
  * 展开收起时高度过渡（U10）：外层 grid 的行高在 0fr 与 1fr 之间过渡，同时淡入淡出，内容从上方 4 px 落下（U24）；收起
- * 结束后卸载内容，长列表里收起的部分不占 DOM。行高用 ease-expand（先快后长尾，照 Claude 桌面端时间线的展开）。减弱动效时
+ * 结束后卸载内容，长列表里收起的部分不占 DOM。行高、淡入与位移共用 ease-expand。减弱动效时
  * 照全局规则瞬时完成。`fromOpen` 只在挂上时看：以展开的样子挂上，`open` 为 false 时随即收起，有收起的过渡（回合结束那一刻
  * 才挂上的部分随过程一起收进“已处理”）。
  *
@@ -134,7 +134,7 @@ export function Collapse({
         outer.current = node;
       }}
       id={id}
-      inert={!open && motion !== 'full'}
+      inert={!open}
       className={cn(
         'grid grid-rows-[1fr] transition-[grid-template-rows,opacity,margin-top,margin-bottom] duration-200 ease-expand',
         motion === 'fade' && '[transition-duration:200ms,120ms,200ms,200ms]',

@@ -30,6 +30,7 @@ import { usePaneAccess } from './pane-access';
 import { usePanes } from './pane-controller';
 import { PaneHeaderProvider } from './pane-header';
 import { openableKinds, PANE_KIND_SPECS } from './pane-kinds';
+import { PaneStart } from './pane-launchers';
 import { PaneContent, type PaneContext, paneIcon, paneKindName, paneTitle } from './pane-registry';
 import { expandedPaneScope, type PaneTab } from './pane-state';
 
@@ -50,7 +51,7 @@ export function Pane({ pane, context }: { pane: DisplayPane; context: PaneContex
   );
   if (!panes) return null;
   const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];
-  if (!active) return null;
+  if (!active) return <PaneStart id={pane.id} panes={panes} context={context} />;
   const maximized = panes.maximized === pane.id;
   const focused =
     panes.scope.focus[0] !== undefined && pane.groupIds.includes(panes.scope.focus[0]);

@@ -327,11 +327,9 @@ export function moveTab(state: ScopePanes, tabId: string, targetGroupId: string)
   };
 }
 
-/** 窗格区开关（§3.9）：没有窗格时打开“概览”，否则显示或收起（收起不关窗格）。 */
-export function toggleAux(state: ScopePanes, newId: IdFactory): ScopePanes {
-  // U21 起是“后台任务”（desktop-layout.md §3.1）；“概览”U18 并进了会话侧栏。
-  if (state.groups.length === 0) return openPane(state, { kind: 'tasks' }, newId);
-  if (expandedPaneScope(state).groups.length === 0)
+/** 只有单独收起的标签时恢复它们。空窗格区的快捷入口不占标签。 */
+export function toggleAux(state: ScopePanes): ScopePanes {
+  if (state.groups.length > 0 && expandedPaneScope(state).groups.length === 0)
     return { ...state, collapsedKinds: [], auxVisible: true };
   return { ...state, auxVisible: !state.auxVisible };
 }
@@ -460,7 +458,7 @@ export function parseScopePanes(raw: unknown): ScopePanes | undefined {
   return {
     groups,
     focus,
-    auxVisible: groups.length > 0 && raw.auxVisible === true,
+    auxVisible: raw.auxVisible === true && (raw.groups.length === 0 || groups.length > 0),
     ...(collapsedKinds.length > 0 && { collapsedKinds }),
     ...(splitHint && { splitHint }),
     sizes: parseSizes(raw.sizes),

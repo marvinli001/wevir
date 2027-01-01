@@ -3,7 +3,9 @@ import type { TodoItem } from '@wevir/protocol';
 import { cn } from 'cn';
 import { ChevronRight, CircleCheck, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react';
 import { useId } from 'react';
+import { Collapse } from '@/components/collapse';
 import { Hint } from '@/components/hint';
+import { AnimatedHeight } from '@/components/transition-content';
 import { t } from '@/i18n';
 import { useFold } from './fold-state';
 import {
@@ -56,18 +58,22 @@ function TodoCard({ todos, running }: { todos: TurnTodos; running: number }) {
           )}
         </button>
       )}
-      <ul id={id} hidden={todos.active && !open}>
-        {visibleTodos(todos, open).map((item, index) => (
-          <TodoRow
-            // biome-ignore lint/suspicious/noArrayIndexKey: 清单整体替换，没有稳定 ID。
-            key={index}
-            item={item}
-            turnActive={todos.active}
-            finishedWell={todos.finishedWell}
-            running={running}
-          />
-        ))}
-      </ul>
+      <Collapse open={!todos.active || open} id={id}>
+        <AnimatedHeight contentKey={String(open)}>
+          <ul>
+            {visibleTodos(todos, todos.active || open).map((item, index) => (
+              <TodoRow
+                // biome-ignore lint/suspicious/noArrayIndexKey: 清单整体替换，没有稳定 ID。
+                key={index}
+                item={item}
+                turnActive={todos.active}
+                finishedWell={todos.finishedWell}
+                running={running}
+              />
+            ))}
+          </ul>
+        </AnimatedHeight>
+      </Collapse>
     </section>
   );
 }

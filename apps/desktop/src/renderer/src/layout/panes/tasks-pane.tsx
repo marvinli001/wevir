@@ -18,6 +18,7 @@ import { Collapse } from '@/components/collapse';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorNote } from '@/components/error-note';
 import { IconButton } from '@/components/icon-button';
+import { AnimatedHeight } from '@/components/transition-content';
 import { TruncatedText } from '@/components/truncated-text';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -862,9 +863,11 @@ function PromptBlock({ id, text }: { id: string; text: string }) {
   }, [expanded]);
   return (
     <div className="rounded-lg bg-muted px-3 py-2" data-task-prompt data-chat-message={id}>
-      <p ref={ref} className={cn('break-words whitespace-pre-wrap', !expanded && 'line-clamp-6')}>
-        {text}
-      </p>
+      <AnimatedHeight contentKey={String(expanded)}>
+        <p ref={ref} className={cn('break-words whitespace-pre-wrap', !expanded && 'line-clamp-6')}>
+          {text}
+        </p>
+      </AnimatedHeight>
       {(overflows || expanded) && (
         <button
           type="button"

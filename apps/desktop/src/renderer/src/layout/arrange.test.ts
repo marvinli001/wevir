@@ -52,8 +52,24 @@ function shape(node: LayoutNode | undefined): string {
 }
 
 describe('arrangePanes：§4.5 的例子（侧栏 260 停靠）', () => {
-  it('1280 × 800，没有窗格：单窗格', () => {
-    expect(arrange([1280, 800], scope([]))).toMatchObject({ mode: 'none', primaryWidth: 1020 });
+  it('空窗格区默认收起，打开时快捷入口随宽度停靠或浮动', () => {
+    expect(arrange([1280, 800], scope([], { auxVisible: false }))).toMatchObject({
+      mode: 'none',
+      primaryWidth: 1020,
+    });
+    for (const [width, mode] of [
+      [1280, 'docked'],
+      [900, 'overlay'],
+    ] as const) {
+      const plan = arrange([width, 800], scope([]));
+      expect(plan).toMatchObject({ mode, template: 'one', folded: false });
+      expect(displayPanes(plan.tree)).toMatchObject([{ tabs: [], groupIds: [] }]);
+    }
+  });
+
+  it('只剩单独收起的标签时不显示快捷入口', () => {
+    const panes = scope(['terminal'], { collapsedKinds: ['terminal'] });
+    expect(arrange([1280, 800], panes).mode).toBe('none');
   });
 
   it('1280 × 800，概览：左右，主窗格 596 / 窗格区 408', () => {

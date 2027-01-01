@@ -620,9 +620,11 @@ export function WorkbenchLayout() {
           >
             <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
               <SheetTitle className="mr-auto truncate text-sm">{t('layout.auxOverlay')}</SheetTitle>
-              <div className="flex shrink-0 items-center gap-0.5">
-                <PaneLaunchers panes={panes} location="overlay" />
-              </div>
+              {panes && panes.scope.groups.length > 0 && (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <PaneLaunchers panes={panes} location="overlay" />
+                </div>
+              )}
               <IconButton
                 label={t('layout.hideAux')}
                 onClick={() => setAuxOverlayOpen(false)}
@@ -901,7 +903,12 @@ function useShortcuts(
 function movePaneFocus(panes: PaneController, current: string | undefined, delta: number) {
   const order = focusOrder(panes.plan);
   if (order.length === 0) return;
-  const index = current === undefined ? -1 : order.indexOf(current);
+  // 快捷入口没有真实窗格组，焦点只在 DOM 中，不写入会话布局。
+  const from =
+    panes.scope.groups.length === 0
+      ? (document.activeElement?.closest<HTMLElement>('[data-pane-id]')?.dataset.paneId ?? PRIMARY)
+      : current;
+  const index = from === undefined ? -1 : order.indexOf(from);
   const next = order[(index + delta + order.length) % order.length];
   if (next === undefined) return;
   panes.focus(next);

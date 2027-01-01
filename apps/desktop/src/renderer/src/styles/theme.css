@@ -43,9 +43,9 @@
   --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
-  /* 消息流的时间线（desktop-tokens.md §55，数值取自 open-claude-ui 对 Claude 桌面端的测量，只取数值不搬代码）：`ease-expand`
-   * 是展开收起的行高（Collapse），`ease-rise` 是状态文字与新出现的一行上浮进入（rise-in），`ease-fall` 是勾画出的确认勾。 */
-  --ease-expand: cubic-bezier(0.19, 1, 0.22, 1);
+  /* 长列表先缓入，避免头几帧就铺满视口。行高、淡入和箭头旋转共用这条曲线。 */
+  --ease-expand: cubic-bezier(0.33, 0, 0.25, 1);
+  /* 消息流的时间线（desktop-tokens.md §55）：状态文字上浮进入与勾画确认勾。 */
   --ease-rise: cubic-bezier(0.3, 0.7, 0.4, 1);
   --ease-fall: cubic-bezier(0, 0, 0.2, 1);
 }

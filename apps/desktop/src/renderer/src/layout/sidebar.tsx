@@ -8,7 +8,6 @@ import {
   ChartColumn,
   Check,
   ChevronDown,
-  ChevronRight,
   Ellipsis,
   Folder,
   FolderOpen,
@@ -158,7 +157,9 @@ export const Sidebar = memo(function Sidebar({ controls }: { controls?: ReactNod
           <NavLink
             to={paths.settings()}
             state={{ from: location }}
-            className={({ isActive }) => cn(ROW, 'flex-1 text-sm', isActive && ROW_ACTIVE)}
+            className={({ isActive }) =>
+              cn(ROW, 'flex-1 justify-center text-sm', isActive && ROW_ACTIVE)
+            }
           >
             <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="truncate">{t('sidebar.settings')}</span>
@@ -380,7 +381,13 @@ function SessionTree() {
             onClick={() => show('settled', settledOpen ? 0 : PAGE_SIZE)}
           >
             {t('sidebar.group.settled')} · {settledList.items.length}
-            <ChevronDown aria-hidden className={cn('size-3.5', !settledOpen && '-rotate-90')} />
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                'size-3.5 transition-transform duration-200 ease-expand',
+                !settledOpen && '-rotate-90',
+              )}
+            />
           </button>
           <Collapse open={settledOpen}>
             <ThreadList list={settledList} />
@@ -605,26 +612,32 @@ function ThreadItem({
           </ul>
         )}
         {kept !== undefined && segment(children.slice(keptIndex + 1))}
-        {summary && (
-          <div className={cn(BRANCH, BRANCH_LAST, 'pt-0.5')}>
-            <button
-              type="button"
-              aria-expanded={false}
-              data-thread-summary={session.id}
-              onClick={() => toggleThread(session.id)}
-              className={cn(ROW, 'h-8 text-sm text-muted-foreground hover:text-foreground')}
-            >
-              <span className="min-w-0 flex-1 truncate text-left">
-                {t(kept === undefined ? 'sidebar.threadCount' : 'sidebar.threadMore', {
-                  count: hidden.length,
-                })}
-                {runningCount > 0 && ` · ${t('sidebar.threadRunning', { count: runningCount })}`}
-              </span>
-              {unreadChild && (
-                <StatusDot tone="accent" label={t('session.marker.unread')} className="size-1.5" />
-              )}
-            </button>
-          </div>
+        {hidden.length > 0 && (
+          <Collapse open={summary} motion="fade">
+            <div className={cn(BRANCH, BRANCH_LAST, 'pt-0.5')}>
+              <button
+                type="button"
+                aria-expanded={false}
+                data-thread-summary={session.id}
+                onClick={() => toggleThread(session.id)}
+                className={cn(ROW, 'h-8 text-sm text-muted-foreground hover:text-foreground')}
+              >
+                <span className="min-w-0 flex-1 truncate text-left">
+                  {t(kept === undefined ? 'sidebar.threadCount' : 'sidebar.threadMore', {
+                    count: hidden.length,
+                  })}
+                  {runningCount > 0 && ` · ${t('sidebar.threadRunning', { count: runningCount })}`}
+                </span>
+                {unreadChild && (
+                  <StatusDot
+                    tone="accent"
+                    label={t('session.marker.unread')}
+                    className="size-1.5"
+                  />
+                )}
+              </button>
+            </div>
+          </Collapse>
         )}
       </Leaving>
     </li>
@@ -833,11 +846,12 @@ const SessionRow = memo(function SessionRow({
                     }}
                     className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-foreground/8 hover:text-foreground"
                   >
-                    {thread.open ? (
-                      <ChevronDown className="size-3.5" />
-                    ) : (
-                      <ChevronRight className="size-3.5" />
-                    )}
+                    <ChevronDown
+                      className={cn(
+                        'size-3.5 transition-transform duration-200 ease-expand',
+                        !thread.open && '-rotate-90',
+                      )}
+                    />
                   </span>
                 )}
                 <span className="flex-1" />

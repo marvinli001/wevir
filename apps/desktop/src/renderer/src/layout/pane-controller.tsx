@@ -165,7 +165,7 @@ export function usePaneController(
           return;
         }
         if (plan.mode === 'maximized') setMaximized(scopeKey, undefined);
-        update((current) => toggleAux(current, newPaneId));
+        update(toggleAux);
         showOverlay();
       },
       toggleMaximize(groupId) {
