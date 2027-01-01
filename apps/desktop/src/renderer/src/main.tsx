@@ -2,6 +2,7 @@
 import './lib/style-nonce.js';
 import './lib/schema-csp.js';
 import './index.css';
+import { CSPProvider } from '@base-ui/react/csp-provider';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { APP_MENU_LABEL_KEYS, type AppMenuLabels } from '../../shared/desktop-api.js';
@@ -13,10 +14,18 @@ import { getShortcut, menuAccelerator, shortcutOverrides } from './lib/shortcuts
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html 里缺少 #root');
 if (location.hash === '#computer-live') {
+  // 浮条不挂载负责移除启动画面的工作台 SplashGate。
+  document.getElementById('splash')?.remove();
   void Promise.all([
     import('./computer/computer-live-panel.js'),
     import('./i18n/index.js').then((m) => m.initI18n()),
-  ]).then(([{ LivePanel }]) => createRoot(root).render(<LivePanel />));
+  ]).then(([{ LivePanel }]) =>
+    createRoot(root).render(
+      <CSPProvider disableStyleElements>
+        <LivePanel />
+      </CSPProvider>,
+    ),
+  );
 } else
   void bootstrapRenderer().then(() => {
     // 菜单栏 / 通知区域图标的菜单按界面语言（main/tray.ts）。

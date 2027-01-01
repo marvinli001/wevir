@@ -19,6 +19,13 @@ const win: LiveWindow = {
   tier: 'full',
 };
 describe('computer-live', () => {
+  it('treats questions about a control as guidance, never a click', () => {
+    for (const input of ['预览在哪？', '帮我找到预览', '预览在哪里']) {
+      expect(localStep(input)).toEqual({ action: 'mark', target: '预览' });
+    }
+    expect(localStep('Where is the Preview?')).toEqual({ action: 'mark', target: 'Preview' });
+    expect(localStep('找到预览然后点击')).toBeUndefined();
+  });
   it('accepts only complete instructions and inherits only the waiting condition on correction', () => {
     const waiting = localStep('等下载完成后点详情');
     expect(waiting).toEqual({ action: 'press', after: '下载完成', target: '详情' });

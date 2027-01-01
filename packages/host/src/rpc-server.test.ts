@@ -1286,7 +1286,6 @@ describe('关闭', () => {
 
 it('computer-live is local desktop only and disconnect revokes a pending ticket', async () => {
   const live = new ComputerLive({
-    enabled: () => true,
     records: () => [],
     secret: async () => undefined,
     speech: async () => undefined,
@@ -1305,6 +1304,7 @@ it('computer-live is local desktop only and disconnect revokes a pending ticket'
   }
   const owner = await RpcClient.connect(url);
   expect((await owner.hello(desktop)).result.features.computer_live).toBe(true);
+  expect(await owner.request('computerLive.status', {})).toMatchObject({ enabled: true });
   await owner.request('computerLive.open', grant);
   owner.ws.close();
   await owner.closed;

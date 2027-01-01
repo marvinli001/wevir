@@ -38,6 +38,12 @@ export function localStep(text: string, previous?: LiveStep): LiveStep | undefin
     /不要|别|不许|禁止|不能|如果|或者|然后|再点|[“”"'‘’\n]|(?:don't|not|if|or|then)\b/i.test(input)
   )
     return;
+  const locate =
+    /^(?:帮我)?(?:找一下|找到|指一下|圈出|标记)([\p{L}\p{N} _-]{1,60})[?？]?$/u.exec(input) ??
+    /^([\p{L}\p{N} _-]{1,60}?)在哪(?:里|儿)?[?？]?$/u.exec(input) ??
+    /^where is (?:the )?([\p{L}\p{N} _-]{1,60})\??$/iu.exec(input);
+  const label = locate?.[1]?.trim();
+  if (label) return { action: 'mark', target: label };
   const write = /^(?:把|将)「([^「」\n]{1,1500})」写入「([^「」\n]{1,100})」$/u.exec(input);
   if (write?.[1] && write[2]) return { action: 'setValue', target: write[2], value: write[1] };
   const drag = /^拖动「([^「」\n]{1,100})」到「([^「」\n]{1,100})」$/u.exec(input);
@@ -137,11 +143,14 @@ export class LiveExecutor {
   }
   close() {
     this.#off();
+    void this.release();
+  }
+  async release() {
     if (!this.#release) return;
     this.cancel();
     const release = this.#release;
     this.#release = undefined;
-    void this.helper
+    await this.helper
       .request('watch_escape', { scope: this.scope, on: false })
       .then(release, release);
   }

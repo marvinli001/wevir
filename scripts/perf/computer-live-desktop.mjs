@@ -42,7 +42,7 @@ try {
     'host',
   );
   phase = 'settings';
-  await client.request('settings.update', { settings: { computerUse: true } });
+  if ((await client.request('settings.get', {})).settings.computerUse) throw Error('agent tools');
   if (!client.supports('computer_live')) throw Error('capability');
   if (!(await client.request('computerLive.status', {})).enabled) throw Error('disabled');
   phase = 'opening';
@@ -59,15 +59,15 @@ try {
   const evaluate = (s) => view.executeJavaScript(s);
   await until(async () => {
     const status = await evaluate(
-      `document.querySelector('select[multiple]')?'ready':document.querySelector('[role=alert]')?'blocked':document.querySelector('main')?'loading':'blank'`,
+      `document.querySelector('select[data-live-window]')?'ready':document.querySelector('[role=alert]')?'blocked':document.querySelector('main')?'loading':'blank'`,
     );
     phase = status;
     if (status === 'blocked') throw Error('access');
     return status === 'ready';
   }, 'access');
   await evaluate(`(()=>{
- const windows=document.querySelector('select[multiple]');
- const option=[...windows.options].find(o=>o.text.endsWith(' #${id}')&&o.text.includes("Fixture"));
+ const windows=document.querySelector('select[data-live-window]');
+ const option=[...windows.options].find(o=>Number(o.dataset.windowId)===${id}&&o.text.includes("Fixture"));
  if(!option)throw Error("fixture");
  option.selected=true;
  windows.dispatchEvent(new Event('change',{bubbles:true}));
@@ -75,24 +75,17 @@ try {
  mode.value='operate';mode.dispatchEvent(new Event('change',{bubbles:true}));
  })()`);
   await sleep(100);
-  phase = 'button';
   bar.focus();
-  await evaluate(
-    `(()=>{const button=[...document.querySelectorAll('button')].at(-1);if(button.disabled)throw Error('disabled');button.focus()})()`,
-  );
-  await sleep(100);
-  view.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-  view.sendInputEvent({ type: 'char', keyCode: '\r' });
-  view.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
-  await until(async () => {
-    const state = await evaluate(
-      `document.querySelector('input[maxlength]')?'active':document.querySelector('[role=alert]')?'denied':'pending'`,
-    );
-    phase = `button-${state}`;
-    if (state === 'denied') throw Error('authorization');
-    return state === 'active';
-  }, 'authorization');
-  await evaluate('document.querySelector("input[maxlength]").focus()');
+  const point = await evaluate(`(()=>{
+    const input = document.querySelector('input[maxlength]');
+    const {left, top, width, height} = input.getBoundingClientRect();
+    const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
+    if (document.elementFromPoint(x, y) !== input) throw Error('covered');
+    return {x, y};
+  })()`);
+  for (const type of ['mouseDown', 'mouseUp'])
+    view.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
+  await until(() => evaluate("document.activeElement.matches('input[maxlength]')"), 'focus');
   phase = 'text';
   await view.insertText('等导入完成后点预览');
   await sleep(100);
@@ -113,7 +106,10 @@ try {
   }, 'receipt');
   await sleep(300);
   announce('verified');
-  await evaluate('void window.wevir.computer.live({type:"stop"})');
+  await evaluate('window.wevir.computer.live({type:"stop"})');
+  await until(() => evaluate("!!document.querySelector('select[data-live-window]')"), 'reset');
+  if ((await client.request('settings.get', {})).settings.computerUse) throw Error('agent tools');
+  await evaluate('void window.wevir.computer.live({type:"close"})');
   client.close();
   app.quit();
 } catch (e) {
@@ -127,6 +123,8 @@ try {
       'authorization',
       'receipt',
       'fixture',
+      'covered',
+      'focus',
       'disabled',
     ].find((label) => e.message === label) ?? 'launch';
   announce(stage);

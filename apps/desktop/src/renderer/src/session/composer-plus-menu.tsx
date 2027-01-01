@@ -154,6 +154,9 @@ export function ComposerPlusMenu({
             >
               <Icon />
               <span className="flex-1">{command.label}</span>
+              {command.detail && (
+                <kbd className="font-sans text-xs text-muted-foreground">{command.detail}</kbd>
+              )}
               {command.checked && <Check aria-hidden className="text-muted-foreground" />}
             </DropdownMenuItem>
           );

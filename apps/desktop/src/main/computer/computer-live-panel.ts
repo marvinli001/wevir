@@ -4,6 +4,7 @@ import { openComputerLive, WevirClient, webSocketTransport } from '@wevir/client
 import { LiveOpenSchema, type LiveOutput, type LiveStep } from '@wevir/protocol';
 import { BrowserWindow, screen } from 'electron';
 import {
+  type DesktopComputerApi,
   type HostConnection,
   IPC_CHANNELS,
   type LivePanelEvent,
@@ -21,6 +22,7 @@ export class ComputerPanel {
   #executor: LiveExecutor;
   #grant: LiveGrant | undefined;
   #windows: LiveWindow[] = [];
+  #listing = false;
   #allowed: LiveWindow[] = [];
   #selected = 0;
   #epoch = 0;
@@ -31,7 +33,7 @@ export class ComputerPanel {
   #previous: LiveStep | undefined;
   #gesture = 0;
   #closed = false;
-  #timer: NodeJS.Timeout;
+  #timer: NodeJS.Timeout | undefined;
 
   #answered = false;
   #sequence: LiveStep[] = [];
@@ -41,11 +43,12 @@ export class ComputerPanel {
   #sentAt = 0;
   constructor(
     private readonly helper: ComputerHelper,
-    service: ComputerService,
+    private readonly service: ComputerService,
     private readonly endpoint: HostConnection,
     rendererUrl: string,
     preload: string,
     private readonly liveTab: import('../browser/browser-host.js').BrowserHost['liveTab'],
+    private readonly requestPermission: DesktopComputerApi['requestPermission'],
     private readonly handoff: boolean,
     private readonly finished: (summary?: string) => void,
   ) {
@@ -53,7 +56,7 @@ export class ComputerPanel {
     const width = Math.min(workArea.width, 510);
     const panel = new BrowserWindow({
       width,
-      height: 310,
+      height: 136,
       x: Math.round(workArea.x + (workArea.width - width) / 2),
       y: workArea.y + 12,
       ...(process.platform === 'darwin' && { type: 'panel' as const }),
@@ -75,7 +78,6 @@ export class ComputerPanel {
     this.#executor = new LiveExecutor(service, helper, (stop) =>
       stop ? this.close() : this.pause(),
     );
-    this.#timer = setTimeout(() => this.close(), 120000);
     if (process.platform === 'darwin')
       panel.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     panel.setContentProtection(true);
@@ -93,7 +95,6 @@ export class ComputerPanel {
     panel.webContents.once('unresponsive', () => this.close());
     panel.once('closed', () => this.close());
     panel.once('hide', () => this.close());
-    panel.once('ready-to-show', () => panel.showInactive());
     void panel.loadURL(`${rendererUrl}#computer-live`).then(
       () => {
         if (!this.#closed) panel.webContents.once('did-start-loading', () => this.close());
@@ -137,8 +138,8 @@ export class ComputerPanel {
       this.close();
     }
   }
-  async #list() {
-    if (this.#client) throw Error();
+  async #connect() {
+    if (this.#client) return this.#client;
     const client = await WevirClient.connect({
       endpoint: this.endpoint,
       identity: this.endpoint.identity,
@@ -152,63 +153,145 @@ export class ComputerPanel {
     client.onStateChange((view) => {
       if (view.status !== 'connected') this.close();
     });
-    if (!client.supports('computer_live')) throw Error();
-    const status = await client.request('computerLive.status', {});
-    if (!status.enabled) throw Error();
-    const listing = await this.helper.request('list_apps');
-    for (const item of listing.apps as {
-      pid: number;
-      bundleId?: string;
-      name: string;
-      active: boolean;
-      windows: { windowId: number; title?: string }[];
-    }[]) {
-      if (!item.bundleId || !item.windows.length || item.pid === process.pid) continue;
-      for (const w of item.windows) {
-        const tier = accessTier({ bundleId: item.bundleId });
-        if (!tier) continue;
-        const entry = {
-          pid: item.pid,
-          windowId: w.windowId,
-          bundleId: item.bundleId,
-          tier,
-          name: `${item.name} — ${w.title ?? ''} #${w.windowId}`,
-        };
-        if (item.active) this.#windows.unshift(entry);
-        else this.#windows.push(entry);
+    return client;
+  }
+  async #list(previous?: LiveWindow) {
+    if (this.#listing || this.#grant) return;
+    this.#listing = true;
+    this.#windows = [];
+    try {
+      const permissions = await this.service.status();
+      if (this.#closed) return;
+      if (permissions.desktopActive === false) return this.close();
+      if (!permissions.supported || !permissions.screenRecording || !permissions.accessibility) {
+        this.send({ type: 'permissions', status: permissions });
+        return;
       }
-    }
-    const tab = this.liveTab();
-    if (tab)
-      this.#windows.push({
-        pid: 0,
-        windowId: 0,
-        name: tab.name,
-        tier: 'full',
-        bundleId: 'browser',
-        tab,
+      // 先取前台应用再给浮条焦点。同一应用的窗口已按前后顺序排列。
+      const listing = await this.helper.request('list_apps');
+      if (this.#closed) return;
+      const client = await this.#connect();
+      if (!client?.supports('computer_live')) throw Error();
+      const status = await client.request('computerLive.status', {});
+      if (!status.enabled) throw Error();
+      let suggested: number | undefined;
+      for (const item of listing.apps as {
+        pid: number;
+        bundleId?: string;
+        name: string;
+        active: boolean;
+        windows: { windowId: number; title?: string }[];
+      }[]) {
+        if (!item.bundleId || !item.windows.length || item.pid === process.pid) continue;
+        for (const w of item.windows) {
+          const tier = accessTier({ bundleId: item.bundleId });
+          if (!tier) continue;
+          if (item.active) suggested ??= this.#windows.length;
+          this.#windows.push({
+            pid: item.pid,
+            windowId: w.windowId,
+            bundleId: item.bundleId,
+            tier,
+            name: w.title ? `${item.name} — ${w.title}` : item.name,
+          });
+        }
+      }
+      if (previous && suggested === undefined) {
+        const index = this.#windows.findIndex(
+          (w) =>
+            w.pid === previous.pid &&
+            w.windowId === previous.windowId &&
+            w.bundleId === previous.bundleId,
+        );
+        if (index >= 0) suggested = index;
+      }
+      if (this.#windows.length === 1) suggested = 0;
+      const tab = this.liveTab();
+      if (tab)
+        this.#windows.push({
+          pid: 0,
+          windowId: 0,
+          name: tab.name,
+          tier: 'full',
+          bundleId: 'browser',
+          tab,
+        });
+      const names = new Set<string>();
+      const duplicates = new Set<string>();
+      for (const { name } of this.#windows) {
+        if (names.has(name)) duplicates.add(name);
+        names.add(name);
+      }
+      for (const w of this.#windows) {
+        if (duplicates.has(w.name)) w.name += ` #${w.windowId}`;
+      }
+      this.send({
+        type: 'list',
+        handoff: this.handoff,
+        windows: this.#windows.map((w) => ({
+          name: w.name,
+          windowId: w.windowId,
+          readOnly: w.tier === 'read',
+          tab: !!w.tab,
+        })),
+        ...(suggested !== undefined && { suggested }),
+        status,
       });
-    this.send({
-      type: 'list',
-      handoff: this.handoff,
-      windows: this.#windows.map((w) => w.name),
-      status,
-    });
+    } finally {
+      this.#listing = false;
+      if (!this.#closed) this.window.show();
+    }
+  }
+  async #stop() {
+    clearTimeout(this.#timer);
+    this.#interrupt();
+    this.#channel?.close();
+    this.#channel = undefined;
+    this.#previous = undefined;
+    this.#basis = undefined;
+    this.#allowed = [];
+    this.#selected = 0;
+    this.#calls = 0;
+    await this.#executor.release();
+    this.#grant = undefined;
+  }
+  #program(text: string, grant: LiveGrant, spoken = false) {
+    const steps = localProgram(text, this.#previous) ?? [];
+    if (!steps.length && (!grant.providerId || spoken)) {
+      this.send({ type: 'state', state: 'localUnsupported' });
+      return;
+    }
+    if (grant.mode === 'guide' && steps.some((step) => !['mark', 'wait'].includes(step.action))) {
+      this.send({ type: 'state', state: 'needsControl' });
+      return;
+    }
+    return steps;
   }
   async #start(msg: Extract<LivePanelMessage, { type: 'start' }>) {
     if (
       !this.#client ||
+      this.#listing ||
       this.#grant ||
       !Array.isArray(msg.windows) ||
       msg.windows.length < 1 ||
-      msg.windows.length > 4
+      msg.windows.length > 4 ||
+      new Set(msg.windows).size !== msg.windows.length
     )
       throw Error();
     const grant = LiveOpenSchema.parse(msg.grant);
+    if (
+      msg.text === undefined
+        ? !grant.audio
+        : typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 2000
+    )
+      throw Error();
+    const text = msg.text?.trim();
+    const steps = text ? this.#program(text, grant) : [];
+    if (!steps) return;
     this.#grant = grant;
-    for (const index of msg.windows) {
-      const w = this.#windows[index];
-      if (!w || !Number.isInteger(index)) throw Error();
+    for (const id of msg.windows) {
+      const w = this.#windows.find((item) => item.windowId === id);
+      if (!w) throw Error();
       if (w.tab) {
         if (grant.providerId || grant.audio || grant.mode !== 'operate') throw Error();
         this.#allowed.push(w);
@@ -240,8 +323,9 @@ export class ComputerPanel {
       return;
     }
     this.#channel = stream;
-    this.window.setSize(this.window.getSize()[0] ?? 510, 172);
+    this.#timer = setTimeout(() => this.close(), 120000);
     this.send({ type: 'state', state: 'ready' });
+    if (text) await this.#text(text, false, steps);
   }
   #target() {
     const target = this.#allowed[this.#selected];
@@ -350,19 +434,17 @@ export class ComputerPanel {
     if (event.type === 'caption') return this.#text(event.text, true);
     if (event.type === 'proposal') await this.#execute(event.step, false, event.id);
   }
-  async #text(text: string, spoken = false) {
+  async #text(text: string, spoken = false, prepared?: LiveStep[]) {
     if (!this.#channel || !this.#grant || text.length > 2000) throw Error();
     if (/^(停|停止|取消|stop|cancel)[。.!！]?$/i.test(text)) return this.close();
     if (/^(暂停|pause|清除标记|clear marks)$/i.test(text)) return this.pause();
     this.#interrupt();
     const epoch = this.#epoch;
-    this.#sequence = localProgram(text, this.#previous) ?? [];
+    const steps = prepared ?? this.#program(text, this.#grant, spoken);
+    if (!steps) return;
+    this.#sequence = steps;
     const step = this.#sequence.shift();
     this.#previous = step;
-    if (!step && (!this.#grant.providerId || spoken)) {
-      this.send({ type: 'state', state: 'rejected' });
-      return;
-    }
     this.send({ type: 'state', state: 'waiting' });
     const token = await this.#executor.begin(this.#target(), this.#grant).catch((error) => {
       if (epoch === this.#epoch) throw error;
@@ -388,7 +470,27 @@ export class ComputerPanel {
   }
   async handle(msg: LivePanelMessage) {
     if (this.#closed) return;
-    if (msg.type === 'stop') return this.close();
+    if (msg.type === 'close') return this.close();
+    if (msg.type === 'resize') {
+      if (Number.isInteger(msg.height) && msg.height >= 48 && msg.height <= 440) {
+        this.window.setContentSize(this.window.getContentBounds().width, msg.height);
+        if (this.#pending) {
+          const pending = this.#pending;
+          await this.#executor.park(this.window.getBounds()).catch(() => {
+            if (this.#pending === pending) pending.resolve(false);
+          });
+        }
+      }
+      return;
+    }
+    if (msg.type === 'stop') {
+      if (!this.#channel) return this.close();
+      const previous = this.#target();
+      await this.#stop();
+      if (!this.#closed)
+        await this.#list(previous).catch(() => this.send({ type: 'state', state: 'unavailable' }));
+      return;
+    }
     if (msg.type === 'mute') {
       if (this.#speech) this.pause();
       return;
@@ -436,6 +538,9 @@ export class ComputerPanel {
       if (!this.#gesture || performance.now() - this.#gesture > 1500) throw Error();
       this.#gesture = 0;
       switch (msg.type) {
+        case 'permission':
+          if (!this.#grant) await this.requestPermission(msg.kind);
+          return;
         case 'handoff':
           if (
             this.handoff &&
@@ -463,7 +568,7 @@ export class ComputerPanel {
     } catch {
       if (!this.#closed) {
         if (!this.#channel) {
-          this.#executor.close();
+          if (this.#grant) await this.#stop();
           this.send({ type: 'state', state: 'unavailable' });
         } else {
           this.#interrupt();

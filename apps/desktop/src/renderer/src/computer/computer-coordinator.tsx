@@ -4,13 +4,14 @@
 
 import { COMPUTER_COMMANDS, type ComputerRequest } from '@wevir/protocol';
 import { useEffect, useRef, useState } from 'react';
-import { useHostSettings } from '@/data/host-settings';
 import { useWorkbenchData } from '@/data/workbench-data';
 import { useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
+import { formatShortcut, useKeybindings } from '@/lib/shortcuts';
 import { platformApi } from '@/platform/platform';
 import type { ComputerAccessPreparation, ComputerAnswer } from '../../../shared/desktop-api';
 import { AccessDialog } from './access-dialog';
+import { liveKey, liveRegistration, liveShortcut } from './live-shortcut';
 
 interface PendingAccess {
   preparation: ComputerAccessPreparation;
@@ -20,16 +21,22 @@ interface PendingAccess {
 const ACTIVE_STATES = new Set(['running', 'awaiting_approval']);
 
 export function ComputerCoordinator() {
-  const { client } = useHostConnection();
-  const { settings } = useHostSettings();
+  const { client, view } = useHostConnection();
+  const shortcut = liveShortcut.use();
+  const conflict = Object.values(useKeybindings()).some((key) => formatShortcut(key) === liveKey);
+  const enabled = view.status === 'connected' && view.hello.features.computer_live && shortcut;
   useEffect(() => {
-    if (
-      client?.supports('computer_live') &&
-      localStorage.getItem('wevir.live.shortcut') === 'true'
-    ) {
-      void platformApi()?.computer.liveShortcut?.(settings.computerUse === true);
-    }
-  }, [client, settings.computerUse]);
+    const register = platformApi()?.computer.liveShortcut;
+    if (!register) return;
+    let current = true;
+    const apply = (ok: boolean) => {
+      if (current) liveRegistration.set(!enabled ? 'off' : ok && !conflict ? 'active' : 'conflict');
+    };
+    void register(!!enabled && !conflict).then(apply, () => apply(false));
+    return () => {
+      current = false;
+    };
+  }, [enabled, conflict]);
   const data = useWorkbenchData();
   const [queue, setQueue] = useState<PendingAccess[]>([]);
   const previousActive = useRef(new Set<string>());

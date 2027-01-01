@@ -1901,10 +1901,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           () => speechInstaller.installed(),
         )
       : undefined;
+    // 浮条由本机用户主动唤起，computerUse 只控制会话的 computer_* 工具。
     const computerLive =
       process.platform === 'darwin' || process.platform === 'win32'
         ? new ComputerLive({
-            enabled: () => settings.get().computerUse === true,
             records: () => storage?.providers.list() ?? [],
             secret: (ref) => secrets.get(ref),
             speech: async () =>
@@ -1912,9 +1912,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             privacy: privacySource,
           })
         : undefined;
-    settings.watch((current) => {
-      if (!current.computerUse) computerLive?.stop();
-    });
     const speech = new SpeechService({
       installer: speechInstaller,
       ...(localSpeech && { local: localSpeech }),

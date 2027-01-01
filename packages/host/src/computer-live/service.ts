@@ -20,7 +20,6 @@ import { plan, profiles, type Suggestion } from './providers.js';
 
 type Grant = MethodParams<'computerLive.open'>;
 interface Options {
-  enabled: () => boolean;
   records: () => ProviderProfileRecord[];
   secret: (ref: string) => Promise<string | undefined>;
   speech: () => Promise<Pick<LocalTranscriber, 'transcribe'> | undefined>;
@@ -47,16 +46,14 @@ export class ComputerLive {
   #run: Run | undefined;
   constructor(readonly options: Options) {}
   async status(): Promise<MethodResult<'computerLive.status'>> {
-    const enabled = this.options.enabled();
     return {
-      enabled,
-      providers: enabled ? profiles(this.options.records()).map((p) => p.provider) : [],
-      localSpeech: enabled && !!(await this.options.speech()),
+      enabled: true,
+      providers: profiles(this.options.records()).map((p) => p.provider),
+      localSpeech: !!(await this.options.speech()),
     };
   }
   open(owner: string, grant: Grant): MethodResult<'computerLive.open'> {
     if (
-      !this.options.enabled() ||
       this.#run ||
       (grant.providerId &&
         !profiles(this.options.records()).some((p) => p.provider.id === grant.providerId)) ||
@@ -108,8 +105,7 @@ export class ComputerLive {
           !run ||
           this.#run !== run ||
           run.socket ||
-          performance.now() >= run.expires ||
-          !this.options.enabled()
+          performance.now() >= run.expires
         )
           return ws.terminate();
         const auth = LiveTicketSchema.parse(JSON.parse(raw.toString()));
@@ -180,7 +176,7 @@ export class ComputerLive {
         [key],
       );
       signal.throwIfAborted();
-      if (!this.options.enabled() || mask?.values.size || text.includes(key)) throw Error();
+      if (mask?.values.size || text.includes(key)) throw Error();
       calls++;
       const suggestion = await plan({
         provider: item.provider,
@@ -202,7 +198,7 @@ export class ComputerLive {
     };
     ws.on('message', (raw, binary) => {
       try {
-        if (this.#run !== run || !this.options.enabled() || !Buffer.isBuffer(raw)) throw Error();
+        if (this.#run !== run || !Buffer.isBuffer(raw)) throw Error();
         if (binary) {
           if (
             busy ||

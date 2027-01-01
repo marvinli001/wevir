@@ -17,6 +17,7 @@ import {
   ListChecks,
   type LucideIcon,
   MessagesSquare,
+  MonitorPlay,
   Pencil,
   Redo2,
   Scale,
@@ -30,6 +31,8 @@ import { useNavigate } from 'react-router';
 import { openChanges } from '@/changes/changes-store';
 import { GoalIcon } from '@/components/command-icons';
 import { ProviderLogo } from '@/components/provider-logo';
+import { liveKey, liveRegistration } from '@/computer/live-shortcut';
+import { reportActionFailure } from '@/data/action-notices';
 import { isPickable, pickerOrder, sourceOf, sourceTitle } from '@/data/sources';
 import { useAccounts } from '@/data/workbench-data';
 import { openFiles } from '@/files/files-store';
@@ -310,6 +313,34 @@ function goalCommand(): ComposerCommand {
   return { name: 'goal', label: t('command.goal'), icon: GoalIcon, insert: '/goal ', plus: true };
 }
 
+function useLiveCommand(sessionId?: SessionId) {
+  const { view } = useHostConnection();
+  const available = view.status === 'connected' && view.hello.features.computer_live;
+  const registration = liveRegistration.use();
+  return useMemo<ComposerCommand | undefined>(() => {
+    const open = window.wevir?.computer.liveOpen;
+    if (!available || !open) return;
+    return {
+      name: 'live',
+      label: t('live.title'),
+      icon: MonitorPlay,
+      plus: true,
+      ...(registration === 'active' && { detail: liveKey }),
+      async run() {
+        try {
+          const result = await open(!!sessionId);
+          if (sessionId && result) {
+            const { insertQuote } = await import('./composer.js');
+            insertQuote(sessionId, result);
+          }
+        } catch {
+          reportActionFailure(t('live.unavailable'));
+        }
+      },
+    };
+  }, [available, registration, sessionId]);
+}
+
 /** 已有会话的命令。 */
 export function useSessionCommands(options: SessionCommandOptions): ComposerCommand[] {
   const navigate = useNavigate();
@@ -341,19 +372,10 @@ export function useSessionCommands(options: SessionCommandOptions): ComposerComm
     plan,
   } = options;
   const policyWrite = useCan('policy.write');
-  const live = useHostConnection().client?.supports('computer_live');
+  const live = useLiveCommand(sessionId);
   return useMemo(() => {
     const commands: ComposerCommand[] = [];
-    if (live && window.wevir?.computer.liveOpen)
-      commands.push(
-        simple('live', t('live.title'), ScanSearch, async () => {
-          const result = await window.wevir?.computer.liveOpen?.(true);
-          if (result) {
-            const { insertQuote } = await import('./composer.js');
-            insertQuote(sessionId, result);
-          }
-        }),
-      );
+    if (live) commands.push(live);
     if (plan) commands.push(...planCommands(plan));
     if (canConfigure) {
       commands.push(modelCommand(providers, model, true, accounts, onModelChange, switchable));
@@ -476,13 +498,10 @@ export function useDraftCommands(options: DraftCommandOptions): ComposerCommand[
     plan,
   } = options;
   const policyWrite = useCan('policy.write');
-  const live = useHostConnection().client?.supports('computer_live');
+  const live = useLiveCommand();
   return useMemo(() => {
     const commands: ComposerCommand[] = [];
-    if (live && window.wevir?.computer.liveOpen)
-      commands.push(
-        simple('live', t('live.title'), ScanSearch, () => void window.wevir?.computer.liveOpen?.()),
-      );
+    if (live) commands.push(live);
     if (plan) commands.push(...planCommands(plan));
     if (providers && model) {
       commands.push(modelCommand(providers, model, false, accounts, onModelChange));

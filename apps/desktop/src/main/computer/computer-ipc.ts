@@ -35,6 +35,13 @@ const SETTINGS_PANES = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
 } as const;
 
+async function requestPermission(service: import('./service.js').ComputerService, kind: unknown) {
+  if (kind !== 'screen_recording' && kind !== 'accessibility') throw new Error('invalid kind');
+  const status = await service.requestPermission(kind);
+  if (status.supported && !status.windows) await shell.openExternal(SETTINGS_PANES[kind]);
+  return status;
+}
+
 function sessionId(value: unknown): string {
   if (typeof value !== 'string' || !SESSION_ID.test(value)) throw new Error('invalid session id');
   return value;
@@ -101,7 +108,7 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
   const launch = async (owner: BrowserWindow, handoff = false) => {
     if (disposed || opening || !supported) return;
     if (panel) {
-      panel.window.showInactive();
+      panel.window.show();
       return;
     }
     opening = true;
@@ -111,9 +118,7 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
         getResources(),
         options.endpoint(),
       ]);
-      const status = await runtime.service.status();
-      if (owner.isDestroyed() || disposed || !status.supported || status.desktopActive === false)
-        return;
+      if (owner.isDestroyed() || disposed) return;
       let finish!: (value: string | undefined) => void;
       const result = new Promise<string | undefined>((resolve) => {
         finish = resolve;
@@ -125,6 +130,7 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
         options.rendererUrl,
         options.preload,
         options.liveTab,
+        (kind) => requestPermission(runtime.service, kind),
         handoff,
         (summary) => {
           finish(summary);
@@ -154,6 +160,7 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
     }
     if (!registered)
       registered = globalShortcut.register(key, () => {
+        if (panel) return stop();
         const owner = options.getWindow();
         if (owner) void launch(owner).catch(stop);
       });
@@ -228,12 +235,9 @@ export function registerComputerIpc(options: ComputerIpcOptions): {
     return _runtime.service.grant(accessId, strings(bundleIds, 10, 300));
   });
   handle(IPC_CHANNELS.computerStatus, (_runtime) => _runtime.service.status());
-  handle(IPC_CHANNELS.computerRequestPermission, async (_runtime, kind) => {
-    if (kind !== 'screen_recording' && kind !== 'accessibility') throw new Error('invalid kind');
-    const status = await _runtime.service.requestPermission(kind);
-    if (status.supported) await shell.openExternal(SETTINGS_PANES[kind]);
-    return status;
-  });
+  handle(IPC_CHANNELS.computerRequestPermission, (runtime, kind) =>
+    requestPermission(runtime.service, kind),
+  );
   handle(IPC_CHANNELS.computerSetActiveSessions, (_runtime, ids) => {
     _runtime.service.setActiveSessions(strings(ids, 1000, 80));
   });

@@ -65,7 +65,6 @@ it('only grants local host managers a stream and rejects old or cross-owner tick
   }
   const transcribe = vi.fn(async () => 'stop');
   const service = new ComputerLive({
-    enabled: () => true,
     records: () => [],
     secret: async () => undefined,
     speech: async () => ({ transcribe }),

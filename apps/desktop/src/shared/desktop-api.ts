@@ -358,17 +358,21 @@ export type ComputerAnswer = ComputerResponse extends infer R
   : never;
 
 export type LivePanelMessage =
-  | { type: 'list' | 'stop' | 'mute' | 'pause' | 'speech' | 'endSpeech' }
-  | { type: 'start'; windows: number[]; grant: MethodParams<'computerLive.open'> }
+  | { type: 'list' | 'close' | 'stop' | 'mute' | 'pause' | 'speech' | 'endSpeech' }
+  | { type: 'resize'; height: number }
+  | { type: 'permission'; kind: 'screen_recording' | 'accessibility' }
+  | { type: 'start'; windows: number[]; grant: MethodParams<'computerLive.open'>; text?: string }
   | { type: 'handoff'; text: string }
   | { type: 'text'; text: string }
   | { type: 'select'; index: number }
   | { type: 'audio'; pcm: Uint8Array }
   | { type: 'approve'; id: string; yes: boolean };
 export type LivePanelEvent =
+  | { type: 'permissions'; status: ComputerStatus }
   | {
       type: 'list';
-      windows: string[];
+      windows: { name: string; windowId: number; readOnly: boolean; tab: boolean }[];
+      suggested?: number;
       handoff: boolean;
       status: MethodResult<'computerLive.status'>;
     }
@@ -385,6 +389,8 @@ export type LivePanelEvent =
         | 'paused'
         | 'error'
         | 'unavailable'
+        | 'localUnsupported'
+        | 'needsControl'
         | 'rejected';
       answer?: string;
     }

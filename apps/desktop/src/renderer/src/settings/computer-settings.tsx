@@ -6,6 +6,7 @@ import { hostSupports } from '@wevir/client-sdk';
 import { useCallback, useEffect, useState } from 'react';
 import { Switch } from '@/components/switch';
 import { Button } from '@/components/ui/button';
+import { liveKey, liveRegistration, liveShortcut } from '@/computer/live-shortcut';
 import { useHostSettings } from '@/data/host-settings';
 import { describe, useHostConnection } from '@/host/host-connection';
 import { t } from '@/i18n';
@@ -27,9 +28,8 @@ export function ComputerSettings() {
     (hostSupports(view.hello.features, 'computer_use') ||
       hostSupports(view.hello.features, 'computer_live'));
   const [status, setStatus] = useState<ComputerStatus>();
-  const [shortcut, setShortcut] = useState(
-    () => localStorage.getItem('wevir.live.shortcut') === 'true',
-  );
+  const shortcut = liveShortcut.use();
+  const registration = liveRegistration.use();
   const [notice, setNotice] = useState<Notice>();
 
   const read = useCallback(() => {
@@ -56,7 +56,6 @@ export function ComputerSettings() {
     );
   }
 
-  const liveKey = status?.windows ? 'Ctrl Alt Shift L' : '⌘ ⌥ ⇧ L';
   const save = async (computerUse: boolean) => {
     setNotice(undefined);
     try {
@@ -108,55 +107,36 @@ export function ComputerSettings() {
       <SettingsSection>
         <NoticeBanner notice={notice} className="mb-3" />
         <div className={LIST_CARD}>
-          <SettingsRow
-            title={t('settings.computerUse.enabled')}
-            data-setting="computer-use"
-            control={
-              <Switch
-                label={t('settings.computerUse.enabled')}
-                checked={settings.computerUse === true}
-                onChange={(checked) => void save(checked)}
-              />
-            }
-          />
-          {settings.computerUse &&
-            status?.supported &&
-            view.status === 'connected' &&
-            hostSupports(view.hello.features, 'computer_live') && (
-              <>
-                <SettingsRow
-                  title={t('live.title')}
-                  control={
-                    <Button
-                      size="sm"
-                      disabled={!status.screenRecording || !status.accessibility}
-                      onClick={() => void platformApi().computer.liveOpen?.()}
-                    >
-                      {t('live.start')}
-                    </Button>
-                  }
+          {!status?.windows && hostSupports(view.hello.features, 'computer_use') && (
+            <SettingsRow
+              title={t('settings.computerUse.enabled')}
+              data-setting="computer-use"
+              control={
+                <Switch
+                  label={t('settings.computerUse.enabled')}
+                  checked={settings.computerUse === true}
+                  onChange={(checked) => void save(checked)}
                 />
-                <SettingsRow
-                  title={liveKey}
-                  control={
-                    <Switch
-                      label={liveKey}
-                      checked={shortcut}
-                      onChange={async (enabled) => {
-                        const ok = await platformApi().computer.liveShortcut?.(enabled);
-                        if (!ok) {
-                          setNotice({ tone: 'error', text: t('live.conflict') });
-                          return;
-                        }
-                        localStorage.setItem('wevir.live.shortcut', String(enabled));
-                        setShortcut(enabled);
-                      }}
-                    />
-                  }
-                />
-              </>
-            )}
+              }
+            />
+          )}
+          {status?.supported && hostSupports(view.hello.features, 'computer_live') && (
+            <SettingsRow
+              title={
+                <>
+                  {t('live.shortcut')}{' '}
+                  <kbd className="ml-2 font-sans text-muted-foreground">{liveKey}</kbd>
+                </>
+              }
+              control={
+                <Switch label={t('live.shortcut')} checked={shortcut} onChange={liveShortcut.set} />
+              }
+            />
+          )}
         </div>
+        {registration === 'conflict' && (
+          <NoticeBanner className="mt-3" notice={{ tone: 'error', text: t('live.conflict') }} />
+        )}
       </SettingsSection>
       {!status?.windows && (
         <SettingsSection title={t('settings.computerUse.permissions')}>
