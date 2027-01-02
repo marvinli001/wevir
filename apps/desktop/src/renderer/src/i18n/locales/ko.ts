@@ -963,7 +963,6 @@ export const messages: Messages = {
   'session.marker.idle': '대기 중',
   'session.marker.goal': '목표',
   'session.marker.unread': '읽지 않음',
-  'session.marker.review': '검토 대기',
   'session.settle': '세션 정리',
   'session.settleMany': '일괄 정리',
   'session.restoreActive': '활성 목록으로 복원',

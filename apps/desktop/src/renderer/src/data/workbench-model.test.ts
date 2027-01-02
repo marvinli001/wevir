@@ -277,7 +277,7 @@ describe('recentWorkspaces', () => {
 });
 
 describe('session-review', () => {
-  it('旧已读留在活跃，旧未读和新结果不会因阅读、重连或时间流逝而离开待处理', () => {
+  it('正常完成的会话无论已读或未读都归入活跃，手动收起后有新回复再回到活跃', () => {
     const read = session('ses_read', 'ws_a', { activitySeq: 5, lastSeq: 8 });
     const result = session('ses_result', 'ws_a', { activitySeq: 7, lastSeq: 8 });
     markSeen(read);
@@ -285,20 +285,20 @@ describe('session-review', () => {
     initializeReviews([read, result]);
     const status = (s: Session) => taskStatus(s, sessionReviews.get());
     expect(status(read)).toBe('active');
-    expect(status(result)).toBe('needsYou');
+    expect(status(result)).toBe('active');
     markSeen(result);
     initializeReviews([result]);
-    expect(status(result)).toBe('needsYou');
+    expect(status(result)).toBe('active');
     const next = { ...read, lastSeq: 15, activitySeq: 14 };
     markSeen(next);
-    expect(status(next)).toBe('needsYou');
+    expect(status(next)).toBe('active');
     reviewSessions([result, next], true);
     expect(status({ ...result, lastSeq: 40 })).toBe('settled');
     expect(status({ ...result, state: 'running' })).toBe('running');
-    expect(status({ ...result, lastSeq: 50, activitySeq: 49 })).toBe('needsYou');
+    expect(status({ ...result, lastSeq: 50, activitySeq: 49 })).toBe('active');
     reviewSessions([next], false);
     expect(status(next)).toBe('active');
-    expect(status(session('ses_new', 'ws_a', { lastSeq: 6 }))).toBe('needsYou');
+    expect(status(session('ses_new', 'ws_a', { lastSeq: 6 }))).toBe('active');
   });
 
   it('运行、等审批、等回答和待决定不能收起', () => {

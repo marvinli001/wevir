@@ -973,7 +973,6 @@ export const zhCN = {
   'session.marker.idle': '空闲',
   'session.marker.goal': '目标',
   'session.marker.unread': '未读',
-  'session.marker.review': '待验收',
   'session.settle': '收起会话',
   'session.settleMany': '批量收起',
   'session.restoreActive': '恢复到活跃',

@@ -1,3 +1,4 @@
+import { sessionActivitySeq } from '@wevir/client-sdk';
 import type { Session } from '@wevir/protocol';
 import type { Reviews } from '@/data/session-review';
 import { type SessionThread, threadSessions } from '@/data/session-threads';
@@ -71,14 +72,11 @@ export function sidebarModel(workspaces: readonly WorkspaceEntry[], options: Opt
           return false;
         }
         if (session.id === activeId) current = session;
-        if (
-          status === 'needsYou' &&
-          canSettle(session) &&
-          session.state === 'idle' &&
-          !session.lastError &&
-          !session.readOnly
-        )
-          reviewable.push({ session, workspace });
+        if (status === 'active' && canSettle(session)) {
+          const seq = sessionActivitySeq(session);
+          if (seq > 1 && reviews?.[session.id]?.seq !== seq)
+            reviewable.push({ session, workspace });
+        }
         if (!options.pinned.includes(session.id)) return true;
         pinned.set(session.id, { session, workspace });
         return false;

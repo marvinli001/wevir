@@ -45,7 +45,7 @@ import { isUnread, useSeenSessions } from '@/data/seen-sessions';
 import { useLeaving, useSessionActions } from '@/data/session-actions';
 import { reviewSessions, sessionReviews } from '@/data/session-review';
 import { sourceOf } from '@/data/sources';
-import { useSessionActivity, useWorkbenchProviders } from '@/data/workbench-data';
+import { useWorkbenchProviders } from '@/data/workbench-data';
 import {
   canSettle,
   type SessionMarker,
@@ -817,17 +817,6 @@ function sameRow(a: SessionRowProps, b: SessionRowProps): boolean {
   );
 }
 
-function SessionActivityLine({ session }: { session: Session }) {
-  const activity = useSessionActivity(session.id);
-  return (
-    <span className="min-w-0 truncate">
-      {session.state === 'cancelling'
-        ? t('work.stopping')
-        : (activity?.label ?? t('session.marker.running'))}
-    </span>
-  );
-}
-
 const SessionRow = memo(function SessionRow({
   workspaceId,
   session,
@@ -839,8 +828,7 @@ const SessionRow = memo(function SessionRow({
   // 行按内容比较（sameRow）：关掉这个会话的下一步卡片时自己订阅着重渲染，“等决定”的点跟着消失。
   useWrapUpDismissed(session.wrapUp?.turnId);
   const { sessionId } = useParams();
-  const status = taskStatus(session, sessionReviews.use());
-  const settled = status === 'settled';
+  const settled = taskStatus(session, sessionReviews.use()) === 'settled';
   const showAction = !settled && canSettle(session);
   const active = session.id === sessionId;
   const activeAction = showAction && active;
@@ -849,8 +837,7 @@ const SessionRow = memo(function SessionRow({
     if (active) link.current?.scrollIntoView({ block: 'nearest' });
   }, [active]);
   const marker = sessionMarker(session);
-  const markerInfo = marker && { tone: MARKERS[marker].tone, label: t(MARKERS[marker].label) };
-  const review = status === 'needsYou' && marker === undefined;
+  const markerInfo = marker && MARKERS[marker];
   const working = marker === 'running';
   const goal = session.goal?.status === 'active';
   const provider = useWorkbenchProviders()?.find((item) => item.id === session.providerId);
@@ -860,7 +847,6 @@ const SessionRow = memo(function SessionRow({
     : session.engine.kind === 'codex'
       ? t('source.codex')
       : session.engine.kind;
-  const label = review ? t('session.marker.review') : markerInfo?.label;
   const hover = useHover(session);
   const settledUnread = unread && !working;
   const actions = useSessionActions(session);
@@ -910,7 +896,7 @@ const SessionRow = memo(function SessionRow({
               {markerInfo ? (
                 <StatusDot
                   tone={markerInfo.tone}
-                  {...(working && session.activeTurn && { label: markerInfo.label })}
+                  label={session.state === 'cancelling' ? t('work.stopping') : t(markerInfo.label)}
                 />
               ) : settledUnread ? (
                 <StatusDot tone="accent" label={t('session.marker.unread')} className="size-1.5" />
@@ -946,25 +932,12 @@ const SessionRow = memo(function SessionRow({
                 {session.channel !== undefined && (
                   <ThreadAssistantMark channelId={session.channel.channelId} />
                 )}
-                {goal && working && (
-                  <span data-goal className="shrink-0 text-xs text-muted-foreground">
-                    {t('session.marker.goal')}
-                  </span>
-                )}
-                {working && session.activeTurn ? (
+                {working && session.activeTurn && (
                   <RunClock
                     since={session.activeTurn.startedAt}
                     className="shrink-0 text-xs text-muted-foreground"
                   />
-                ) : label ? (
-                  <span className="max-w-[48%] shrink-0 truncate text-xs font-medium text-foreground">
-                    {label}
-                  </span>
-                ) : goal ? (
-                  <span data-goal className="shrink-0 text-xs">
-                    {t('session.marker.goal')}
-                  </span>
-                ) : null}
+                )}
               </span>
               <span className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground">
                 {project && (
@@ -973,20 +946,7 @@ const SessionRow = memo(function SessionRow({
                     <span aria-hidden>·</span>
                   </>
                 )}
-                <span
-                  className={cn(
-                    'shrink-0 truncate',
-                    working && project ? 'max-w-[32%]' : 'max-w-[46%]',
-                  )}
-                >
-                  {engine}
-                </span>
-                {working && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <SessionActivityLine session={session} />
-                  </>
-                )}
+                <span className="truncate">{engine}</span>
                 {session.openedBy?.role !== undefined && (
                   <RoleLabel
                     role={session.openedBy.role}

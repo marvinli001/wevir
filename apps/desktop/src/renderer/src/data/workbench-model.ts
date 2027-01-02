@@ -203,11 +203,9 @@ export function taskStatus(session: Session, reviews: Reviews | null): TaskStatu
     return 'needsYou';
   if (marker === 'running' || session.activeTurn) return 'running';
   if (session.goal?.status === 'active') return marker === 'error' ? 'needsYou' : 'running';
-  const seq = sessionActivitySeq(session);
   const review = reviews?.[session.id];
-  if (review?.seq === seq && review.settled) return 'settled';
-  if (marker === 'error') return 'needsYou';
-  return seq > 1 && review?.seq !== seq ? 'needsYou' : 'active';
+  if (review?.settled && review.seq === sessionActivitySeq(session)) return 'settled';
+  return marker === 'error' ? 'needsYou' : 'active';
 }
 
 export function canSettle(session: Session): boolean {

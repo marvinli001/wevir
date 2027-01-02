@@ -986,7 +986,6 @@ export const messages: Messages = {
   'session.marker.idle': 'Inactiva',
   'session.marker.goal': 'Objetivo',
   'session.marker.unread': 'No leído',
-  'session.marker.review': 'Pendiente de revisión',
   'session.settle': 'Apartar sesión',
   'session.settleMany': 'Apartar sesiones',
   'session.restoreActive': 'Volver a activar',

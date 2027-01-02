@@ -55,7 +55,7 @@ describe('侧栏可见顺序', () => {
     collapsed: false,
   };
 
-  it('同组线程在各状态内分别列出，置顶和已收起仍各占一行，折叠不影响待验收清单', () => {
+  it('同组线程按状态列出，置顶和已收起仍各占一行，折叠不影响批量收起', () => {
     const a = session('ses_a');
     const b = session('ses_b', { state: 'running' });
     const c = session('ses_c', { lastSeq: 3 });
@@ -68,7 +68,8 @@ describe('侧栏可见顺序', () => {
       group,
       list: { id: 'running:release' },
     });
-    expect(model.visible).toEqual([c, b, other, a]);
+    expect(model.groups?.needsYou.items).toEqual([]);
+    expect(model.visible).toEqual([b, other, c, a]);
     const collapsed = { ...prefs, threadGroups: [{ ...group, collapsed: true }] };
     const folded = sidebarModel(data, collapsed);
     expect(folded.visible).toEqual([other]);
@@ -150,10 +151,13 @@ describe('侧栏可见顺序', () => {
     expect(model.projects[1]?.list.items[0]?.workspace).toBeUndefined();
   });
 
-  it('状态分组先置顶、再排线程，待验收子会话可见，验收按原顺序跳过非待处理项并回绕', () => {
+  it('待审批子会话可见，收起跳转跳过已完成的置顶会话并回绕', () => {
     const pin = session('ses_pin', { lastSeq: 5 });
     const parent = session('ses_parent');
-    const child = session('ses_child', { openedBy: { sessionId: parent.id }, lastSeq: 3 });
+    const child = session('ses_child', {
+      openedBy: { sessionId: parent.id },
+      state: 'awaiting_approval',
+    });
     const ask = session('ses_ask', { state: 'running', awaitingInput: true });
     const run = session('ses_run', { state: 'running' });
     const active = session('ses_empty');
@@ -164,11 +168,11 @@ describe('侧栏可见顺序', () => {
     expect(model.visible).toEqual([pin, parent, child, ask, run, active]);
     expect(model.groups?.needsYou.items.map((row) => row.workspace?.id)).toEqual(['ws_a', 'ws_a']);
     expect(model.groups?.running.items[0]?.workspace?.id).toBe('ws_a');
-    const needsReview = (s: Session) => taskStatus(s, {}) === 'needsYou';
-    expect(adjacentSession(model.visible, pin.id, 1, needsReview)).toBe(child);
-    expect(adjacentSession(model.visible, ask.id, 1, needsReview)).toBe(pin);
-    expect(adjacentSession([ask, run], ask.id, 1, needsReview)).toBeUndefined();
-    expect(model.reviewable.map((row) => row.session)).toEqual([pin, child]);
+    const needsYou = (s: Session) => taskStatus(s, {}) === 'needsYou';
+    expect(adjacentSession(model.visible, pin.id, 1, needsYou)).toBe(child);
+    expect(adjacentSession(model.visible, ask.id, 1, needsYou)).toBe(child);
+    expect(adjacentSession([ask, run, pin], ask.id, 1, needsYou)).toBeUndefined();
+    expect(model.reviewable.map((row) => row.session)).toEqual([pin]);
   });
 
   it('项目顺序、置顶去重、分段、当前子会话和对话都与实际展开状态一致', () => {

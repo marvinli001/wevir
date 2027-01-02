@@ -967,7 +967,6 @@ export const messages: Messages = {
   'session.marker.idle': '待機中',
   'session.marker.goal': '目標',
   'session.marker.unread': '未読',
-  'session.marker.review': '確認待ち',
   'session.settle': 'セッションをしまう',
   'session.settleMany': 'まとめてしまう',
   'session.restoreActive': 'アクティブに戻す',

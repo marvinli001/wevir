@@ -959,7 +959,6 @@ export const messages: Messages = {
   'session.marker.idle': '閒置',
   'session.marker.goal': '目標',
   'session.marker.unread': '未讀',
-  'session.marker.review': '待驗收',
   'session.settle': '收合工作階段',
   'session.settleMany': '批次收合',
   'session.restoreActive': '恢復為活躍',

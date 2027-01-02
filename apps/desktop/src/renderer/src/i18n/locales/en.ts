@@ -975,7 +975,6 @@ export const messages: Messages = {
   'session.marker.idle': 'Idle',
   'session.marker.goal': 'Goal',
   'session.marker.unread': 'Unread',
-  'session.marker.review': 'Awaiting review',
   'session.settle': 'Set aside',
   'session.settleMany': 'Set aside sessions',
   'session.restoreActive': 'Move to active',

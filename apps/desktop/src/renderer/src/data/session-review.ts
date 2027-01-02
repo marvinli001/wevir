@@ -18,7 +18,7 @@ export const sessionReviews = createPersistedStore<Reviews | null>(
   },
 );
 
-// 只在升级时沿用已有的阅读位置。此后即使一直看着会话，阅读位置也不能替代验收。
+// 首次升级时跳过已读的历史会话，避免批量收起列表一次列出全部历史。
 export function initializeReviews(sessions: readonly Session[]): void {
   if (sessionReviews.get() !== null) return;
   const initial: Record<string, { seq: number; settled: boolean }> = {};
