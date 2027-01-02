@@ -74,7 +74,7 @@ export function ProjectScripts({
         className={
           project
             ? 'flex min-w-0 max-w-[45%] items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground'
-            : 'flex h-7 w-full items-center gap-2.5 rounded-md hover:bg-muted'
+            : '-mx-1.5 flex h-7 w-[calc(100%+0.75rem)] items-center gap-2.5 rounded-md px-1.5 outline-none transition-colors hover:bg-muted focus-visible:focus-ring'
         }
         aria-label={project ? `${project} · ${t('desk.scripts')}` : t('desk.scripts')}
         title={t('desk.scripts')}

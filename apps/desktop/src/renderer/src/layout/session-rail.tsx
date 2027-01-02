@@ -175,8 +175,9 @@ function RailCardView({
           </span>
         )}
       </button>
-      <Collapse open={open}>
-        <div className="pb-2 text-sm">{content.details}</div>
+      {/* 行按钮向两侧伸出，折叠层的裁剪边界要留出悬停底色和焦点环。 */}
+      <Collapse open={open} className="-mx-3">
+        <div className="px-3 pb-2 text-sm">{content.details}</div>
       </Collapse>
     </section>
   );
