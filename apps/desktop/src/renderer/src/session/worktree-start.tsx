@@ -155,45 +155,39 @@ export function StartProgress({ focus }: { focus(): void }) {
 }
 
 function LaunchList({ starts, focus }: { starts: SessionStarts; focus(): void }) {
-  const jobs = starts.jobs.use();
-  if (!jobs.length) return null;
+  const failures = starts.jobs
+    .use()
+    .flatMap(({ id, title, model, failure }) => (failure ? [{ id, title, model, failure }] : []));
+  if (!failures.length) return null;
   return (
     <div className="mb-1 max-h-[min(20vh,9rem)] overflow-y-auto px-2 text-xs">
-      {jobs.map(({ id, title, model, failure }) => (
+      {failures.map(({ id, title, model, failure }) => (
         <div key={id} className="flex items-center gap-2 py-1" data-start-model={model.modelId}>
           <span className="min-w-0 flex-1">
             <span className="block truncate" title={title}>
               {model.providerId} · {model.modelId} · {title}
             </span>
-            {failure && <ErrorNote>{failure.reason}</ErrorNote>}
+            <ErrorNote>{failure.reason}</ErrorNote>
           </span>
-          {failure ? (
-            <>
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => {
-                  focus();
-                  failure.retry();
-                }}
-              >
-                {t('files.retry')}
-              </Button>
-              <IconButton
-                label={t('common.close')}
-                onClick={() => {
-                  focus();
-                  failure.dismiss();
-                }}
-              >
-                <X />
-              </IconButton>
-            </>
-          ) : (
-            <span role="status" className="text-muted-foreground">
-              {t('terminal.starting')}
-            </span>
-          )}
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              focus();
+              failure.retry();
+            }}
+          >
+            {t('files.retry')}
+          </Button>
+          <IconButton
+            label={t('common.close')}
+            onClick={() => {
+              focus();
+              failure.dismiss();
+            }}
+          >
+            <X />
+          </IconButton>
         </div>
       ))}
     </div>
