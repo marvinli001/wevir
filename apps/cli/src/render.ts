@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import type {
   ApprovalId,
   ApprovalRequest,
@@ -250,6 +251,11 @@ export class EventRenderer {
             item.status === 'completed' ? '☑' : item.status === 'in_progress' ? '◐' : '☐';
           this.#sink.line(this.#s.dim(`  ${mark} ${item.content}`));
         }
+        return;
+      case 'ui.rendered':
+        this.#sink.line(
+          `${this.#s.cyan('▣')} ${this.#s.bold(stripVTControlCharacters(event.payload.title))}`,
+        );
         return;
       case 'plan.proposed':
         // 计划（0.36.0）：标题一行，Markdown 原样缩进两格。

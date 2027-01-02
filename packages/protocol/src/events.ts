@@ -131,6 +131,9 @@ export const EngineNoticeSchema = z.discriminatedUnion('kind', [
 ]);
 export type EngineNotice = z.infer<typeof EngineNoticeSchema>;
 
+export const UI_TITLE_MAX_LENGTH = 120;
+export const UI_HTML_MAX_LENGTH = 65_536;
+
 /** 每种事件的 payload。键就是事件的 `type`。 */
 export const EventPayloadSchemas = {
   'session.created': z.object({
@@ -592,6 +595,12 @@ export const EventPayloadSchemas = {
     target: UiShowTargetSchema,
     turnId: TurnIdSchema.optional(),
   }),
+  /** 交互页面只在隔离的预览框架里运行，不能当作消息正文插入。 */
+  'ui.rendered': z.object({
+    turnId: TurnIdSchema,
+    title: z.string().min(1).max(UI_TITLE_MAX_LENGTH),
+    html: z.string().min(1).max(UI_HTML_MAX_LENGTH),
+  }),
   /**
    * Agent 把做好的文件交给用户（0.40.0，`wevir_share_file`）：消息流里在当时的位置出现文件卡片，用户可以打开、另存为、在访达中
    * 显示。文件留在会话文件夹里，事件只记路径与交出时的大小。
@@ -780,6 +789,7 @@ export const PendingAddedEventSchema = eventSchema('pending.added');
 export const PendingUpdatedEventSchema = eventSchema('pending.updated');
 export const UserSteeredEventSchema = eventSchema('user.steered');
 export const UiShowEventSchema = eventSchema('ui.show');
+export const UiRenderedEventSchema = eventSchema('ui.rendered');
 export const FileSharedEventSchema = eventSchema('file.shared');
 export const ChapterMarkedEventSchema = eventSchema('chapter.marked');
 export const TurnWrapUpEventSchema = eventSchema('turn.wrap_up');
@@ -846,6 +856,7 @@ export const WevirEventSchema = z.discriminatedUnion('type', [
   PendingUpdatedEventSchema,
   UserSteeredEventSchema,
   UiShowEventSchema,
+  UiRenderedEventSchema,
   FileSharedEventSchema,
   ChapterMarkedEventSchema,
   TurnWrapUpEventSchema,

@@ -158,6 +158,14 @@ describe('父会话的消息流', () => {
     expect(visibleParts([mark, divider, failed, text], false)).toEqual([divider, failed, text]);
   });
 
+  it('交互卡片替代成功的工具调用，保留失败详情', () => {
+    const toolName = 'mcp__wevir_more__wevir_render_ui';
+    const render = tool('render', { toolName });
+    const failed = tool('failed', { toolName, status: 'failed' });
+    const card: ChatPart = { type: 'ui', key: 'ui:4', title: '趋势', html: '<canvas>' };
+    expect(visibleParts([render, card, failed], false)).toEqual([card, failed]);
+  });
+
   it('成功的回合收尾（0.128.0）藏起来，失败的照常显示', () => {
     const wrap = tool('call_wrap', {
       toolName: 'mcp__wevir__wevir_wrap_up',

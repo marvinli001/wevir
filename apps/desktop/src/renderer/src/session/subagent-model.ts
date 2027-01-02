@@ -119,14 +119,16 @@ export function formatRelativeTime(iso: string, now: number): string {
 // ── 父会话的消息流 ──────────────────────────────────────────────────
 
 /**
- * 标章节（0.82.0）与回合收尾（0.128.0）的工具调用：成功的不画，分隔线与回答下面的下一步卡片就是它们的结果（只有回顾的收尾
+ * 标章节、交互卡片与回合收尾的工具调用：成功的不画，分隔线与回答下面的下一步卡片就是它们的结果（只有回顾的收尾
  * 没有卡片，回顾给离开后摘要与提醒用）。
  */
 function isChapterCall(part: ChatPart): boolean {
   return (
     part.type === 'tool' &&
     part.status === 'completed' &&
-    (part.toolName.endsWith('wevir_mark_chapter') || part.toolName.endsWith('wevir_wrap_up'))
+    (part.toolName.endsWith('wevir_mark_chapter') ||
+      part.toolName.endsWith('wevir_render_ui') ||
+      part.toolName.endsWith('wevir_wrap_up'))
   );
 }
 

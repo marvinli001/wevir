@@ -26,6 +26,7 @@ import { EditContent } from './edit-content';
 import type { ModelChoice } from './model-picker';
 
 export interface MessageActions {
+  ui?: { busy: boolean; send(text: string): Promise<void> };
   authorizeDenied?: (reviewId: string) => Promise<void>;
   routing?: { enabled: boolean };
   retry?: {

@@ -1,0 +1,20 @@
+{
+  "protocolVersion": "0.209.0",
+  "methods": {},
+  "notifications": {},
+  "events": [
+    {
+      "type": "ui.rendered",
+      "sessionId": "ses_01JA2B3C4D5E6F7G8H9JKMNPQR",
+      "source": "host",
+      "seq": 3,
+      "ts": "2027-01-02T00:00:00.000Z",
+      "payload": {
+        "turnId": "trn_01JA2B3C4D5E6F7G8H9JKMNPQS",
+        "title": "曲线",
+        "html": "<canvas></canvas>"
+      }
+    }
+  ],
+  "errors": []
+}

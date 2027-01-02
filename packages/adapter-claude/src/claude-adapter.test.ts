@@ -2377,6 +2377,7 @@ describe('应用级工具（0.30.0）', () => {
       'mcp__wevir__wevir_task_update',
       'mcp__wevir__wevir_show',
       'mcp__wevir__wevir_share_file',
+      'mcp__wevir__wevir_render_ui',
       'mcp__wevir__wevir_image_generate',
       'mcp__wevir__wevir_notify',
       'mcp__wevir__wevir_mark_chapter',

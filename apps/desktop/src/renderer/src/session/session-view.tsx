@@ -696,6 +696,22 @@ export function SessionView({
       ? state?.turnId
       : undefined;
   const sendWrapUp = useCallback((message: string) => send(message), [send]);
+  // 页面只能提交用户确认过的原文，不解析输入框命令、粘贴标记，也不能改道审批。
+  const uiEnabled = messageActionsEnabled && client.can('session.write');
+  const uiBusy = sessionState !== 'idle' || redirect;
+  const sendUiMessage = useCallback(
+    async (text: string) => {
+      if (!uiEnabled || uiBusy) throw new Error(t('session.busy'));
+      await client.request('session.send', {
+        sessionId: session.id,
+        content: [{ type: 'text', text }],
+        clientMessageId: crypto.randomUUID(),
+        ...(planEnabled && { collaborationMode: plan.mode }),
+      });
+      transcriptRef.current?.jumpToLatest('auto');
+    },
+    [client, session.id, uiEnabled, uiBusy, planEnabled, plan.mode],
+  );
   const routingAvailable =
     view.status === 'connected' &&
     hostSupports(view.hello.features, 'usage_limit_routing') &&
@@ -720,6 +736,7 @@ export function SessionView({
   );
   const messageActions = useMemo<MessageActions>(
     () => ({
+      ...(uiEnabled && { ui: { busy: uiBusy, send: sendUiMessage } }),
       ...(canAuthorize && { authorizeDenied }),
       ...(routingAvailable && { routing: { enabled: routingEnabled } }),
       ...(branchEnabled && { branch: (turnId: TurnId) => void branchFrom(turnId) }),
@@ -759,6 +776,9 @@ export function SessionView({
       }),
     }),
     [
+      uiEnabled,
+      uiBusy,
+      sendUiMessage,
       canAuthorize,
       authorizeDenied,
       routingAvailable,

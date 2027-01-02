@@ -46,6 +46,8 @@ import {
   SECOND_OPINION_FOCUS_MAX_LENGTH,
   SECOND_OPINION_RUNNING_MAX,
   SHARED_FILES_MAX,
+  UI_HTML_MAX_LENGTH,
+  UI_TITLE_MAX_LENGTH,
   WRAP_UP_ACTIONS_MAX,
   WRAP_UP_ASK_MAX_LENGTH,
   WRAP_UP_LABEL_MAX_LENGTH,
@@ -214,7 +216,7 @@ Sessions you open or message cannot get broader permissions than yours. Messages
  * 搜什么。何时用哪个工具在常驻的 `wevir` 的说明里。
  */
 export const MORE_TOOLS_INSTRUCTIONS =
-  "More Wevir app tools, loaded on demand: the Wevir browser (browser_*), language-server code intelligence (lsp_*), background processes and dev-server previews, the project's environment check, session management (progress, interrupt, close, archive, second opinions, models, roles), automations, plugins and connectors, Wevir settings and themes, configuration (projects, environments, checks, approval rules, installs, session model), memory deletion, tuning, review findings, chapters, notifying the user's phone, the iOS Simulator and computer use. The wevir server's instructions say when to use each.";
+  "On demand: interactive HTML charts and widgets (wevir_render_ui), browser (browser_*), code intelligence (lsp_*), background processes and dev-server previews, the project's environment check, session management (progress, interrupt, close, archive, second opinions, models, roles), automations, plugins and connectors, Wevir settings and themes, configuration (projects, environments, checks, approval rules, installs, session model), memory deletion, tuning, review findings, chapters, notifying the user's phone, the iOS Simulator and computer use. See wevir instructions.";
 
 /**
  * 引擎令牌的调用方（app-mcp.ts 的 `engineSession`）：这个 Host 的引擎会话 ID → Wevir 会话（接力后是当前挂着的那个引擎会话；
@@ -400,6 +402,7 @@ export class AppTools {
       this.#archiveTool(),
       this.#showTool(),
       this.#shareTool(),
+      this.#renderUiTool(),
       this.#chapterTool(),
       this.#wrapUpTool(),
       this.#findingsTool(),
@@ -1939,6 +1942,46 @@ export class AppTools {
         const shared = [...files.values()];
         await this.#options.sessions.shareFiles(sessionId, shared);
         return jsonResult({ shared: shared.map(({ path, name, size }) => ({ path, name, size })) });
+      },
+    };
+  }
+
+  #renderUiTool(): AppTool {
+    return {
+      name: 'wevir_render_ui',
+      title: 'IntelligentUI · Interactive HTML',
+      description:
+        'Render an interactive visualization, chart, calculator or prototype inline in the desktop chat. ' +
+        'Use self-contained responsive HTML, inline CSS, SVG, canvas and JS. No network, imports, forms, storage or navigation. Height follows content up to 720px. ' +
+        'Theme variables: --background, --foreground, --card, --primary, --primary-foreground, --muted, --muted-foreground, --border, --link, --radius-control, --radius-card, --font-ui, --font-code. ' +
+        'On click, window.wevirUI.send(text) requests a user-confirmed follow-up (plain text, max 2000 characters). Use normal https links. ' +
+        `Title up to ${UI_TITLE_MAX_LENGTH} characters, HTML up to ${UI_HTML_MAX_LENGTH}. Include the key takeaway in your answer for text clients.`,
+      inputSchema: objectSchema(
+        {
+          title: { type: 'string', minLength: 1, maxLength: UI_TITLE_MAX_LENGTH },
+          html: { type: 'string', minLength: 1, maxLength: UI_HTML_MAX_LENGTH },
+        },
+        ['title', 'html'],
+      ),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      call: async (args, { sessionId }) => {
+        this.#callerRecord(sessionId);
+        const title = requiredString(args, 'title').trim().replace(/\s+/g, ' ');
+        const html = requiredString(args, 'html');
+        if (title.length > UI_TITLE_MAX_LENGTH || html.length > UI_HTML_MAX_LENGTH) {
+          throw new AppToolError(
+            `Limit title to ${UI_TITLE_MAX_LENGTH} and html to ${UI_HTML_MAX_LENGTH} UTF-16 code units.`,
+          );
+        }
+        if (!this.#options.sessions.renderUi(sessionId, title, html)) {
+          throw new AppToolError('wevir_render_ui works only while a turn is running.');
+        }
+        return jsonResult({ recorded: true });
       },
     };
   }

@@ -303,6 +303,7 @@ export type ChatPart =
    * Agent 交给用户的文件（0.40.0，`file.shared`）：在当时所在的位置（`key` 是 `f:<seq>`），`path` 相对会话的 `cwd`。
    */
   | { type: 'files'; key: string; files: readonly SharedFile[] }
+  | { type: 'ui'; key: string; title: string; html: string }
   /**
    * 章节的开始（0.82.0，`chapter.marked`）：在当时所在的位置（`key` 是 `h:<seq>`）。界面画一条带标题的分隔线；所有章节另见
    * `Transcript.chapters`。
@@ -1168,6 +1169,16 @@ export class TranscriptProjection {
       case 'insight.updated':
         this.#insights.set(event.payload.insight.id, event.payload.insight);
         return;
+      case 'ui.rendered': {
+        const { turnId, title, html } = event.payload;
+        this.#assistant(turnId, event.seq).parts.push({
+          type: 'ui',
+          key: `ui:${event.seq}`,
+          title,
+          html,
+        });
+        return;
+      }
       case 'file.shared':
         this.#target(event.payload.turnId, event.seq).parts.push({
           type: 'files',

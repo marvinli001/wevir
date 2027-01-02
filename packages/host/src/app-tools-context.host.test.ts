@@ -324,6 +324,7 @@ describe('应用级工具的会话上下文', () => {
     const more = await names('more');
     expect(core.length).toBeGreaterThan(5);
     expect(core.every((name) => CORE_TIER_TOOLS.includes(name))).toBe(true);
+    expect(more).toContain('wevir_render_ui');
     expect(more.some((name) => CORE_TIER_TOOLS.includes(name))).toBe(false);
     expect([...core, ...more].sort()).toEqual([...all].sort());
     // 不分层的列表（Claude、Antigravity）里常驻的工具带 alwaysLoad，别的不带；分层的列表都不带。
@@ -358,6 +359,7 @@ describe('应用级工具的会话上下文', () => {
     const init = (tier?: AppToolTier) =>
       h.mcp(session, 'initialize', { protocolVersion: '2025-06-18', capabilities: {} }, tier);
     expect((await init('more')).instructions).toBe(MORE_TOOLS_INSTRUCTIONS);
+    expect((await init('core')).instructions).not.toContain('wevir_render_ui');
     expect((await init('core')).instructions).toBe((await init()).instructions);
   });
 
@@ -381,6 +383,8 @@ describe('应用级工具的会话上下文', () => {
         content: Array<{ text: string }>;
         isError?: boolean;
       };
+    const ui = await call(APP_TOOLS_SEARCH, { query: 'interactive HTML chart' });
+    expect(ui.content[0]?.text).toContain('wevir_render_ui');
     const found = await call(APP_TOOLS_SEARCH, { query: 'providers models' });
     const lines = found.content[0]?.text.split('\n') ?? [];
     expect(lines[0]).toContain(APP_TOOLS_CALL_READONLY);

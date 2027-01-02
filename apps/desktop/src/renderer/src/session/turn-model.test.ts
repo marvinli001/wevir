@@ -882,6 +882,19 @@ describe('foldTurn', () => {
     expect(foldTurn(messages, false, false)).toMatchObject({ hasProcess: true, showHeader: true });
   });
 
+  it('交互卡片在过程折叠后仍留在回答前面', () => {
+    const s = session();
+    s.turn();
+    s.run(TURN, 'c1', { kind: 'shell', command: 'ls' });
+    s.add('ui.rendered', { turnId: TURN, title: '曲线', html: '<canvas></canvas>' });
+    s.say(TURN, '完成。');
+    s.finish(TURN, 'completed');
+    const { messages } = s.project();
+    const fold = foldTurn(messages, false, false);
+    const reply = messages.find((m) => m.role === 'assistant');
+    expect(reply && foldedParts(reply, fold).map((p) => p.type)).toEqual(['ui', 'text']);
+  });
+
   it('交给用户的文件（0.40.0）：回合结束后排到回答后面，收起时和回答同一段；进行中不挪', () => {
     const s = session();
     s.turn();

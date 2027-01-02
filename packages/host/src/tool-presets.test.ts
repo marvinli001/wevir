@@ -82,9 +82,9 @@ const CORE: ToolPreset = { id: 'core' };
 const FULL: ToolPreset = { id: 'full' };
 
 describe('工具分组', () => {
-  it('Host 的每个应用级工具都属于一个组；core 留 25 个，另 4 组是浏览器 29、LSP 7、进程 6、插件与配置 12', () => {
+  it('Host 的每个应用级工具都属于一个组；core 留 26 个，另 4 组是浏览器 29、LSP 7、进程 6、插件与配置 12', () => {
     const tools = allTools().tools;
-    expect(tools).toHaveLength(79);
+    expect(tools).toHaveLength(80);
     expect(tools.filter((tool) => toolGroupOf(tool.name) === undefined)).toEqual([]);
     const contents = toolGroupContents(tools);
     expect(Object.fromEntries(contents.map((group) => [group.id, group.tools.length]))).toEqual({
@@ -92,7 +92,7 @@ describe('工具分组', () => {
       catalog: 2,
       tasks: 3,
       memory: 4,
-      workbench: 7,
+      workbench: 8,
       browser: 29,
       lsp: 7,
       processes: 6,
@@ -107,14 +107,14 @@ describe('工具分组', () => {
         .flatMap((group) => group.tools)
         .sort(byOrder(tools)),
     );
-    expect(toolsAllowed(tools, { preset: CORE })).toHaveLength(25);
+    expect(toolsAllowed(tools, { preset: CORE })).toHaveLength(26);
   });
 
-  it('主题工具属于 workbench，按需加载；只读角色只留读取', () => {
+  it('交互卡片和主题工具属于 workbench，按需加载；只读角色不能改主题', () => {
     const tools = allTools().tools;
     const explorer = BUILTIN_ROLES.find((role) => role.name === 'explorer');
     const readonly = toolsAllowed(tools, { role: explorer }).map((tool) => tool.name);
-    for (const name of ['wevir_theme_read', 'wevir_theme_set']) {
+    for (const name of ['wevir_render_ui', 'wevir_theme_read', 'wevir_theme_set']) {
       expect(toolGroupOf(name)).toBe('workbench');
       expect(toolTier(name)).toBe('more');
       expect(presetAllowsTool(CORE, name)).toBe(true);
@@ -232,7 +232,7 @@ describe('与角色取交集', () => {
     expect(core).toContain('wevir_session_list');
     expect(core).not.toContain('wevir_session_create');
     expect(core).not.toContain('wevir_process_start');
-    expect(core).toHaveLength(20);
+    expect(core).toHaveLength(21);
   });
 
   it('没有角色也没有预设时原样返回同一个数组', () => {

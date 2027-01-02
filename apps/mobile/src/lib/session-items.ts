@@ -528,6 +528,9 @@ function messageItems(
         out.push({ kind: 'divider', key: part.key, text: t(key) });
         break;
       }
+      case 'ui':
+        out.push({ kind: 'line', key: part.key, icon: 'info', text: part.title });
+        break;
       case 'chapter':
         out.push({ kind: 'divider', key: part.key, text: part.title, chapter: true });
         break;
@@ -918,6 +921,7 @@ const KEPT_PARTS: ReadonlySet<ChatMessage['parts'][number]['type']> = new Set([
   'task_report',
   'opinion',
   'files',
+  'ui',
   'findings',
   'guardrail',
   'chapter',

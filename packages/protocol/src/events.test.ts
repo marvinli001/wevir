@@ -110,6 +110,7 @@ function describeEvent(event: WevirEvent): string {
       return event.payload.target.kind;
     case 'file.shared':
       return event.payload.files[0]?.name ?? '';
+    case 'ui.rendered':
     case 'chapter.marked':
       return event.payload.title;
     case 'turn.wrap_up':

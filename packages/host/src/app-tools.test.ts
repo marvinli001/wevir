@@ -363,6 +363,7 @@ describe('应用级工具的端点', () => {
       'wevir_session_archive',
       'wevir_show',
       'wevir_share_file',
+      'wevir_render_ui',
       'wevir_mark_chapter',
       'wevir_wrap_up',
       'wevir_report_findings',
@@ -438,7 +439,7 @@ describe('引擎令牌（OpenCode：一个进程服务所有会话）', () => {
     // 不带会话：能列工具（插件启动时），不能调用。
     const list = await engineRpc(h.port, endpoint.token, undefined, 'tools/list');
     expect(list.status).toBe(200);
-    expect(list.body.result.tools).toHaveLength(20);
+    expect(list.body.result.tools).toHaveLength(21);
     const anonymous = await engineRpc(h.port, endpoint.token, undefined, 'tools/call', {
       name: 'wevir_session_list',
       arguments: {},
@@ -1323,6 +1324,25 @@ describe('应用级工具', () => {
     ]);
   });
 
+  it('wevir_render_ui 只在调用方的当前回合记录完整页面，拒绝空值和超限输入', async () => {
+    const h = await setup(30);
+    const a = await h.create();
+    const b = await h.create();
+    const html = `<canvas></canvas><script>/*${'x'.repeat(20_000)}*/</script>`;
+    const render = (title: string, html: string) => h.call(a, 'wevir_render_ui', { title, html });
+    expect(await render('图', html)).toHaveProperty('error');
+    await h.send(a, 'slow please');
+    const turnId = h.all(a).find((e) => e.type === 'turn.started')?.payload.turnId;
+    expect(await render('  速度\n曲线 ', html)).toEqual({ recorded: true });
+    expect(await render('图', '  ')).toHaveProperty('error');
+    expect(await render('x'.repeat(121), html)).toHaveProperty('error');
+    expect(await render('图', 'x'.repeat(65_537))).toHaveProperty('error');
+    expect(h.all(a).filter((e) => e.type === 'ui.rendered')).toMatchObject([
+      { source: 'host', payload: { turnId, title: '速度 曲线', html } },
+    ]);
+    expect(h.all(b).some((e) => e.type === 'ui.rendered')).toBe(false);
+  });
+
   it('wevir_mark_chapter：写成 chapter.marked，标题与说明折成一行；空的、超长的拒绝', async () => {
     const h = await setup();
     const a = await h.create();
@@ -2170,6 +2190,7 @@ describe('工具预设', () => {
     'wevir_session_archive',
     'wevir_show',
     'wevir_share_file',
+    'wevir_render_ui',
     'wevir_mark_chapter',
     'wevir_wrap_up',
     'wevir_report_findings',

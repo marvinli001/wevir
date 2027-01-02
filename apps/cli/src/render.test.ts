@@ -81,6 +81,12 @@ const approval: ApprovalRequest = {
 describe('EventRenderer', () => {
   beforeEach(() => setLocale('zh'));
 
+  it('交互页面只显示纯文本标题', () => {
+    const { r, text } = renderer();
+    r.render(ev('ui.rendered', { turnId: 'trn_1', title: '\x1b[31m趋势', html: '<canvas>' }));
+    expect(text()).toBe('▣ 趋势\n');
+  });
+
   it('显示 Claude 完全访问下的确认原因', () => {
     const { r, text } = renderer();
     r.render(

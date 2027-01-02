@@ -2681,6 +2681,10 @@ export const eventPayloads: PayloadSamples = {
     valid: { target: { kind: 'file', path: 'docs/report.md', line: 12 }, turnId: ids.turn },
     invalid: { target: { kind: 'file', path: 'docs/report.md', line: 0 } },
   },
+  'ui.rendered': {
+    valid: { turnId: ids.turn, title: '曲线', html: '<canvas></canvas>' },
+    invalid: { turnId: ids.turn, title: '曲线', html: '' },
+  },
   'file.shared': {
     valid: {
       files: [

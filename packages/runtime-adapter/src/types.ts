@@ -287,6 +287,7 @@ export const APP_TOOLS_NO_APPROVAL: readonly string[] = Object.freeze([
   'wevir_task_update',
   'wevir_show',
   'wevir_share_file',
+  'wevir_render_ui',
   'wevir_image_generate',
   'wevir_notify',
   'wevir_mark_chapter',

@@ -43,6 +43,7 @@ import { GuardrailPart } from './guardrail-part';
 import { HandoffDetailDialog } from './handoff-detail';
 import { type ConfigurationNoticeOf, type HandoffNoticeOf, modelLabel } from './handoff-model';
 import { MessageImages } from './image-attachments';
+import { IntelligentUiCard } from './intelligent-ui-card';
 import type { LiveState } from './live-indicator';
 import { MarkdownView } from './markdown/markdown-view';
 import { EditButton, RewindButton, UserMessageEditor, useMessageActions } from './message-actions';
@@ -655,6 +656,8 @@ const PartView = memo(function PartView({ part }: { part: ChatPart }) {
       return <SuggestedTasksCard part={part} />;
     case 'task_report':
       return <TaskReportMarker part={part} />;
+    case 'ui':
+      return <IntelligentUiCard part={part} />;
     case 'files':
       return <SharedFilesCard part={part} />;
     case 'compaction':

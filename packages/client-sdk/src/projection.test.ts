@@ -2294,6 +2294,24 @@ describe('撤销与重做回合（0.51.0）', () => {
   });
 });
 
+it('交互卡片在原位回放，跟随回合撤销和重做', () => {
+  const { list, add, turn } = events();
+  turn();
+  const card = { title: '进度', html: '<progress></progress>' };
+  const event = add('ui.rendered', { turnId: TURN, ...card });
+  add('assistant.message', { turnId: TURN, messageId: 'm1', text: '进度', replaces: [] });
+  add('turn.finished', { turnId: TURN, outcome: 'completed', durationMs: 5 });
+  const parts = () => projectTranscript(list).messages.find((m) => m.role === 'assistant')?.parts;
+  expect(parts()).toMatchObject([
+    { type: 'ui', key: `ui:${event.seq}`, ...card },
+    { type: 'text' },
+  ]);
+  add('turn.undone', { turnId: TURN });
+  expect(parts()).toBeUndefined();
+  add('turn.redone', { turnId: TURN });
+  expect(parts()?.[0]).toMatchObject(card);
+});
+
 describe('交给用户的文件（0.40.0）', () => {
   const report = { path: 'out/周报.docx', name: '周报.docx', size: 10 };
   const chart = { path: 'chart.png', name: 'chart.png', size: 3, mimeType: 'image/png' };

@@ -4,7 +4,6 @@
 // 第一个求值：冷启动计时的起点在其他模块之前（startup-timing.ts）。
 import './startup-timing.js';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, stat, writeFile } from 'node:fs/promises';
 import { cpus, loadavg } from 'node:os';
@@ -80,6 +79,7 @@ import { loadDesktopIdentity } from './identity.js';
 import { allowMicrophoneCheck, allowMicrophoneRequest } from './media-permission.js';
 import { isBadgeCount, parseDesktopNotification } from './notification-input.js';
 import { inspectInstallSource, readSkillFile } from './plugin-source.js';
+import { PreviewGuard } from './preview-guard.js';
 import { serveRendererFile } from './renderer-files.js';
 import { markStartup, type StartupMark } from './startup-timing.js';
 import {
@@ -319,14 +319,15 @@ function run(): void {
     }
     return owner;
   };
-  const previews = new Map<string, string>();
+  const previews = new PreviewGuard();
   ipcMain.handle(IPC_CHANNELS.previewHtml, (event, html: unknown) => {
-    assertSender(event);
+    const { webContents } = assertSender(event);
     if (typeof html !== 'string' || html.length > 2000000) throw new Error('Invalid HTML');
-    const url = `wevir-preview://sandbox/${randomUUID()}`;
-    previews.set(url, html);
-    setTimeout(() => previews.delete(url), 30000).unref();
-    return url;
+    return previews.register(
+      webContents.id,
+      html,
+      webContents.mainFrame.framesInSubtree.map((frame) => frame.frameTreeNodeId),
+    );
   });
   ipcMain.handle(IPC_CHANNELS.openWindow, (event, route: unknown) => {
     assertSender(event);
@@ -974,15 +975,17 @@ function run(): void {
       contents.send(IPC_CHANNELS.themeSceneFailure, failure),
     );
     sceneGuards.set(contents.id, scenes);
-    contents.once('destroyed', () => sceneGuards.delete(contents.id));
+    const owner = contents.id;
+    contents.once('destroyed', () => {
+      previews.forget(owner);
+      sceneGuards.delete(owner);
+    });
     contents.on('did-start-navigation', (details) => {
       const frame = details.frame;
       if (details.isMainFrame || !frame) return;
-      scenes.begin(
-        frame.frameTreeNodeId,
-        details.url,
-        frame.parent?.frameTreeNodeId === contents.mainFrame.frameTreeNodeId,
-      );
+      const direct = frame.parent?.frameTreeNodeId === contents.mainFrame.frameTreeNodeId;
+      if (direct) previews.begin(owner, frame.frameTreeNodeId, details.url);
+      scenes.begin(frame.frameTreeNodeId, details.url, direct);
     });
     contents.on(
       'did-fail-load',
@@ -992,17 +995,19 @@ function run(): void {
         if (frame) scenes.fail(frame.frameTreeNodeId);
       },
     );
-    // 子框架（0.32.0，文件窗格的 PDF 与网页预览）：只能加载 Host 的文件地址（host-api.md §1 的 `/files/`）与 PDF 查看器自己的
-    // 框架。沙箱里的网页（跨 origin 的子框架）自己发起的跳转不触发这个事件，由 whenReady 里的 webRequest 拦下。
+    // 文件预览可以浏览 /files/。一次性预览只能加载绑定的页面，跨 origin 子框架的自导航还要在 webRequest 拦截。
     contents.on('will-frame-navigate', (details) => {
-      if (scenes.blocks(details.frame?.frameTreeNodeId, details.url)) {
+      if (
+        previews.blocks(owner, details.frame?.frameTreeNodeId, details.url) ||
+        scenes.blocks(details.frame?.frameTreeNodeId, details.url)
+      ) {
         details.preventDefault();
         return;
       }
       if (
         details.isMainFrame ||
         isFilePreviewUrl(details.url) ||
-        (previews.has(details.url) && details.frame?.parent === contents.mainFrame)
+        details.url.startsWith('wevir-preview:')
       )
         return;
       details.preventDefault();
@@ -1097,21 +1102,27 @@ function run(): void {
         callback({
           cancel:
             details.resourceType === 'subFrame' &&
-            (sceneGuards
-              .get(details.webContentsId ?? -1)
-              ?.blocks(details.frame?.frameTreeNodeId, details.url) ||
+            (previews.blocks(
+              details.webContentsId ?? -1,
+              details.frame?.frameTreeNodeId,
+              details.url,
+            ) ||
+              sceneGuards
+                .get(details.webContentsId ?? -1)
+                ?.blocks(details.frame?.frameTreeNodeId, details.url) ||
               (/^https?:/.test(details.url) && !isFilePreviewUrl(details.url))),
         });
       },
     );
     const rendererDir = fileURLToPath(new URL('../renderer/', import.meta.url));
     protocol.handle('wevir-preview', (request) => {
-      const html = previews.get(request.url);
+      const html = previews.take(request.url);
       if (html === undefined) return new Response(null, { status: 404 });
-      previews.delete(request.url);
       return new Response(html, {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-DNS-Prefetch-Control': 'off',
           'Content-Security-Policy':
             "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'",
         },

@@ -112,6 +112,7 @@ describe('工具预设经 Host API', () => {
     const { home, workspaceDir } = dirs();
     const h = await boot(home, workspaceDir);
     expect(h.hello.features.tool_presets).toBe(true);
+    expect(h.hello.features.intelligent_ui).toBe(true);
     const list = await h.client.request('tools.presets');
     expect(list.presets).toEqual([
       {
@@ -141,7 +142,7 @@ describe('工具预设经 Host API', () => {
       catalog: 2,
       tasks: 3,
       memory: 9,
-      workbench: 9,
+      workbench: 10,
       browser: 45,
       lsp: 7,
       processes: 10,
@@ -175,7 +176,7 @@ describe('工具预设经 Host API', () => {
     });
 
     const coreNames = await h.names(core.id);
-    expect(coreNames).toHaveLength(34 + 7);
+    expect(coreNames).toHaveLength(35 + 7);
     expect(coreNames).toContain('wevir_theme_read');
     expect(coreNames).toContain('wevir_theme_set');
     expect(coreNames.filter((name) => name.startsWith('browser_'))).toEqual([]);
@@ -202,7 +203,7 @@ describe('工具预设经 Host API', () => {
     const raw = async (sessionId: SessionId) =>
       JSON.stringify(await h.mcp(sessionId, 'tools/list'));
     expect(await raw(full.id)).toBe(await raw(plain.id));
-    expect(await h.names(plain.id)).toHaveLength(92);
+    expect(await h.names(plain.id)).toHaveLength(93);
     const everything = listedToolInstructions(APP_TOOLS_INSTRUCTIONS, await h.names(plain.id));
     const toolPart = (text: string) =>
       text.split('\n\nSaved project context from earlier sessions')[0];

@@ -648,6 +648,13 @@ describe('sessionItems：回合的折叠', () => {
 });
 
 describe('sessionItems：桌面端的其余部件', () => {
+  it('交互页面保留标题，不输出 HTML', () => {
+    const card = { type: 'ui', key: 'ui:4', title: '趋势', html: '<canvas>' };
+    expect(sessionItems(transcript([answer('a1', 'trn_1', [card])]), LABELS)).toEqual([
+      { kind: 'line', key: 'ui:4', icon: 'info', text: '趋势' },
+    ]);
+  });
+
   it('清单、提问、文件、建议、意见、发现、章节与压缩各有一项', () => {
     const items = sessionItems(
       transcript([

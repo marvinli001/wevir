@@ -2127,6 +2127,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         user_files: true,
         ...(mcp !== undefined && { app_tools: true }),
         ...(mcp !== undefined && { shared_files: true }),
+        ...(mcp !== undefined && { intelligent_ui: true }),
         ...(mcp !== undefined && { transcript_chapters: true }),
         ...(mcp !== undefined && { turn_wrap_up: true }),
         // agent 的提醒（0.142.0）：`wevir_notify` 与通知种类 `agent`。

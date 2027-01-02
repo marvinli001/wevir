@@ -333,6 +333,8 @@ export const HOST_FEATURES = {
    * 工具时声明（同 `app_tools`）。
    */
   sharedFiles: 'shared_files',
+  /** 交互卡片（0.209.0）：wevir_render_ui 与 ui.rendered。 */
+  intelligentUi: 'intelligent_ui',
   /**
    * 记忆管理（0.57.0，domain-model §3.21）：`memory.*` 方法、`memory.changed` 通知与 Host 设置的 `autoMemory`；笔记带 `enabled`，
    * 停用的 Agent 看不到。与引擎无关。0.58.0 起笔记带来源（`origin` / `lastEdit`），Agent 的保存与删除也按版本检查。
@@ -751,6 +753,7 @@ export const HostFeaturesSchema = z.looseObject({
   prompt_suggestions: z.boolean().optional(),
   chat_sessions: z.boolean().optional(),
   shared_files: z.boolean().optional(),
+  intelligent_ui: z.boolean().optional(),
   memory: z.boolean().optional(),
   memory_anchors: z.boolean().optional(),
   handoff_material: z.boolean().optional(),

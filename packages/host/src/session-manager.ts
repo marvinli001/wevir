@@ -873,6 +873,7 @@ const BRANCH_HISTORY_EVENTS: ReadonlySet<string> = new Set<WevirEventType>([
   'tasks.suggested',
   'task.started',
   'task.reported',
+  'ui.rendered',
   'file.shared',
   'chapter.marked',
 ]);
@@ -4186,6 +4187,17 @@ export class SessionManager {
         payload: { target, ...(turnId !== undefined && { turnId }) },
       },
     ]);
+  }
+
+  renderUi(sessionId: SessionId, title: string, html: string): boolean {
+    this.#assertOpen();
+    const runtime = this.#runtime(sessionId);
+    const turnId = runtime.turn?.turnId;
+    if (turnId === undefined) return false;
+    this.#write(runtime, [
+      { type: 'ui.rendered', source: 'host', payload: { turnId, title, html } },
+    ]);
+    return true;
   }
 
   /**

@@ -40,6 +40,7 @@ const EXACT: Readonly<Record<string, ToolGroup>> = {
   wevir_tasks: 'tasks',
   wevir_show: 'workbench',
   wevir_share_file: 'workbench',
+  wevir_render_ui: 'workbench',
   wevir_image_generate: 'workbench',
   wevir_theme_read: 'workbench',
   wevir_theme_set: 'workbench',
